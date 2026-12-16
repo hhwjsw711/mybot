@@ -1,0 +1,887 @@
+// 1.15.0: neutral calibration, lip-gap mouth, wide-eye surprise, glare vs smile and blended feelings live in mimic.ts.
+// 1.13.0 Camera mimic (MediaPipe FaceLandmarker, on-device) and listen-and-reply (Web Speech API + a tiny local responder).
+// No LLM, no keys (1.25.6: the broski-3d deployment has no model key, so replies come from the built-in responder). Camera frames never leave the page. Speech recognition is provided by the browser.
+import type { AssistState, BroskiScene, FeelingId, GestureId } from "./engine";
+import { analyze } from "./mood";
+import { FEELINGS } from "./engine";
+import { Voice, setAudioSession } from "./voice";
+import { Mimic, RAW_KEYS, type MimicFeeling, type MimicOut, type Sample } from "./mimic";
+import { emitEmotion, faceLabel, lastEmotion, nearestFeeling, padFromFace, padOfMix, type Emotion, type Pad } from "./pad";
+
+import { CamHub, type Category, type FLResult } from "./camhub";
+import { claimMode, registerMode } from "./modes";
+import { ACKS, parseVoiceCommands, type Cmd } from "./voicecmd";
+
+// ---- minimal shapes for the parts of MediaPipe and Web Speech we use ----
+interface SRAlt { transcript: string }
+interface SRResult { isFinal: boolean; 0: SRAlt; length: number }
+interface SREvent { resultIndex: number; results: { length: number; [i: number]: SRResult } }
+interface SpeechRec {
+  lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
+  onresult: ((e: SREvent) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null; onspeechstart: (() => void) | null; onstart?: (() => void) | null; onaudiostart?: (() => void) | null;
+  start(): void; stop(): void; abort(): void;
+}
+type SRCtor = new () => SpeechRec;
+
+export interface LiveDebug { hub: CamHub; setMimic: (on: boolean) => void; mimicState: () => "off" | "starting" | "on"; voice: Voice; earOn: () => boolean; recalibrate: () => void; metrics: () => MimicMetrics; camera: () => string; ear: () => string; lastReply: () => string; phase: () => string; source: () => string; voiceState: () => string; voiceLog: () => string[]; recStats: () => { made: number; recycles: number; running: boolean; alive: boolean; unstuck: number }; timings: () => Record<string, number>; reply: (t: string) => string; feelingFor: (t: string) => FeelingId;
+  /** 1.25.13: the user's expression from Copy face (labels and numbers only), and what was last sent to Chat */
+  emotion: () => Emotion | null; faceRaw: () => Record<string, number> | null; userFace: () => string; lastChatBody: () => string; shareFace: () => boolean }
+
+export interface MimicMetrics { calibrating: boolean; calibrated: boolean; progress: number; dominant: MimicFeeling | null; strength: MimicOut["strength"] | null; mouth: number; wide: number; track: MimicOut["track"] | null; cal: Sample }
+
+export function initLive(scene: BroskiScene): LiveDebug {
+  const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+  const camBtn = $<HTMLButtonElement>("cambtn"), earBtn = $<HTMLButtonElement>("earbtn");
+  const bar = $("livebar"), barText = $("livetext"), barIcon = $("liveicon");
+  const say = $<HTMLFormElement>("saybox"), sayIn = $<HTMLInputElement>("sayin");
+  const kbBtn = $<HTMLButtonElement>("livekb");
+  const prev = $("campreview"), video = $<HTMLVideoElement>("camvideo"), prevHide = $<HTMLButtonElement>("camhide");
+
+  // ---------------- glass caption (1.25.2: docked low, like video captions) ----------------
+  // One caption spot near the bottom. "You" lines show live while you speak or type; Emily's reply is revealed word by word as it is spoken,
+  // keeps at most three lines (older lines roll up), stays a few seconds after he finishes, then fades. The status chip stays near it.
+  let capTimer = 0, fadeTimer = 0, revealTimer = 0, lastYou = "";
+  let words: { el: HTMLElement; end: number }[] = [], revealIdx = 0, revealOn = false;
+  const youEl = $("liveyou");
+  function paintText(text: string, kind: string): void {
+    words = []; revealIdx = 0; revealOn = false;
+    if (kind === "bot") {
+      barText.textContent = "";
+      let pos = 0;
+      for (const part of text.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) { barText.appendChild(document.createTextNode(part)); pos += part.length; continue; }
+        const w = document.createElement("span"); w.className = "w"; w.textContent = part; barText.appendChild(w); pos += part.length; words.push({ el: w, end: pos });
+      }
+    } else barText.textContent = text;
+    barText.scrollTop = kind === "bot" ? 0 : barText.scrollHeight;
+    youEl.textContent = kind === "bot" && lastYou ? lastYou : "";
+  }
+  function caption(text: string, kind: "info" | "you" | "bot" | "warn" = "info", ms = 0): void {
+    clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer);
+    paintText(text, kind);
+    bar.dataset.kind = kind; bar.dataset.faded = "0"; bar.hidden = false;
+    bar.classList.remove("in"); void bar.offsetWidth; bar.classList.add("in");
+    if (kind === "you") fadeTimer = window.setTimeout(fadeCaption, 6500);
+    if (ms > 0) capTimer = window.setTimeout(() => { if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }, ms);
+  }
+  function fadeCaption(): void { bar.dataset.faded = "1"; }
+  function hideCaption(): void { clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
+  /** Light up the words up to character index n (the last line stays in view; older lines roll up). */
+  function revealTo(n: number): void {
+    if (!words.length) return;
+    let i = revealIdx;
+    while (i < words.length && words[i].end <= n) { words[i].el.classList.add("s"); i++; }
+    if (i === revealIdx) return;
+    revealIdx = i;
+    const el = words[Math.min(i, words.length) - 1].el;
+    barText.scrollTop = Math.max(0, el.offsetTop + el.offsetHeight + 8 - barText.clientHeight);
+  }
+  /** Reveal over the estimated length of the speech; real word boundaries from the device voice jump ahead of this. */
+  function startReveal(total: number, ms: number): void {
+    clearInterval(revealTimer); revealOn = true;
+    const t0 = performance.now();
+    revealTimer = window.setInterval(() => { revealTo(Math.floor((total + 1) * Math.min(1, (performance.now() - t0) / ms))); if (performance.now() - t0 > ms + 400) clearInterval(revealTimer); }, 70);
+  }
+  /** Speech ended: everything is lit, the caption stays for a few seconds, then fades. */
+  function endReveal(keepMs = 4200): void {
+    clearInterval(revealTimer); revealTo(1e9); clearTimeout(fadeTimer);
+    if (bar.dataset.kind === "bot") fadeTimer = window.setTimeout(fadeCaption, keepMs);
+  }
+  let convOn = (): boolean => false;
+  barIcon.textContent = "";
+  // The keyboard: the dock rides above it (visualViewport), so the input and the caption are never hidden by it.
+  function syncKb(): void {
+    const v = window.visualViewport;
+    const kb = v ? Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop)) : 0;
+    document.documentElement.style.setProperty("--kb-b", kb + "px");
+    document.body.classList.toggle("kb-open", kb > 80);
+  }
+  window.visualViewport?.addEventListener("resize", syncKb); window.visualViewport?.addEventListener("scroll", syncKb); window.addEventListener("resize", syncKb);
+  syncKb();
+
+  // ---------------- camera mimic ----------------
+  let camState: "off" | "starting" | "on" = "off";
+  const hub = new CamHub(video);
+  let seenFace = false, lostSince = 0;
+  const mimic = new Mimic();
+  let lastOut: MimicOut | null = null, domCur: MimicFeeling | null = null, domCaption = false;
+  const recalBtn = document.getElementById("camrecal") as HTMLButtonElement | null;
+  let replyBusy = false;   // while Broski is thinking/speaking a reply, the camera does not change feelings
+  const PREV_KEY = "broski-campreview";
+  // 1.13.1: the self view is hidden by default. Older saved values are migrated to hidden once.
+  const PREV_MIG = "broski-campreview-v131";
+  let showPrev = false;
+  try {
+    if (localStorage.getItem(PREV_MIG)) showPrev = localStorage.getItem(PREV_KEY) === "on";
+    else { localStorage.setItem(PREV_KEY, "off"); localStorage.setItem(PREV_MIG, "1"); }
+  } catch { /* storage blocked */ }
+  const prevToggle = document.getElementById("camprevtoggle") as HTMLInputElement | null;
+
+  function setCamUi(): void {
+    camBtn.setAttribute("aria-pressed", String(camState !== "off"));
+    camBtn.classList.toggle("live", camState === "on"); camBtn.classList.toggle("busy", camState === "starting");
+    // 1.18.0: the shared camera can be on for Interview Scope alone; the self view only shows for mimic.
+    prev.hidden = camState !== "on" && !hub.active;
+    // Hidden = invisible but still laid out and playing (no display:none), so the tracker keeps getting frames.
+    prev.classList.toggle("hidden-view", !showPrev || camState !== "on");
+    prev.setAttribute("aria-hidden", String(!showPrev));
+    prevHide.tabIndex = showPrev ? 0 : -1;
+    prevHide.setAttribute("aria-label", "Hide camera preview");
+    if (prevToggle) prevToggle.checked = showPrev;
+    if (recalBtn) {
+      const calibrating = camState === "on" && mimic.calibrating;
+      recalBtn.disabled = camState !== "on"; recalBtn.setAttribute("aria-pressed", String(calibrating));
+      recalBtn.textContent = camState !== "on" ? "Recalibrate (camera is off)" : calibrating ? "Calibrating, hold still" : "Recalibrate face";
+    }
+  }
+  function setShowPrev(on: boolean, announce = true): void {
+    showPrev = on;
+    try { localStorage.setItem(PREV_KEY, on ? "on" : "off"); localStorage.setItem(PREV_MIG, "1"); } catch { /* storage blocked */ }
+    setCamUi();
+    if (announce && camState === "on") caption(on ? "Self view on." : "Self view hidden. Hold the camera button, or use settings, to show it again.", "info", 2600);
+  }
+  async function startCamera(): Promise<void> {
+    if (!window.isSecureContext) { caption("The camera needs a secure (https) page.", "warn", 4200); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { caption("This browser has no camera access.", "warn", 4200); return; }
+    camState = "starting"; setCamUi(); caption("Starting the camera. Video stays on this device.", "info");
+    try {
+      await hub.acquire("mimic");
+    } catch (e) {
+      camState = "off"; setCamUi();
+      const n = (e as DOMException).name;
+      caption(n === "NotAllowedError" || n === "SecurityError" ? "Camera permission was denied. Allow it in your browser settings to try mimic." : n === "NotFoundError" || n === "OverconstrainedError" ? "No camera found on this device." : "The camera could not start.", "warn", 5200);
+      return;
+    }
+    if (camState !== "starting") { hub.release("mimic"); return; }   // toggled off while waiting
+    caption("Loading face tracking…", "info");
+    try { await hub.loadLandmarker(); }
+    catch { stopCamera(); caption("Couldn't load face tracking. Check your connection and try again.", "warn", 5200); return; }
+    if (camState !== "starting") return;
+    camState = "on"; seenFace = false; lostSince = performance.now();
+    beginCalibration();
+    hub.subscribe("mimic", onFace);
+  }
+  const CAL_TEXT = "Hold still, calibrating. Relax your face.";
+  function beginCalibration(): void {
+    mimic.reset(); mimic.startCalibration(); lastOut = null; domCur = null; domCaption = false;
+    if (!replyBusy) scene.setFeelingMix(null);
+    setCamUi(); caption(CAL_TEXT, "info");
+  }
+  function recalibrate(): void {
+    if (camState !== "on") return;
+    beginCalibration(); seenFace = false; lostSince = performance.now();
+  }
+  function stopCamera(): void {
+    hub.release("mimic");
+    camState = "off"; mimic.reset(); lastOut = null; setCamUi(); scene.setTracking(null); scene.setRawFace(null); lastRaw = null; camEmotion = null;
+    if (scene.feelingMix() && !replyBusy) scene.setFeeling("calm");
+    domCur = null; if (domCaption) { domCaption = false; hideCaption(); }
+  }
+  const bs = (cats: Category[], n: string): number => { for (const c of cats) if (c.categoryName === n) return c.score; return 0; };
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): number => Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
+  /** One raw reading: head angles from the transformation matrix, blendshapes, and lip gap / eyelid gap measured from landmarks in pixel units. */
+  /** 1.25.13: the MediaPipe scores for the blendshapes that drive the avatar directly. */
+  function readRaw(cats: Category[]): Record<string, number> { const o: Record<string, number> = {}; for (const k of RAW_KEYS) o[k] = bs(cats, k); return o; }
+  let lastRaw: Record<string, number> | null = null, camEmotion: Emotion | null = null, emoAt = 0, faceSeenAt = 0;
+  function readSample(m: ArrayLike<number>, cats: Category[], lm: { x: number; y: number }[] | undefined): Sample {
+    // Column-major 4x4 rotation, R = Rz * Ry * Rx, in the camera's own (unmirrored) frame. Mirroring happens in Mimic.
+    const yaw = Math.asin(Math.max(-1, Math.min(1, -m[2]))), pitch = Math.atan2(m[6], m[10]), roll = Math.atan2(m[1], m[0]);
+    let lip = 0, eye = 0.3;
+    if (lm && lm.length > 380) {
+      const w = video.videoWidth || 640, h = video.videoHeight || 480;
+      const mw = dist(lm[78], lm[308], w, h);
+      if (mw > 0) lip = dist(lm[13], lm[14], w, h) / mw;                                  // inner lips: gap / mouth width
+      const ew = (dist(lm[33], lm[133], w, h) + dist(lm[362], lm[263], w, h)) / 2;
+      if (ew > 0) eye = (dist(lm[159], lm[145], w, h) + dist(lm[386], lm[374], w, h)) / 2 / ew;   // eyelid gap / eye width
+    }
+    const A = (a: string, b: string): number => (bs(cats, a) + bs(cats, b)) / 2;
+    return {
+      yaw, pitch, roll, jaw: bs(cats, "jawOpen"), lip, eye, eyeWide: A("eyeWideLeft", "eyeWideRight"), squint: A("eyeSquintLeft", "eyeSquintRight"),
+      blinkL: bs(cats, "eyeBlinkLeft"), blinkR: bs(cats, "eyeBlinkRight"), smile: A("mouthSmileLeft", "mouthSmileRight"),
+      browUp: Math.max(bs(cats, "browInnerUp"), A("browOuterUpLeft", "browOuterUpRight")), browDown: A("browDownLeft", "browDownRight"), frown: A("mouthFrownLeft", "mouthFrownRight"),
+    };
+  }
+  function onFace(res: FLResult | null, now: number): void {
+    if (camState !== "on") return;
+    const m = res?.facialTransformationMatrixes?.[0]?.data, cats = res?.faceBlendshapes?.[0]?.categories;
+    if (!m || !cats) {
+      if (seenFace && now - lostSince > 900) { scene.setTracking(null); scene.setRawFace(null); seenFace = false; caption("Looking for your face…", "info", 2000); }
+      if (!seenFace && now - lostSince > 4000 && bar.hidden) caption("Looking for your face…", "info", 2000);
+      return;
+    }
+    lostSince = now;
+    if (!seenFace) { seenFace = true; if (mimic.calibrating) caption(CAL_TEXT, "info"); else hideCaption(); }
+    const wasCal = mimic.calibrating;
+    lastRaw = readRaw(cats);
+    const out = mimic.step(readSample(m, cats, res?.faceLandmarks?.[0]), now, lastRaw);
+    lastOut = out; faceSeenAt = now;
+    scene.setTracking(out.track);
+    scene.setRawFace(out.face);
+    if (out.face) emotionFromFace(out, now);
+    if (wasCal && !out.calibrating) { setCamUi(); caption("Calibrated. Now move, blink and make faces.", "info", 2200); }
+    if (!replyBusy) mimicFeeling(out);
+  }
+  // 1.25.13: the face as one PAD point (half from the four-feeling mix, half from the calibrated blendshapes), a plain label, and a
+  // broski:emotion event when it changes (at most 5 a second). Only these words and numbers ever leave this function.
+  function emotionFromFace(out: MimicOut, now: number): void {
+    const f = out.face!; const fp = padFromFace(f), mp = padOfMix(out.mix);
+    const pad: Pad = { p: (fp.p + mp.p) / 2, a: (fp.a + mp.a) / 2, d: (fp.d + mp.d) / 2 };
+    const label = faceLabel(f), strength = Math.max(0, ...Object.values(out.strength));
+    const feeling: FeelingId = out.dominant ?? (label === "neutral" ? "calm" : nearestFeeling(pad));
+    const prev = camEmotion;
+    const moved = !prev || prev.label !== label || prev.feeling !== feeling || Math.hypot(prev.pad.p - pad.p, prev.pad.a - pad.a, prev.pad.d - pad.d) > 0.12;
+    if (moved && now - emoAt > 200) { emoAt = now; camEmotion = emitEmotion({ source: "camera", feeling, pad, label, confidence: Math.min(1, 0.35 + strength * 0.65) }); }
+  }
+  /** What Chat may hear about the user's face: a few words, only while Copy face sees a face (last 3 s) and sharing is on. */
+  const shareBox = document.getElementById("camsharetoggle") as HTMLInputElement | null;
+  const SHARE_KEY = "broski-shareface";
+  try { if (shareBox) shareBox.checked = localStorage.getItem(SHARE_KEY) !== "off"; } catch { /* storage blocked */ }
+  shareBox?.addEventListener("change", () => { try { localStorage.setItem(SHARE_KEY, shareBox.checked ? "on" : "off"); } catch { /* storage blocked */ } });
+  const shareFace = (): boolean => !shareBox || shareBox.checked;
+  function userFace(): string {
+    if (camState !== "on" || !camEmotion || !shareFace() || performance.now() - faceSeenAt > 3000) return "";
+    return (camEmotion.label + "; looks " + camEmotion.feeling).slice(0, 80);
+  }
+  let lastChatBody = "";
+  // 5) Blended expression: the face is a weighted mix of the feelings. The dominant one is named in the caption.
+  function mimicFeeling(out: MimicOut): void {
+    scene.setFeelingMix(out.calibrating ? null : out.mix);
+    if (out.dominant === domCur) return;
+    domCur = out.dominant;
+    if (domCur) {
+      const label = FEELINGS.find((f) => f.id === domCur)?.label ?? domCur;
+      caption("Feeling: " + label, "info"); domCaption = true;
+      if (domCur === "startled") scene.perform("surprised");
+    } else if (domCaption) { domCaption = false; hideCaption(); }
+  }
+  camBtn.addEventListener("click", () => { if (camState === "off") { claimMode("copyface"); void startCamera(); } else { stopCamera(); caption("Camera off.", "info", 1600); } });
+  recalBtn?.addEventListener("click", () => { if (camState === "on") recalibrate(); });
+  prevHide.addEventListener("click", () => setShowPrev(false));
+  prevToggle?.addEventListener("change", () => setShowPrev(prevToggle.checked, false));
+  // Long-press (or right-click) the camera button toggles the self view without switching the camera.
+  let lpTimer = 0, lpFired = false, lpX = 0, lpY = 0;
+  camBtn.addEventListener("pointerdown", (e) => {
+    lpFired = false; lpX = e.clientX; lpY = e.clientY;
+    if (camState === "off") return;
+    lpTimer = window.setTimeout(() => { lpFired = true; setShowPrev(!showPrev); }, 600);
+  });
+  camBtn.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) clearTimeout(lpTimer); });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) camBtn.addEventListener(ev, () => clearTimeout(lpTimer));
+  camBtn.addEventListener("click", (e) => { if (lpFired) { lpFired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  camBtn.addEventListener("contextmenu", (e) => { e.preventDefault(); if (camState !== "off" && !lpFired) { lpFired = true; setShowPrev(!showPrev); } });
+
+  // ---------------- listen and reply ----------------
+  const SR = ((window as unknown as { SpeechRecognition?: SRCtor }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: SRCtor }).webkitSpeechRecognition) as SRCtor | undefined;
+  const synth: SpeechSynthesis | undefined = "speechSynthesis" in window ? window.speechSynthesis : undefined;
+  // 1.25.1: iPhone only lets speechSynthesis talk after it was used inside a tap, and it drops an utterance nobody holds on to (garbage
+  // collected before it ends) or one spoken right after cancel(). So every tap primes it, and every utterance is kept until it ends.
+  const keepU: SpeechSynthesisUtterance[] = [];
+  function primeSynth(): void {
+    if (!synth) return;
+    try { if (synth.paused) synth.resume(); const u = new SpeechSynthesisUtterance(""); u.volume = 0; keepU.push(u); const drop = (): void => { const i = keepU.indexOf(u); if (i >= 0) keepU.splice(i, 1); }; u.onend = drop; u.onerror = drop; window.setTimeout(drop, 4000); synth.speak(u); } catch { /* unlock for iOS */ }
+  }
+  let recMade = 0, recRecycles = 0, recAlive = false, recSince = 0, deniedCount = 0, unstuck = 0, phaseSince = 0, turnsDone = 0;
+  let earOn = false, rec: SpeechRec | null = null, recRunning = false, speaking = false, heard = false, failCount = 0, lastReply = "";
+  const voice = new Voice();   // 1.19.0: ElevenLabs voice through /api/tts, with the browser voice as the fallback
+  // 1.19.1: one turn at a time. The recogniser only runs while listening, never while Broski thinks or speaks, so he can't hear
+  // himself and the iPhone's audio session is not flipped back to the quiet record mode right before he talks.
+  type Phase = "off" | "listening" | "thinking" | "speaking" | "tap";   // 1.25.6: "tap" = your turn, the mic is idle until you tap Tap to talk (iPhone cannot restart it by itself)
+  let phase: Phase = "off";
+  // 1.25.14: hold to talk. pttHold = finger or Space is down, pttConcluding = released and waiting for the last words, pttLatch = a quick tap started
+  // a listening turn that a second tap sends. While pttHold is true nothing may end the turn but the release.
+  let pttHold = false, pttConcluding = false, pttLatch = false, pttCancel = false, pttDown = 0, pttRestarts = 0, pttTimer = 0, pttPid = -1, pttSeen = 0, pttKey = false;
+  // iPhone Safari may count only a finished tap (touchend, click) as the gesture that lets speech recognition start, not the press. If the recogniser
+  // is refused at press time, remember it: from then on a press only interrupts Emily and the recogniser starts when the finger lifts (tap to talk, tap to send).
+  let pttDownRefused = (() => { try { return localStorage.getItem("broski.pttUp") === "1"; } catch { return false; } })(), pttRefusedNow = false, lastLatchSend = 0, pttWantStart = false, pttStartTimer = 0;   // pttWantStart: the click that follows the lifted finger starts listening (a click always counts as a gesture)
+  let turn = 0;                       // bumped by Stop or the ear, so a reply that is still loading never speaks
+  let endTimer = 0, lastInterim = "";
+  const ENDPOINT_MS = 1300;           // 1.25.11: this long without new words = you finished (850 ms cut people off mid-sentence; iOS often never sends a final result)
+  const FINAL_GRACE_MS = 600;         // 1.25.11: after a final result, wait this long for more words before answering (Chrome finalises each phrase)
+  /** 1.25.11: iPhone Safari (continuous) can repeat the whole phrase so far in each new result, so joining results doubled the words
+   *  ("hi emily hi emily how are you"). Keep a result that only repeats or extends what came before as a replacement, not an addition. */
+  function joinResults(parts: string[]): string {
+    let acc = "";
+    for (const raw of parts) {
+      const t = raw.trim(); if (!t) continue;
+      const a = acc.toLowerCase(), b = t.toLowerCase();
+      if (!acc || b.startsWith(a)) acc = t; else if (a.endsWith(b) || a.includes(b)) continue; else acc += " " + t;
+    }
+    return acc;
+  }
+  /** 1.25.11: a safety net so Emily never answers her own voice: a run of 4+ words copied straight out of her last reply is ignored.
+   *  (Only an exact run counts, so "tell me a joke" after "Ask me for a joke" is still a real turn.) */
+  function isEcho(text: string): boolean {
+    if (!lastReply) return false;
+    const norm = (x: string): string => " " + x.toLowerCase().replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim() + " ";
+    const t = norm(text); if (t.trim().split(" ").length < 4) return false;
+    return norm(lastReply).includes(t);
+  }
+  const RELISTEN_MS = 320;            // gap after Broski stops so the tail of his voice isn't picked up
+  const timing: Record<string, number> = {};
+  const stamp = (k: string): void => { timing[k] = Math.round(performance.now()); };
+  convOn = (): boolean => earOn && phase !== "off";
+  const phaseEl = document.getElementById("livephase"), stopBtn = document.getElementById("livestop") as HTMLButtonElement | null;
+  const PHASE_TEXT: Record<Phase, string> = { off: "", listening: "Listening", thinking: "Thinking", speaking: "Speaking", tap: "Your turn" };
+  const micBtn = document.getElementById("livemic") as HTMLButtonElement | null;
+  // 1.25.6: iPhone and iPad Safari only start speech recognition from a tap. After a reply (and after any failure) the mic waits for Tap to talk.
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const tapOnly = isIOS || /[?&]taptalk\b/.test(location.search);
+  let deadRecycles = 0, startFails = 0, quickEnds = 0, audioWaits = 0, lastRecErr = "";
+  // 1.25.11: one visible state machine. The internal phase stays as before (tests and the scope read it); the state the screen shows is
+  // idle, listening, thinking, speaking, your-turn (iPhone, mic resting until a tap) or error (mic stopped after a failure, Tap to try again).
+  type VState = "idle" | "listening" | "thinking" | "speaking" | "your-turn" | "error";
+  let vstate: VState = "idle", phaseWarn = false;
+  const vlog: string[] = [];
+  const vdebug = /[?&]voicedebug=1\b/.test(location.search);
+  let vdEl: HTMLElement | null = null;
+  function logV(msg: string): void {
+    vlog.push((performance.now() / 1000).toFixed(1) + "s " + msg); if (vlog.length > 150) vlog.shift();
+    if (!vdebug) return;
+    if (!vdEl) { vdEl = document.createElement("pre"); vdEl.id = "voicedebug"; vdEl.setAttribute("aria-hidden", "true"); document.body.appendChild(vdEl); }
+    vdEl.textContent = "voice debug  (" + vstate + ")\n" + vlog.slice(-14).join("\n");
+  }
+  function setPhase(p: Phase, why = ""): void {
+    if (p !== phase) phaseSince = performance.now();
+    if (p !== "tap") phaseWarn = false;
+    if (p !== "listening") pttLatch = false;
+    phase = p;
+    const vs: VState = p === "off" ? "idle" : p === "tap" ? (phaseWarn ? "error" : "your-turn") : p;
+    if (vs !== vstate || why) { const old = vstate; vstate = vs; logV(old + " > " + vs + (why ? "  (" + why + ")" : "")); }
+    bar.dataset.phase = p; earBtn.dataset.phase = p; bar.dataset.vstate = vs; earBtn.dataset.vstate = vs;
+    if (phaseEl) phaseEl.textContent = p === "tap" && phaseWarn ? "Mic paused" : PHASE_TEXT[p];
+    if (stopBtn) stopBtn.hidden = !(p === "thinking" || p === "speaking" || speaking);
+    refreshMic();
+  }
+  /** 1.25.14: the hold-to-talk button shows in every Chat state (idle, listening, thinking, speaking, your turn) and says what pressing it does. */
+  const fineMouse = typeof matchMedia === "function" && matchMedia("(hover:hover) and (pointer:fine)").matches;
+  function refreshMic(): void {
+    if (!micBtn) return;
+    micBtn.hidden = !SR || !earOn || phase === "off" || say.classList.contains("on");
+    let st = "ready", lab = "Hold to talk", sub = tapOnly ? "Press and hold while you talk" : fineMouse ? "Hold the button or Space. Or just talk" : "Hold while you talk. Or just talk";
+    if (pttHold && (pttDownRefused || pttRefusedNow) && !pttCancel) { st = "held"; lab = "Let go to start"; sub = "Then speak and tap again to send"; }
+    else if (pttHold) { if (pttCancel) { st = "cancel"; lab = "Release to cancel"; sub = "Slide back to keep talking"; } else { st = "held"; lab = "Release to send"; sub = "Slide away to cancel"; } }
+    else if (pttConcluding) { st = "sending"; lab = "Sending"; sub = "Getting your last words"; }
+    else if (pttLatch) { st = "latched"; lab = "Tap to send"; sub = "Or pause and I'll answer"; }
+    else if (phase === "thinking" || phase === "speaking") { st = "busy"; lab = "Hold to interrupt"; sub = phase === "thinking" ? "Emily is thinking" : "Emily is talking"; }
+    else if (phase === "tap") { lab = phaseWarn ? "Hold to try again" : "Hold to talk"; sub = "Your turn"; }
+    if (pttDownRefused && !pttHold && !pttConcluding && !pttLatch && (phase === "listening" || phase === "tap")) { lab = "Tap to talk"; sub = "Tap, speak, tap again to send"; }
+    micBtn.dataset.ptt = st; micBtn.setAttribute("aria-pressed", String(pttHold)); micBtn.setAttribute("aria-label", lab + ". " + sub);
+    const l = micBtn.querySelector(".mic-lab"), u = micBtn.querySelector(".mic-sub");
+    if (l && l.textContent !== lab) l.textContent = lab; if (u && u.textContent !== sub) u.textContent = sub;
+  }
+  let ownedAssist: AssistState | null = null;
+  // 1.22.8: a spoken state command (Loading, Idle, ...) holds for a few seconds so the reply's own Thinking/Speaking/Listening doesn't wipe it; a sleeping Broski stays asleep.
+  let stateHold = 0, heldState: AssistState | null = null;
+  const setState = (s: AssistState | null): void => {
+    if (scene.isAsleep()) return;
+    if (performance.now() < stateHold && s !== heldState) return;
+    ownedAssist = s; scene.setAssist(s);
+  };
+  const releaseState = (): void => { if (ownedAssist && scene.assist === ownedAssist) scene.setAssist(null); ownedAssist = null; };
+
+  function setEarUi(): void { document.body.classList.toggle("chat-on", earOn); kbBtn.hidden = !(earOn && phase !== "off" && !say.classList.contains("on")); earBtn.setAttribute("aria-pressed", String(earOn)); earBtn.classList.toggle("live", earOn); window.dispatchEvent(new CustomEvent("broski:ear", { detail: { on: earOn, speaking } })); }
+  // 1.18.0: Interview Scope reads what the ear hears (one recogniser for both), and pauses its voice readouts while Broski speaks.
+  const emitHeard = (text: string, final: boolean): void => { window.dispatchEvent(new CustomEvent("broski:heard", { detail: { text, final } })); };
+  function setSay(on: boolean): void {
+    say.classList.toggle("on", on); say.hidden = !on; document.body.classList.toggle("say-on", on);
+    kbBtn.hidden = !(earOn && phase !== "off" && !on); refreshMic();
+    if (!on) sayIn.blur();
+  }
+  function openTextBox(note: string): void {
+    pauseRec(); setSay(true); if (note) caption(note, "info"); else { bar.hidden = false; }
+    window.setTimeout(() => sayIn.focus({ preventScroll: true }), 60);
+  }
+  /** Close the typing box but keep Chat going: back to listening by voice when the browser can hear, else just keep the box shut. */
+  function closeTextBox(): void { setSay(false); if (earOn && SR) { if (phase === "listening") startRec(); } else stopEar(); }
+  // what you type shows live as a caption near the bottom
+  sayIn.addEventListener("input", () => { const v = sayIn.value; if (v.trim()) caption(v, "you"); else { clearTimeout(fadeTimer); fadeCaption(); } });
+  kbBtn.addEventListener("click", () => { voice.unlock(); primeSynth(); openTextBox(""); });
+  function finishUtterance(text: string): void {
+    clearTimeout(endTimer); lastInterim = ""; if (pttLatch) lastLatchSend = performance.now(); pttLatch = false;
+    if (phase !== "listening" || !text) return;
+    if (isEcho(text)) { logV("ignored echo of her own reply"); pauseRec(); if (tapOnly) goTap("Tap to talk."); else window.setTimeout(() => startRec(), 200); return; }
+    stamp("heard"); emitHeard(text, true); logV("heard: " + text.slice(0, 40));
+    setPhase("thinking"); pauseRec();
+    void respond(text);
+  }
+  /** 1.25.6: the mic rests and the screen says so: "Your turn" and a Tap to talk button. Used after every reply on iPhone, and as the landing spot for
+   *  every microphone failure on any browser (refused restart, network error, silent session), so Chat never ends in a dead state. */
+  function goTap(note = "", warn = false): void {
+    if (!earOn) return;
+    clearTimeout(endTimer); lastInterim = ""; pauseRec(); pttReset();
+    phaseWarn = warn; setPhase("tap", note ? note.slice(0, 48) : warn ? "failure" : "reply done"); releaseState(); setEarUi();
+    bar.hidden = false;
+    if (note) caption(note, warn ? "warn" : "info");
+  }
+  /** The tap itself is the user gesture iOS needs: stop any speech, then start a fresh recogniser right here. */
+  function tapToTalk(): void {
+    voice.unlock(); primeSynth();
+    if (!earOn || phase !== "tap") return;
+    failCount = 0; deniedCount = 0; deadRecycles = 0; startFails = 0; quickEnds = 0; audioWaits = 0;
+    if (speaking || voice.playing) { voice.stop(); devStop(); if (synth) synth.cancel(); scene.setVoiceSource(null); speaking = false; }
+    if (say.classList.contains("on")) setSay(false);
+    if (bar.dataset.kind === "warn" || bar.dataset.kind === "info") hideCaption();
+    setPhase("listening"); setState("listening"); setEarUi();
+    startRec(true);
+  }
+  function pttReset(): void { pttWantStart = false; pttHold = false; pttConcluding = false; pttLatch = false; pttCancel = false; pttKey = false; clearTimeout(pttTimer); delete bar.dataset.ptt; }
+  const micMs = (): number => performance.now() - pttDown;
+  /** Press: inside the gesture, stop whatever Emily is doing, drop the old recogniser, open a fresh one. Nothing ends the turn until release. */
+  function pttStart(from: string): void {
+    // a "tap to send" that lands just after the pause already sent the turn: don't treat that late tap as an interruption of the reply it just caused
+    if (phase === "thinking" && performance.now() - lastLatchSend < 1500) { logV("late send tap ignored"); return; }
+    if (pttHold || pttConcluding || !SR || !earOn || phase === "off" || say.classList.contains("on")) return;
+    failCount = 0; deniedCount = 0; deadRecycles = 0; startFails = 0; quickEnds = 0; audioWaits = 0; pttRestarts = 0;
+    if (speaking || phase === "thinking" || voice.playing || (synth && (synth.speaking || synth.pending))) {
+      turn++; voice.stop(); devStop(); if (synth) { try { synth.cancel(); } catch { /* ignore */ } } scene.setVoiceSource(null); speaking = false; replyBusy = false; setEarUi();
+    }
+    pauseRec(); clearTimeout(endTimer); lastInterim = ""; clearTimeout(pttTimer); pttRefusedNow = false;
+    if (bar.dataset.kind === "warn" || bar.dataset.kind === "info") hideCaption();
+    pttHold = true; pttCancel = false; pttLatch = false; pttDown = performance.now();
+    pttTimer = window.setTimeout(() => { if (pttHold) pttEnd(true); }, 45000);   // a stuck finger or key never leaves the mic open
+    bar.dataset.ptt = "held"; bar.hidden = false;
+    setPhase("listening", "hold to talk (" + from + ")"); setState("listening"); setEarUi();
+    if (pttDownRefused && from !== "space") { pttRefusedNow = true; logV("press only interrupts here; listening starts on release"); refreshMic(); return; }
+    startRec(true, true);
+  }
+  /** A press the browser refused (or a press that only interrupts): start listening now, inside the release, and let a second tap send it. */
+  function pttStartLatched(): void {
+    if (!SR || !earOn || phase === "off" || say.classList.contains("on")) return;
+    pauseRec(); clearTimeout(endTimer); lastInterim = "";
+    setPhase("listening", "tap to talk"); pttLatch = true; setState("listening"); setEarUi(); bar.hidden = false;
+    caption("Listening. Speak, then tap the button again to send.", "info"); refreshMic();
+    startRec(true);
+  }
+  /** Ask the recogniser to flush its last words, then answer. The fallback timer answers with what we have if no end event comes (iPhone often sends none). */
+  function pttBeginConclude(): void {
+    pttConcluding = true; refreshMic(); clearTimeout(pttTimer);
+    pttTimer = window.setTimeout(pttConclude, 1400);
+    window.setTimeout(() => { if (!pttConcluding) return; const r = rec; if (r) { try { r.stop(); } catch { pttConclude(); } } else pttConclude(); }, 250);
+  }
+  function pttConclude(): void {
+    if (!pttConcluding) return;
+    pttConcluding = false; clearTimeout(pttTimer);
+    const text = lastInterim.trim(); pauseRec();
+    voice.unlock(); primeSynth();   // the release is a gesture too: re-arm sound for the reply now that the mic is closed
+    if (!text) { logV("hold: nothing heard"); refreshMic(); backToListening(0, false, "I didn't hear anything. Hold the button while you talk."); return; }
+    finishUtterance(text);
+  }
+  function pttEnd(send: boolean): void {
+    if (!pttHold) return;
+    pttHold = false; clearTimeout(pttTimer); delete bar.dataset.ptt;
+    if (pttRefusedNow) { pttRefusedNow = false; pttCancel = false; if (send) { pttWantStart = true; clearTimeout(pttStartTimer); pttStartTimer = window.setTimeout(() => { if (pttWantStart) { pttWantStart = false; pttStartLatched(); } }, 700); } else { hideCaption(); refreshMic(); backToListening(0, false, "Cancelled."); } return; }
+    const quick = micMs() < 350 && !lastInterim && pttKeyOrPtr !== "cancel";
+    if (!send) { logV("hold cancelled"); pttCancel = false; pauseRec(); lastInterim = ""; hideCaption(); refreshMic(); backToListening(0, false, "Cancelled. Hold to talk again."); return; }
+    pttCancel = false;
+    if (quick) {
+      // A quick tap is "tap to talk". Start the recogniser in the click that follows (a click counts as a gesture everywhere), not on the press that may be refused.
+      logV("quick tap: listening starts in the click"); pauseRec(); lastInterim = ""; pttWantStart = true; clearTimeout(pttStartTimer);
+      pttStartTimer = window.setTimeout(() => { if (pttWantStart) { pttWantStart = false; pttStartLatched(); } }, 700); refreshMic(); return;
+    }
+    logV("hold released (" + Math.round(micMs()) + " ms)"); pttBeginConclude();
+  }
+  let pttKeyOrPtr = "";
+  const inField = (t: EventTarget | null): boolean => { const e = t as HTMLElement | null; return !!e && (e.tagName === "INPUT" || e.tagName === "TEXTAREA" || e.tagName === "SELECT" || e.isContentEditable); };
+  micBtn?.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault(); pttSeen = performance.now(); pttKeyOrPtr = "pointer";
+    try { micBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (pttLatch) { pttLatch = false; pttPid = -1; pttBeginConclude(); return; }
+    pttPid = e.pointerId; pttStart("pointer");
+  });
+  micBtn?.addEventListener("pointermove", (e) => {
+    if (!pttHold || e.pointerId !== pttPid) return;
+    const r = micBtn.getBoundingClientRect();
+    const away = e.clientY < r.top - 50 || e.clientY > r.bottom + 90 || e.clientX < r.left - 70 || e.clientX > r.right + 70;
+    if (away !== pttCancel) { pttCancel = away; pttKeyOrPtr = away ? "cancel" : "pointer"; refreshMic(); if (navigator.vibrate) navigator.vibrate(away ? 12 : 0); }
+  });
+  const pttUp = (e: PointerEvent): void => { if (e.pointerId !== pttPid) return; pttPid = -1; pttSeen = performance.now(); try { micBtn?.releasePointerCapture(e.pointerId); } catch { /* ignore */ } pttEnd(!pttCancel); };
+  micBtn?.addEventListener("pointerup", pttUp);
+  micBtn?.addEventListener("pointercancel", (e) => { if (e.pointerId !== pttPid) return; pttPid = -1; pttEnd(!pttCancel && micMs() > 600 && !!lastInterim); });
+  micBtn?.addEventListener("contextmenu", (e) => e.preventDefault());
+  // Keyboard and screen readers: Enter on the focused button is a plain click (no pointer events before it). It taps to talk, taps to send, or interrupts.
+  micBtn?.addEventListener("click", (ev) => {
+    if (pttWantStart) { pttWantStart = false; clearTimeout(pttStartTimer); pttStartLatched(); return; }
+    if (ev.detail !== 0 || performance.now() - pttSeen < 800) return;   // a finger or mouse click already ran as press and release; only a keyboard or screen reader click (detail 0) acts here
+    if (pttLatch) { pttLatch = false; pttBeginConclude(); }
+    else if (phase === "tap") tapToTalk();
+    else if (phase === "thinking" || phase === "speaking") stopSpeaking(true);
+  });
+  // Space is hold to talk while Chat is on (not while typing in a field, a slider or a select).
+  window.addEventListener("keydown", (e) => {
+    if (pttHold && e.key === "Escape") { e.preventDefault(); pttPid = -1; pttEnd(false); return; }
+    if (e.code !== "Space" && e.key !== " ") return;
+    if (inField(e.target) || (e.target as HTMLElement | null)?.getAttribute?.("role") === "slider" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!earOn || !SR || phase === "off" || say.classList.contains("on") || document.body.classList.contains("emote-on")) return;
+    e.preventDefault(); if (e.repeat || pttKey) return;
+    pttKeyOrPtr = "key"; pttKey = true;
+    if (pttLatch) { pttLatch = false; pttBeginConclude(); return; }
+    pttStart("space");
+  }, true);
+  window.addEventListener("keyup", (e) => {
+    if ((e.code !== "Space" && e.key !== " ") || !pttKey) return;
+    e.preventDefault(); pttKey = false; if (pttHold) pttEnd(true);
+  }, true);
+  window.addEventListener("blur", () => { if (pttHold) { pttPid = -1; pttEnd(false); } });
+  /** 1.22.7: every listening session gets its own recogniser. Chat used to reuse one object after abort(); on iPhone Safari (and now and then in Chrome)
+   *  a reused object can come back silent without an end event, so Chat answered once and then never heard you again. Events from an old object are ignored. */
+  function startRec(fromTap = false, held = false): void {
+    if (!SR || !earOn || speaking || phase !== "listening") return;
+    if (rec && recRunning) return;
+    if (fromTap) audioWaits = 99;   // inside a tap iOS must start the recogniser right now (a deferred start is refused); the tap already stopped any speech
+    // 1.25.6: never listen over Broski's own voice: wait for the audio element and the device voice to finish (at most 5 s), then go.
+    if (!fromTap && (voice.playing || (synth && (synth.speaking || synth.pending))) && audioWaits++ < 25) { window.setTimeout(() => startRec(), 200); return; }
+    if (!fromTap && synth && audioWaits >= 25 && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch { /* ignore */ } }
+    audioWaits = 0;
+    lastRecErr = "";
+    const r = new SR(); rec = r; recMade++; recAlive = false; recSince = performance.now();
+    const mine = (): boolean => rec === r;
+    r.lang = navigator.language || "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onstart = r.onaudiostart = () => { if (mine()) { recAlive = true; deadRecycles = 0; startFails = 0; } };
+    r.onspeechstart = () => { if (!mine()) return; recAlive = true; deadRecycles = 0; if (phase === "listening") { heard = true; setState("listening"); } };
+    r.onresult = (e) => {
+      if (!mine()) return;               // an old recogniser
+      recAlive = true; failCount = 0; deniedCount = 0; deadRecycles = 0; quickEnds = 0;
+      if (phase !== "listening") return;   // late results from a session we already closed
+      const parts: string[] = []; let final = false;
+      for (let i = 0; i < e.results.length; i++) { const x = e.results[i]; parts.push(x[0].transcript); if (x.isFinal && i >= e.resultIndex) final = true; }
+      const text = joinResults(parts);
+      if (!text) return;
+      setState("listening"); caption(text, "you"); emitHeard(text, false);
+      if (text !== lastInterim || final) {
+        lastInterim = text; stamp("lastWord"); clearTimeout(endTimer);
+        if (micBtn && (pttHold || pttLatch)) { micBtn.style.setProperty("--lvl", "1"); window.setTimeout(() => micBtn.style.setProperty("--lvl", ".3"), 140); }
+        if (!pttHold && !pttConcluding) endTimer = window.setTimeout(() => finishUtterance(lastInterim), final ? FINAL_GRACE_MS : ENDPOINT_MS);   // a held button ends only on release
+      }
+    };
+    r.onerror = (e) => {
+      if (!mine()) return;
+      recAlive = true; lastRecErr = e.error; logV("mic error: " + e.error);
+      if (phase !== "listening") return;
+      if (held && (e.error === "not-allowed" || e.error === "service-not-allowed") && earOn && micMs() < 6000) {
+        // 1.25.14: refused at press time. Not a blocked microphone (a tap already got it earlier): remember it for good, and start on release instead.
+        if (pttRestarts === 0) { pttDownRefused = true; try { localStorage.setItem("broski.pttUp", "1"); } catch { /* ignore */ } }
+        rec = null; recRunning = false; try { r.abort(); } catch { /* ignore */ } logV("press refused (" + e.error + "): listening will start on release");
+        if (pttHold) { pttRefusedNow = true; refreshMic(); return; }
+        if (pttConcluding) return;   // already released: the turn ends as "nothing heard"
+      }
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        // After a first good turn, iPhone Safari refuses a restart that no tap started: go to Tap to talk. Before any turn it really is blocked: say so, open the text box, keep Chat on.
+        rec = null; recRunning = false; try { r.abort(); } catch { /* ignore */ }
+        if (turnsDone > 0) { goTap("Tap to talk to keep going.", false); return; }
+        goTap("", true); openTextBox("The microphone is blocked. Allow it in your browser settings, or type to Emily here.");
+      } else if (e.error === "audio-capture") { rec = null; recRunning = false; goTap("", true); openTextBox("No microphone found. Type to Emily here instead."); }
+      else if (e.error === "no-speech" || e.error === "aborted") { /* normal: the session ends and the next one starts */ }
+      else { failCount++; if (failCount >= 2) { rec = null; recRunning = false; try { r.abort(); } catch { /* ignore */ } goTap("Voice input lost its connection. Tap to try again, or type.", true); } }
+    };
+    r.onend = () => {
+      if (!mine()) return;
+      recRunning = false; rec = null; logV("mic ended" + (lastInterim ? " with words" : ""));
+      // 1.25.14: while the button is held the session ending is not the end of the turn. Open another one inside the same press (once or twice) if nothing was heard yet.
+      if (pttHold) { if (!lastInterim && pttRestarts++ < 2) window.setTimeout(() => { if (pttHold && !rec) startRec(true, true); }, 120); return; }
+      if (pttConcluding) { pttConclude(); return; }
+      // iOS sometimes ends the session right after you stop, without a final result: answer what we heard.
+      if (phase === "listening" && lastInterim) { finishUtterance(lastInterim); return; }
+      if (earOn && phase === "listening") {
+        // A session that ends by itself with nothing heard: iPhone needs a tap for the next one; elsewhere restart, but give up after a few instant endings in a row.
+        quickEnds = performance.now() - recSince < 700 ? quickEnds + 1 : 0;
+        if (tapOnly) { if (lastRecErr && lastRecErr !== "no-speech" && lastRecErr !== "aborted") goTap("Voice input lost its connection. Tap to try again, or type.", true); else goTap("I didn't catch that. Tap to talk.", false); }
+        else if (quickEnds >= 4) goTap("The microphone keeps stopping. Tap to try again, or type.", true);
+        else window.setTimeout(() => startRec(), 250);
+      }
+    };
+    setAudioSession(held ? "play-and-record" : "auto");
+    try { r.start(); recRunning = true; stamp("recStart"); logV("mic open" + (fromTap ? " (tap)" : "")); } catch { if (mine()) { rec = null; recRunning = false; } if (++startFails >= 3) goTap("The microphone couldn't start. Tap to try again, or type.", true); else window.setTimeout(() => startRec(), 500); }
+  }
+  function pauseRec(): void { clearTimeout(endTimer); const r = rec; rec = null; recRunning = false; if (r) { try { r.abort(); } catch { /* ignore */ } } }
+  /** 1.22.7: a once-a-second check while Chat is on. If it is Listening but no recogniser is running (or a new one never woke up), start a fresh one;
+   *  if a reply has been Thinking or Speaking far too long, give up on it and listen again. Chat can no longer stop for good on one lost event. */
+  window.setInterval(() => {
+    if (!earOn) return;
+    const now = performance.now();
+    if (phase === "listening") {
+      if (pttHold || pttConcluding) return;
+      if (speaking && !devFinish && !voice.playing && !replyBusy) { speaking = false; setEarUi(); }
+      if (SR && !speaking && !say.classList.contains("on")) {
+        if (!rec || !recRunning) startRec();
+        else if (tapOnly && !lastInterim && now - recSince > 10000) goTap("I didn't hear anything. Tap to talk.", false);   // 1.25.11: iPhone silence ends the turn instead of a mic left open
+        else if (!recAlive && now - recSince > 6000) { recRecycles++; deadRecycles++; if (tapOnly || deadRecycles >= 2) goTap("I couldn't hear anything. Tap to talk to try again.", true); else { pauseRec(); window.setTimeout(() => startRec(), 200); } }
+      }
+    } else if ((phase === "thinking" && now - phaseSince > 32000) || (phase === "speaking" && now - phaseSince > 75000)) { unstuck++; stopSpeaking(); }
+  }, 1000);
+  function backToListening(delay = RELISTEN_MS, gesture = false, note = ""): void {
+    if (!earOn) return;
+    if (tapOnly && SR && !gesture) { goTap(note); return; }   // iPhone: your turn, tap to talk (a tap on Stop counts as the gesture and listens at once)
+    setPhase("listening"); setState("listening"); setEarUi();
+    bar.hidden = false;   // the status chip (Listening) says it; the last reply caption stays a few seconds, then fades
+    if (note) caption(note, "info");
+    if (SR && !say.classList.contains("on")) { if (delay > 0) window.setTimeout(() => startRec(), delay); else startRec(gesture); }
+  }
+  function startEar(): void {
+    earOn = true; turn++; heard = false; setPhase("listening", "chat on"); setEarUi(); voice.unlock();   // the tap lets the browser play sound later
+    primeSynth();
+    if (!SR) { openTextBox("Voice input isn't available in this browser. Type to Emily here."); setState("listening"); return; }
+    setState("listening"); caption("Listening… say hi to Emily.", "info");
+    startRec(true);   // started inside the tap so iOS Safari allows it
+  }
+  function stopEar(): void {
+    hist.length = 0; pttReset();
+    earOn = false; turn++; pauseRec(); devStop(); voice.stop(); scene.setVoiceSource(null); if (synth) synth.cancel(); speaking = false; replyBusy = false; lastInterim = "";
+    setPhase("off", "chat off"); setEarUi(); setAudioSession("auto"); stateHold = 0; scene.setEyesClosed(false); scene.holdLook(null);
+    releaseState(); setSay(false); bar.hidden = true; hideCaption();
+  }
+  /** Barge-in: stop Broski mid-reply (or while he is still thinking) and listen again right away. */
+  function stopSpeaking(gesture = false): void {
+    if (!speaking && phase !== "thinking") return;
+    turn++; voice.stop(); devStop(); if (synth) synth.cancel(); scene.setVoiceSource(null);
+    speaking = false; replyBusy = false; setEarUi();
+    if (earOn) backToListening(0, gesture); else { setPhase("off"); releaseState(); hideCaption(); }
+  }
+  // 1.25.1: any tap on the page re-arms the browser's permission for sound (the audio element and the device voice), so a reply that comes
+  // later, with no tap of its own, is not blocked. Skipped while a reply is playing, and at most once a second.
+  let lastArm = 0;
+  document.addEventListener("pointerdown", (ev) => { if ((ev.target as Element | null)?.closest?.("#livemic")) return; const n = performance.now(); if (n - lastArm < 1000 || voice.playing || speaking) return; lastArm = n; voice.unlock(); }, { capture: true, passive: true });
+  earBtn.addEventListener("click", () => { if (earOn) stopEar(); else { claimMode("listen"); startEar(); } });
+  registerMode("copyface", { label: "Copy face", isOn: () => camState !== "off", off: () => stopCamera() });
+  registerMode("listen", { label: "Chat", isOn: () => earOn, off: () => stopEar() });
+  stopBtn?.addEventListener("click", () => { voice.unlock(); primeSynth(); stopSpeaking(true); });
+  say.addEventListener("submit", (e) => { e.preventDefault(); voice.unlock(); primeSynth(); const t = sayIn.value.trim(); if (!t) return; sayIn.value = ""; lastYou = t; if (!earOn) { claimMode("listen"); earOn = true; setEarUi(); } if (speaking || phase === "thinking") { turn++; voice.stop(); devStop(); speaking = false; } setPhase("thinking"); void respond(t); });
+  $("sayclose").addEventListener("click", () => closeTextBox());
+
+  const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+  // Each rule also says how Broski should feel (and which gesture to add) while saying it.
+  let intent: { feeling: FeelingId; gesture: GestureId | null } | null = null;
+  const as = (feeling: FeelingId, gesture: GestureId | null, text: string): string => { intent = { feeling, gesture }; return text; };
+  function replyFor(text: string): string {
+    intent = null;
+    const t = " " + text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ?!]/g, " ").replace(/\s+/g, " ") + " ";
+    const has = (re: RegExp): boolean => re.test(t);
+    const nameM = t.match(/ (?:my name is|call me|i'm called) ([a-z']+)/);
+    if (nameM) { const n = nameM[1][0].toUpperCase() + nameM[1].slice(1); return as("delighted", "nod", "Nice to meet you, " + n + "! I'm Emily."); }
+    if (has(/ (you're|you are|ur|you) (so |really |very )?(stupid|dumb|ugly|useless|annoying|bad|boring|the worst)|hate you|shut up/)) return as("deflated", null, pick(["Ouch, that stings a little. I'm still here if you want to talk.", "Hey, that hurts my glow. Let's start over?"]));
+    if (has(/ (you're|you are|you look|ur) (so |really |very )?(cute|cool|awesome|great|amazing|smart|nice|adorable|funny|the best)|love you|good (job|bot)|well done/)) return as("warm", "smile", pick(["Aww, thank you! That made my glow brighter.", "You're making me blush. Thank you!"]));
+    if (has(/ (i'm|i am|i feel|feeling) (so |really |very |kind of |a bit )?(sad|down|tired|lonely|upset|depressed|bad|awful|stressed|anxious)/)) return as("warm", "tilt", pick(["I'm sorry you're feeling that way. Want to tell me about it?", "That sounds hard. I'm right here with you."]));
+    if (has(/ (i'm|i am|i feel|feeling) (so |really |very )?(happy|great|good|excited|awesome|amazing|fantastic|wonderful)/)) return as("delighted", "smile", pick(["Yay, that's wonderful to hear!", "That's awesome! Your good mood is contagious."]));
+    if (has(/ how are (you|u)|how's it going|how is it going|how do you feel|what's up|whats up|sup /)) return as("delighted", "nod", pick(["I'm feeling bright and bouncy, thanks for asking! How about you?", "Pretty great, my glow is fully charged. How are you?"]));
+    if (has(/ (what's|what is) your name|who are you|what are you /)) return as("warm", "smile", "I'm Emily, a little 3D assistant living right here in your browser.");
+    if (has(/ what can you do|what do you do| help | how does this work/)) return as("curious", "nod", "I can mirror your face with the camera, chat about feelings, tell jokes, and follow face commands like \"smile\", \"look up\" or \"be mad\". I can't look things up yet. Try asking for a joke, or tell me how you feel!");
+    if (has(/ joke|make me laugh|something funny/)) return as("delighted", "winkRight", pick(["Why did the robot go on vacation? It needed to recharge its batteries!", "I told my computer a joke about UDP. I'm not sure it got it.", "Why don't skeletons fight each other? They don't have the guts."]));
+    if (has(/ thank/)) return as("warm", "nod", pick(["You're welcome!", "Anytime!"]));
+    if (has(/ (bye|goodbye|see you|good night|goodnight) /)) return as("warm", "smile", "Bye for now! I'll be right here.");
+    if (has(/ what time /)) return as("calm", "nod", "It's " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " here.");
+    if (has(/ (hi|hello|hey|heya|hiya|yo|howdy|good (morning|afternoon|evening)) /)) return as("delighted", "smile", pick(["Hey! Good to see you.", "Hi there! What's up?", "Hello! I'm all ears."]));
+    if (has(/ (who|what) (made|built|created|programmed) you|who's your (maker|creator)|where are you from/)) return as("warm", "smile", "I was built by Wayne Sutton as a little 3D playground on Convex. I live right here in your browser.");
+    if (has(/ how old are you|when were you (born|made)| your age /)) return as("curious", "tilt", "I'm brand new, just a few days old, but I feel pretty bright for my age!");
+    if (has(/ (weather|forecast|news|stock|score|price of|search for|google|look up the|latest) /)) return as("unsure", "tilt", pick(["I can't look things up yet, so I'd only be guessing. I can tell a joke or chat about how you feel, though.", "I don't have the internet in my head yet, sorry! Ask me for a joke or tell me about your day."]));
+    const m = analyze(text);
+    if (m.axis === "sad") return as("warm", "tilt", "That sounds rough. I'm listening.");
+    if (m.axis === "anger") return as("unsure", "tilt", "I can tell that's frustrating. Want to talk it through?");
+    if (m.axis === "joy" || m.axis === "warm") return as("delighted", "smile", "I love that energy!");
+    if (/\?\s*$/.test(text) || / (what|why|how|when|where|who|can|do|is|are) /.test(t)) return as("thinking", "think", pick(["Good question! I don't have an answer for that one yet. I'm best at feelings, jokes and face tricks. Want a joke?", "Ooh, I can't answer that one yet. Ask me for a joke, tell me how you feel, or say \"look up\" or \"smile\" and watch my face.", "That's a bit beyond me right now. I'm good at feelings, jokes and faces. What's on your mind?", "I'm still learning that one. Try telling me how your day is going, or ask me what I can do."]));
+    return as("curious", "tilt", pick(["Tell me more!", "Interesting! Go on.", "I hear you."]));
+  }
+  // ---------------- spoken face commands (1.22.8) ----------------
+  const bgList = (): { id: string; name: string }[] => Array.from(document.querySelectorAll<HTMLElement>("#bgpick .bgsw")).map((el) => ({ id: el.dataset.bg ?? "", name: el.getAttribute("aria-label") ?? "" }));
+  let eyesTimer = 0;
+  function runCmds(cmds: Cmd[]): string[] {
+    const labels: string[] = [];
+    for (const c of cmds) {
+      labels.push(c.label);
+      switch (c.k) {
+        case "gesture": scene.perform(c.g); if (c.feeling) scene.setFeeling(c.feeling); break;
+        case "feeling": scene.setFeeling(c.f); if (c.gesture) scene.perform(c.gesture); if (c.f === "angry") scene.holdAngry(); break;
+        case "state": heldState = c.s; stateHold = performance.now() + 4500; ownedAssist = c.s; scene.setAssist(c.s); window.setTimeout(() => { if (earOn && performance.now() >= stateHold) setState(phase === "speaking" ? "speaking" : phase === "thinking" ? "thinking" : "listening"); }, 4600); break;
+        case "look": if (c.x === 0 && c.y === 0) scene.holdLook(null); else scene.holdLook(c.x, c.y, 6); break;
+        case "eyes": scene.setEyesClosed(c.closed); clearTimeout(eyesTimer); if (c.closed) eyesTimer = window.setTimeout(() => scene.setEyesClosed(false), 20000); break;
+        case "mouth": { const b = document.getElementById("mouthtoggle"); if (b && scene.mouthOn !== c.on) b.click(); break; }
+        case "sleep": if (scene.isAsleep() !== c.on) scene.perform("sleep"); break;
+        case "style": {
+          const chips = Array.from(document.querySelectorAll<HTMLButtonElement>("#styles button[data-style]"));
+          const id = c.id === "next" ? chips[(chips.findIndex((x) => x.dataset.style === scene.styleId) + 1) % chips.length]?.dataset.style : c.id;
+          chips.find((x) => x.dataset.style === id)?.click(); break;
+        }
+        case "bg": {
+          const sw = document.getElementById("bgswitch"); const on = !!sw?.classList.contains("on");
+          const picks = Array.from(document.querySelectorAll<HTMLElement>("#bgpick .bgsw"));
+          if (c.op === "off") { if (on) sw?.click(); }
+          else if (c.op === "on") { if (!on) sw?.click(); }
+          else if (c.op === "next") { const cur = picks.findIndex((x) => x.classList.contains("sel")); picks[(cur + 1) % picks.length]?.click(); }
+          else { const el = picks.find((x) => x.dataset.bg === c.name); if (el && !(on && el.classList.contains("sel"))) el.click(); }
+          break;
+        }
+      }
+    }
+    return labels;
+  }
+  // ---------------- the brain (1.25.6): POST /api/chat -> Convex AI Gateway (a cheap Gemini model); the built-in responder answers when it is unavailable ----------------
+  const hist: { role: "user" | "assistant"; text: string }[] = [];   // this Chat session's turns, newest last (the last 6 go to the model)
+  let chatCoolUntil = 0, replySource = "none";
+  interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null }
+  const FEEL_IDS = FEELINGS.map((f) => f.id as string);
+  async function askBrain(text: string): Promise<Brain | null> {
+    if (performance.now() < chatCoolUntil) return null;
+    // 1.25.11: 12 s (the server gives the gateway 9 s). A slow or failed call only makes THIS turn local; the next turn asks the model again.
+    // Only a rate limit (429, for its retryAfter) or the kill switch (503, one minute) pauses the model for later turns.
+    const ctl = new AbortController(); const timer = window.setTimeout(() => ctl.abort(), 12000);
+    const messages = [...hist.slice(-5), { role: "user" as const, text: text.slice(0, 300) }].map((m) => ({ role: m.role, text: m.text.slice(0, 300) }));
+    try {
+      // 1.25.13: with Copy face on, a few words about the user's expression ride along (never video, landmarks or numbers from the camera)
+      const uf = userFace();
+      const body = JSON.stringify(uf ? { messages, userFace: uf } : { messages }); lastChatBody = body;
+      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body, signal: ctl.signal });
+      if (!res.ok) {
+        let retry = 0; try { retry = ((await res.json()) as { retryAfter?: number }).retryAfter ?? 0; } catch { /* not json */ }
+        if (res.status === 429) chatCoolUntil = performance.now() + Math.min(60, Math.max(5, retry)) * 1000;
+        else if (res.status === 503) chatCoolUntil = performance.now() + 60000;
+        else if (res.status === 403) chatCoolUntil = performance.now() + 300000;
+        logV("model http " + res.status);
+        return null;
+      }
+      const j = (await res.json()) as { reply?: unknown; feeling?: unknown; gesture?: unknown; pad?: unknown };
+      if (typeof j.reply !== "string" || !j.reply.trim()) return null;
+      let feeling = typeof j.feeling === "string" && FEEL_IDS.includes(j.feeling) ? (j.feeling as FeelingId) : null;
+      // 1.25.13: the model may also give its feeling as a PAD point; with no named feeling, the nearest one is used
+      const pv = Array.isArray(j.pad) && j.pad.length === 3 && j.pad.every((x) => typeof x === "number" && Number.isFinite(x)) ? (j.pad as number[]) : null;
+      const pad: Pad | null = pv ? { p: Math.max(-1, Math.min(1, pv[0])), a: Math.max(-1, Math.min(1, pv[1])), d: Math.max(-1, Math.min(1, pv[2])) } : null;
+      if (!feeling && pad) feeling = nearestFeeling(pad);
+      return { reply: j.reply.trim().slice(0, 300), feeling, gesture: typeof j.gesture === "string" ? (j.gesture as GestureId) : null, pad };
+    } catch { logV("model " + (ctl.signal.aborted ? "timed out" : "network error")); return null; }
+    finally { clearTimeout(timer); }
+  }
+  const wait = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
+  async function respond(text: string): Promise<void> {
+    const my = ++turn;
+    replyBusy = true; stamp("respond");
+    setPhase("thinking"); setEarUi();
+    lastYou = text; caption(text, "you");
+    // 1.22.8: spoken face commands ("smile", "look up", "be mad", "switch to orb") run first; the ack is a short "Sure." and he keeps listening.
+    const parsed = parseVoiceCommands(text, bgList());
+    let said = text, ack = "", capText: string | undefined;
+    if (parsed.cmds.length) {
+      const labels = runCmds(parsed.cmds);
+      stamp("command"); bar.dataset.cmd = labels.join(", ");
+      window.dispatchEvent(new CustomEvent("broski:command", { detail: { text, labels } }));
+      if (parsed.rest.split(/\s+/).filter(Boolean).length >= 2) said = parsed.rest;
+      else { ack = pick(ACKS); capText = "Command: " + labels.join(", ") + "  ·  " + ack; caption(capText, "info"); }
+    }
+    const heardMood = analyze(said);
+    if (!parsed.cmds.length) { scene.setFeeling(heardMood.feeling); if (heardMood.gesture) scene.perform(heardMood.gesture); }
+    if (!ack || !parsed.cmds.some((c) => c.k === "state")) setState("thinking");
+    let reply = ack, brain: Brain | null = null;
+    if (!ack) {
+      brain = await askBrain(said);
+      if (!earOn || my !== turn) { if (my === turn) replyBusy = false; return; }
+      if (brain) {
+        reply = brain.reply; intent = { feeling: brain.feeling ?? analyze(brain.reply).feeling, gesture: brain.gesture }; replySource = "ai";
+        const f = intent.feeling ?? "calm"; const pad = brain.pad ?? padOfMix({ [f]: 1 });
+        emitEmotion({ source: "llm", feeling: f, pad, label: f, confidence: brain.pad ? 0.8 : 0.6 });
+      }
+      else { reply = replyFor(said); replySource = "local"; }
+      logV("reply from " + (replySource === "ai" ? "model" : "built-in fallback"));
+      hist.push({ role: "user", text: said }); hist.push({ role: "assistant", text: reply }); if (hist.length > 12) hist.splice(0, hist.length - 12);
+    }
+    lastReply = reply;
+    const pre = voice.wants() ? voice.fetchAudio(reply.slice(0, 300)) : null;   // start the audio request while Broski "thinks"
+    // 1.19.1: a short beat so the thinking face reads; the voice starts as soon as its audio is ready (no fixed 0.65 to 1.5 s wait).
+    await wait(ack ? 120 : pre ? 200 : 450);
+    if (!earOn || my !== turn) { if (my === turn) replyBusy = false; return; }
+    if (!ack) {
+      const rm = analyze(reply); const it = intent as { feeling: FeelingId; gesture: GestureId | null } | null;
+      const f = it ? it.feeling : rm.axis !== "neutral" ? rm.feeling : heardMood.feeling;
+      scene.setFeeling(f); const g = it ? it.gesture : rm.gesture; if (g) scene.perform(g);
+    }
+    await speak(reply, pre, my, capText);
+    if (my !== turn) return;            // stopped or replaced while speaking
+    endReveal();
+    replyBusy = false; domCur = null; domCaption = false;
+    if (!earOn) return;
+    stamp("replyDone"); turnsDone++;
+    backToListening();
+  }
+  /** Speak with ElevenLabs when it is on and works; otherwise (or on any failure) use the browser's own voice.
+   *  Broski stays in "thinking" until sound really starts; only then the caption, the speaking state and the mouth begin together. */
+  async function speak(text: string, pre?: Promise<ArrayBuffer | null> | null, my = turn, capText?: string): Promise<void> {
+    speaking = true; pauseRec(); setEarUi(); setState("thinking"); if (phase !== "off") setPhase("thinking"); else if (stopBtn) stopBtn.hidden = false;
+    const onStart = (): void => { stamp("audioStart"); if (earOn) setPhase("speaking"); setState("speaking"); const shown = capText ?? text; caption(shown, "bot"); startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi(); };
+    const stale = (): boolean => my !== turn;
+    if (pre || voice.wants()) {
+      const data = await (pre ?? voice.fetchAudio(text.slice(0, 300)));
+      if (stale()) return;
+      if (data && voice.mode === "eleven") {
+        const r = await voice.play(data, (src) => scene.setVoiceSource(src), onStart);
+        if (r) { if (!stale()) { speaking = false; setEarUi(); if (stopBtn && phase === "off") stopBtn.hidden = true; } return; }
+        if (stale()) return;
+      }
+    }
+    voice.noteDevice(); logV("speaking with device voice" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
+    await speakDevice(text, onStart);
+    if (stale()) return;
+    if (stopBtn && phase === "off") stopBtn.hidden = true;
+  }
+  let devFinish: (() => void) | null = null;
+  function devStop(): void { const f = devFinish; devFinish = null; if (f) f(); }
+  function speakDevice(text: string, onStart?: () => void): Promise<void> {
+    speaking = true; pauseRec(); setEarUi();
+    setAudioSession("playback");
+    const est = 600 + text.split(/\s+/).length * 330;
+    return new Promise((resolve) => {
+      let done = false, pulse = 0, began = false;
+      const finish = (): void => { if (done) return; done = true; devFinish = null; clearInterval(pulse); speaking = false; setEarUi(); resolve(); };
+      devFinish = finish;
+      // The mouth only starts when the device voice really starts (1.19.0 flapped before the sound on iPhone).
+      const begin = (): void => { if (began || done) return; began = true; onStart?.(); pulse = window.setInterval(() => scene.talk(0.22), 180); scene.talk(0.3); };
+      const hard = window.setTimeout(finish, est + 4000);
+      if (!synth) { begin(); window.setTimeout(finish, est); return; }
+      try {
+        // 1.25.1: only cancel what is really queued, then wait a beat before speaking (iPhone drops an utterance spoken right after cancel()).
+        const busy = synth.speaking || synth.pending;
+        if (busy) synth.cancel();
+        if (synth.paused) synth.resume();
+        const u = new SpeechSynthesisUtterance(text);
+        keepU.push(u); const drop = (): void => { const i = keepU.indexOf(u); if (i >= 0) keepU.splice(i, 1); };
+        u.lang = navigator.language || "en-US"; u.rate = 1.04; u.pitch = 1.15;
+        u.onstart = () => begin();
+        u.onboundary = (ev) => { begin(); scene.talk(0.28); if (bar.dataset.kind === "bot" && ev.charIndex >= 0) revealTo(ev.charIndex + (ev.charLength || 1)); };
+        u.onend = () => { drop(); clearTimeout(hard); finish(); };
+        u.onerror = () => { drop(); clearTimeout(hard); begin(); window.setTimeout(finish, est); };
+        window.setTimeout(() => { if (done) { drop(); return; } try { synth.speak(u); } catch { begin(); window.setTimeout(finish, est); } }, busy ? 80 : 0);
+        // Some browsers (and headless ones) never start: fall back to the estimated length.
+        window.setTimeout(() => { if (!began && !done) { if (synth.speaking) { begin(); return; } clearTimeout(hard); begin(); window.setTimeout(finish, Math.max(0, est - 1200)); } }, 1400);
+      } catch { begin(); window.setTimeout(finish, est); }
+    });
+  }
+
+  // Stop everything when the tab is hidden (frees the camera and the microphone).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    if (camState !== "off") stopCamera();
+    voice.stop();
+    if (earOn) stopEar();
+  });
+  window.addEventListener("pagehide", () => { if (camState !== "off") stopCamera(); if (earOn) stopEar(); });
+  // ---------------- voice setting ----------------
+  const vEl = $<HTMLButtonElement>("voice-eleven"), vDev = $<HTMLButtonElement>("voice-device"), vStat = $("voicestat"), vTest = $<HTMLButtonElement>("voicetest");
+  function syncVoice(): void {
+    const eleven = voice.mode === "eleven";
+    vEl.setAttribute("aria-pressed", String(eleven)); vDev.setAttribute("aria-pressed", String(!eleven));
+    vStat.textContent = !eleven ? "Device voice. Emily speaks with your browser's own voice and nothing leaves this device." : voice.cooling ? voice.reason : "ElevenLabs voice. The text of Emily's reply is sent to ElevenLabs to make the audio.";
+    vStat.classList.toggle("warn", eleven && voice.cooling);
+  }
+  voice.onChange(syncVoice);
+  vEl.addEventListener("click", () => { voice.unlock(); voice.setMode("eleven"); });
+  vDev.addEventListener("click", () => { voice.setMode("device"); });
+  vTest.addEventListener("click", async () => {
+    if (speaking) { stopSpeaking(); return; }
+    voice.unlock(); primeSynth(); vTest.setAttribute("aria-pressed", "true");
+    const t = "Hi, I'm Emily. This is my voice.";
+    caption(t, "bot");
+    try { await speak(t); endReveal(); } finally { vTest.setAttribute("aria-pressed", "false"); if (!earOn) { releaseState(); hideCaption(); } }
+  });
+  syncVoice();
+  hub.onChange(() => setCamUi());
+  setCamUi(); setEarUi();
+  /** 1.22.2: Interview Scope switches camera mimic on and off through this, sharing the one camera stream. */
+  function setMimic(on: boolean): void { if (on) { if (camState === "off") void startCamera(); } else if (camState !== "off") stopCamera(); }
+  return { emotion: () => lastEmotion(), faceRaw: () => (lastRaw ? { ...lastRaw } : null), userFace, lastChatBody: () => lastChatBody, shareFace, hub, setMimic, mimicState: () => camState, voice, earOn: () => earOn, recalibrate, metrics: () => ({ calibrating: mimic.calibrating, calibrated: mimic.calibrated, progress: mimic.calProgress, dominant: lastOut?.dominant ?? null, strength: lastOut?.strength ?? null, mouth: lastOut?.mouth ?? 0, wide: lastOut?.wide ?? 0, track: lastOut?.track ?? null, cal: { ...mimic.cal } }), camera: () => camState, ear: () => (earOn ? (speaking ? "speaking" : "on") : "off"), lastReply: () => lastReply, phase: () => phase, source: () => replySource, recStats: () => ({ made: recMade, recycles: recRecycles, running: recRunning, alive: recAlive, unstuck }), voiceState: () => vstate, voiceLog: () => [...vlog], timings: () => ({ ...timing, ...Object.fromEntries(Object.entries(voice.state().timings).map(([k, v]) => ["voice_" + k, v])) }), reply: replyFor, feelingFor: (t) => analyze(t).feeling };
+}

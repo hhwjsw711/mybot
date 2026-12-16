@@ -1,0 +1,1476 @@
+import { PersonRenderer } from "./person-gl";
+import type { RealisticRenderer } from "./person-real";
+import type { FaceWeights } from "./person-gl";
+import { defaultPerson } from "./person-params";
+import type { PersonParams } from "./person-params";
+// Broski 3D engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
+// github.com/joeblau/broski (Shaders.metal, make-head.swift, PersonaGesture.swift, PersonaEngine.swift).
+export type RGB = [number, number, number];
+export type ColorKey = "headStart" | "headMid" | "headEnd" | "neck" | "body" | "haze" | "eye" | "glow" | "bg";
+export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep";
+
+export type StyleId = "broski" | "glow" | "orb" | "clay" | "feelings" | "joystick" | "person";
+/** 1.12.0: assistant / web / chat states (sticky, looping, combine with feelings). */
+export type AssistState = "loading" | "searching" | "thinking" | "enter" | "listening" | "speaking" | "typing" | "reading" | "done" | "error" | "offline" | "waiting";
+export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[] = [
+  { id: "loading", label: "Loading", caption: "Loading" },
+  { id: "searching", label: "Searching", caption: "Searching" },
+  { id: "thinking", label: "Thinking", caption: "Thinking" },
+  { id: "enter", label: "Enter", caption: "Enter" },
+  { id: "listening", label: "Listening", caption: "Listening" },
+  { id: "speaking", label: "Speaking", caption: "Speaking" },
+  { id: "typing", label: "Typing", caption: "Typing" },
+  { id: "reading", label: "Reading", caption: "Reading" },
+  { id: "done", label: "Done", caption: "Done" },
+  { id: "error", label: "Error", caption: "Something went wrong" },
+  { id: "waiting", label: "Waiting", caption: "Waiting" },
+  { id: "offline", label: "Offline", caption: "Offline" },
+];
+export type FeelingId = "calm" | "warm" | "listening" | "curious" | "thinking" | "unsure" | "delighted" | "startled" | "angry" | "deflated";
+type NumKey = "dark" | "shading" | "gloss" | "matte" | "glowAmt" | "elw" | "elh" | "erw" | "erh" | "slant" | "halfMoon" | "lidTop" | "brow" | "spikes" | "dots" | "swirl" | "eyeY" | "gap" | "core" | "dither";
+type CKey = "s0" | "s1" | "s2" | "s3" | "s4" | "neck" | "throat" | "body" | "haze" | "eye" | "glow" | "bg";
+
+export const COLOR_KEYS: { key: ColorKey; label: string }[] = [
+  { key: "headStart", label: "Head start (chin)" },
+  { key: "headMid", label: "Head middle" },
+  { key: "headEnd", label: "Head end (crown)" },
+  { key: "neck", label: "Neck" },
+  { key: "body", label: "Body" },
+  { key: "haze", label: "Body lower haze" },
+  { key: "eye", label: "Eyes" },
+  { key: "glow", label: "Glow" },
+  { key: "bg", label: "Background" },
+];
+
+export const GESTURES: { id: GestureId; label: string; duration: number }[] = [
+  { id: "blink", label: "Blink", duration: 0.22 },
+  { id: "doubleBlink", label: "Double blink", duration: 0.55 },
+  { id: "winkLeft", label: "Wink left", duration: 0.75 },
+  { id: "winkRight", label: "Wink right", duration: 0.75 },
+  { id: "smile", label: "Smile", duration: 1.8 },
+  { id: "tilt", label: "Tilt", duration: 1.7 },
+  { id: "nod", label: "Nod", duration: 1.2 },
+  { id: "shake", label: "Shake", duration: 1.3 },
+  { id: "lookAround", label: "Look around", duration: 3.0 },
+  { id: "surprised", label: "Surprised", duration: 1.4 },
+  { id: "squint", label: "Squint", duration: 1.6 },
+  { id: "think", label: "Think", duration: 2.6 },
+  { id: "listen", label: "Listen", duration: 3.0 },
+  { id: "sleep", label: "Sleep / wake", duration: Infinity },
+];
+
+export const FEELINGS: { id: FeelingId; label: string }[] = [
+  { id: "calm", label: "Calm" }, { id: "warm", label: "Warm" }, { id: "listening", label: "Listening" },
+  { id: "curious", label: "Curious" }, { id: "thinking", label: "Thinking" }, { id: "unsure", label: "Unsure" },
+  { id: "delighted", label: "Delighted" }, { id: "startled", label: "Startled" }, { id: "angry", label: "Angry" },
+  { id: "deflated", label: "Deflated" },
+];
+
+export interface StyleDef {
+  id: StyleId; name: string; blurb: string; bodyMode: "3d" | "2d";
+  colors: Record<CKey, string>; nums: Partial<Record<NumKey, number>>;
+}
+const NEUTRAL: Record<NumKey, number> = {
+  dark: 0, shading: 0, gloss: 0, matte: 0, glowAmt: 0.75, elw: 1, elh: 1, erw: 1, erh: 1, slant: 0, halfMoon: 0,
+  lidTop: 0, brow: 0, spikes: 0, dots: 0, swirl: 0, eyeY: 0, gap: 1, core: 0, dither: 0,
+};
+export const STYLES: StyleDef[] = [
+  { id: "broski", name: "Emily 3D", bodyMode: "3d",
+    blurb: "The real palette and head shape, with the SDF body extruded into a soft 3D torso.",
+    colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#fbfaf8" },
+    nums: { shading: 0.5, gloss: 0.35, glowAmt: 0.75 } },
+  { id: "glow", name: "Blue glow", bodyMode: "3d",
+    blurb: "Dark mode: white-hot chin into deep blue, rim sheen, glowing eyes.",
+    colors: { s0: "#dbedff", s1: "#5c94ff", s2: "#295eff", s3: "#1f4ff5", s4: "#193deb", neck: "#1f57ff", throat: "#e0f0ff", body: "#0d2ed9", haze: "#0a2090", eye: "#ffffff", glow: "#cde6ff", bg: "#02030a" },
+    nums: { dark: 1, shading: 0.25, gloss: 0.6, glowAmt: 0.95 } },
+  { id: "clay", name: "Clay", bodyMode: "3d",
+    blurb: "Stylized matte clay version. Our own take, not from the repo.",
+    colors: { s0: "#f2c9a0", s1: "#e8a77c", s2: "#d9876a", s3: "#c9706a", s4: "#a8708a", neck: "#e8a77c", throat: "#f2c9a0", body: "#7fa38f", haze: "#a9c4b6", eye: "#3a2a26", glow: "#000000", bg: "#efe6da" },
+    nums: { shading: 0.95, gloss: 0, matte: 1, glowAmt: 0 } },
+  { id: "feelings", name: "Feelings", bodyMode: "3d",
+    blurb: "After Josh Kim's take: ten moods, follows the cursor, melts into a ball when thinking or working.",
+    colors: { s0: "#c8d640", s1: "#9bcd3c", s2: "#8fbf3a", s3: "#b4a15a", s4: "#9db83a", neck: "#9bcd3c", throat: "#e3ec9a", body: "#b4a15a", haze: "#cfe08a", eye: "#ffffff", glow: "#ffffff", bg: "#ffffff" },
+    nums: { shading: 0.2, gloss: 0.15, glowAmt: 0.8 } },
+  { id: "joystick", name: "Joystick", bodyMode: "3d",
+    blurb: "After Alan's original: one joystick drives both the head and the body, on a rigid rig.",
+    colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#ffffff" },
+    nums: { shading: 0, gloss: 0, glowAmt: 0.75 } },
+  { id: "orb", name: "Orb", bodyMode: "3d",
+    blurb: "Not-an-orb: a charcoal bust in 1-bit dither with flamingo pink highlights, on a flat pink field. Gritty print, not glossy. Our own WebGL take, inspired by retro Mac dither art.",
+    colors: { s0: "#ffc0cf", s1: "#ee7d97", s2: "#454545", s3: "#2b2b2b", s4: "#171717", neck: "#303030", throat: "#ffb3c4", body: "#202020", haze: "#f2879e", eye: "#ffe6ec", glow: "#ff9bb3", bg: "#f2879e" },
+    nums: { dark: 1, shading: 0.2, gloss: 0.1, glowAmt: 0.9, core: 1, dither: 1 } },
+];
+
+// 1.25.0 Person (Wayne, pt53u): a human head and shoulders you build like a game character. Its own renderer (src/person-gl.ts);
+// the colours here only set the backdrop.
+STYLES.push({ id: "person", name: "Person", bodyMode: "3d",
+  blurb: "A human head and shoulders you design: skin, face shape, eyes, brows, mouth, hair, glasses, hats and age. Stylized 3D, sharp at any zoom.",
+  colors: { s0: "#f0c8a8", s1: "#e8b896", s2: "#dfa57f", s3: "#d39566", s4: "#c18153", neck: "#dfa57f", throat: "#f0c8a8", body: "#79aee0", haze: "#a9c8ea", eye: "#ffffff", glow: "#ffffff", bg: "#eef0f2" },
+  nums: { shading: 0.5, gloss: 0.3, glowAmt: 0 } });
+
+// Feeling looks: read off Josh Kim's "ten feelings" still; colours and eye shapes are approximations.
+const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, number>> }> = {
+  calm: { stops: ["#c8d640", "#9bcd3c", "#8fbf3a", "#b4a15a", "#9db83a"], nums: { swirl: 0.8, dots: 0.4, elw: 0.9, elh: 1, erw: 0.9, erh: 1 } },
+  warm: { stops: ["#ffd23f", "#ff9a3c", "#ff6f4a", "#e987b4", "#b8a0e0"], nums: { swirl: 0.3, dots: 0.6, halfMoon: 1, slant: -0.2, elw: 1.15, elh: 0.8, erw: 1.15, erh: 0.8 } },
+  listening: { stops: ["#a8e8b4", "#82dcc8", "#6cc6f0", "#8ab8f8", "#9bc4ff"], nums: { dots: 0.8, elw: 1.9, elh: 1.9, erw: 1.9, erh: 1.9, gap: 1.25 } },
+  curious: { stops: ["#c8e86a", "#8fe39a", "#7fd0c8", "#a98cf0", "#b79bff"], nums: { swirl: 0.4, elw: 0.9, elh: 1.0, erw: 1.5, erh: 1.9, eyeY: 0.01 } },
+  thinking: { stops: ["#f48fd8", "#d27be8", "#a672ee", "#8f6ff0", "#7a6cf0"], nums: { swirl: 0.5, elw: 0.8, elh: 0.85, erw: 0.95, erh: 1, lidTop: 0.15 } },
+  unsure: { stops: ["#d9d3e8", "#cfc8e6", "#c3bfe0", "#bcb8da", "#b8b4d8"], nums: { dots: 0.3, elw: 0.55, elh: 0.6, erw: 1, erh: 0.7, lidTop: 0.3, halfMoon: 0.6 } },
+  delighted: { stops: ["#ffe14a", "#ffb347", "#ff7ab8", "#ff6fd0", "#ffa0e8"], nums: { swirl: 1, dots: 0.5, halfMoon: 1, slant: -0.45, elw: 1.3, elh: 0.8, erw: 1.3, erh: 0.8 } },
+  startled: { stops: ["#fff09a", "#e8f4ff", "#dff0ff", "#eef6ff", "#ffffff"], nums: { spikes: 1, dots: 0.4, elw: 1.7, elh: 2.2, erw: 1.7, erh: 2.2, gap: 1.15 } },
+  angry: { stops: ["#ff3e5e", "#ff5a3a", "#ff7a2a", "#ff9a28", "#ffb030"], nums: { spikes: 1, dots: 1, brow: 1, slant: 0.2, halfMoon: 0.5, elw: 1.1, elh: 0.95, erw: 1.1, erh: 0.95 } },
+  deflated: { stops: ["#7d8aa0", "#7886a0", "#8a8fb0", "#9a96bd", "#a8a0c8"], nums: { dots: 0.3, lidTop: 0.65, slant: 0.25, elw: 0.8, elh: 0.8, erw: 0.8, erh: 0.8 } },
+};
+
+export interface Swatch { name: string; colors: Partial<Record<ColorKey, string>> }
+export const SWATCHES: Swatch[] = [
+  { name: "Sunrise", colors: { headStart: "#ffdb40", headMid: "#f7616e", headEnd: "#a187de", neck: "#ff8f38", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#fbfaf8" } },
+  { name: "Blue glow", colors: { headStart: "#dbedff", headMid: "#295eff", headEnd: "#193deb", neck: "#1f57ff", body: "#0d2ed9", haze: "#0a2090", eye: "#ffffff", glow: "#cde6ff", bg: "#02030a" } },
+  { name: "Mint", colors: { headStart: "#e8ffd6", headMid: "#58d6b0", headEnd: "#2a8fbd", neck: "#7fe3c0", body: "#2f6f9f", haze: "#9ad6e8", eye: "#ffffff", glow: "#e6fff5", bg: "#eefaf6" } },
+  { name: "Bubblegum", colors: { headStart: "#fff1a8", headMid: "#ff7ab8", headEnd: "#b86bff", neck: "#ffb0c8", body: "#ff7ab8", haze: "#ffd0ec", eye: "#ffffff", glow: "#ffe6f6", bg: "#fff3fa" } },
+  { name: "Mono", colors: { headStart: "#f5f5f5", headMid: "#a8a8a8", headEnd: "#4a4a4a", neck: "#d0d0d0", body: "#6a6a6a", haze: "#9a9a9a", eye: "#ffb020", glow: "#ffd27a", bg: "#1b1b1b" } },
+];
+
+function hexToRgb(h: string): RGB {
+  const v = parseInt(h.slice(1), 16);
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}
+function rgbToHex(c: RGB): string {
+  const f = (x: number): string => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, "0");
+  return "#" + f(c[0]) + f(c[1]) + f(c[2]);
+}
+function mixRgb(a: RGB, b: RGB, t: number): RGB {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+// ---------- matrices (column-major) ----------
+type M4 = Float32Array;
+function ident(): M4 { return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
+function mul(a: M4, b: M4): M4 {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0;
+    for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+function translate(x: number, y: number, z: number): M4 { const m = ident(); m[12] = x; m[13] = y; m[14] = z; return m; }
+function rotX(a: number): M4 { const c = Math.cos(a), s = Math.sin(a); const m = ident(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
+function rotY(a: number): M4 { const c = Math.cos(a), s = Math.sin(a); const m = ident(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }
+function rotZ(a: number): M4 { const c = Math.cos(a), s = Math.sin(a); const m = ident(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }
+function perspective(fovY: number, aspect: number, near: number, far: number): M4 {
+  const f = 1 / Math.tan(fovY / 2); const m = new Float32Array(16);
+  m[0] = f / aspect; m[5] = f; m[10] = (far + near) / (near - far); m[11] = -1; m[14] = (2 * far * near) / (near - far);
+  return m;
+}
+function lookAt(e: number[], c: number[]): M4 {
+  let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2];
+  let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = zz, xy = 0, xz = -zx;
+  l = Math.hypot(xx, xy, xz); xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  const m = new Float32Array(16);
+  m[0] = xx; m[1] = yx; m[2] = zx; m[4] = xy; m[5] = yy; m[6] = zy; m[8] = xz; m[9] = yz; m[10] = zz;
+  m[12] = -(xx * e[0] + xy * e[1] + xz * e[2]);
+  m[13] = -(yx * e[0] + yy * e[1] + yz * e[2]);
+  m[14] = -(zx * e[0] + zy * e[1] + zz * e[2]);
+  m[15] = 1;
+  return m;
+}
+function xform(m: M4, x: number, y: number, z: number): number[] {
+  const o = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) o[i] = m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i];
+  return o;
+}
+
+// ---------- meshes ----------
+interface Mesh { pos: Float32Array; nor: Float32Array; idx: Uint32Array }
+function smooth(e0: number, e1: number, x: number): number {
+  const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1); return t * t * (3 - 2 * t);
+}
+function gridMesh(rings: number, segs: number, fn: (u: number, v: number) => number[], skipTop: boolean, skipBottom: boolean, useY: boolean): Mesh {
+  const row = segs + 1; const n = (rings + 1) * row;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  const eps = 1e-4;
+  for (let r = 0; r <= rings; r++) for (let s = 0; s <= segs; s++) {
+    const u = r / rings, v = s / segs;
+    const p = fn(u, v);
+    const du = fn(Math.min(1, u + eps), v), dd = fn(Math.max(0, u - eps), v);
+    const dv = fn(u, v + eps), dw = fn(u, v - eps);
+    const t = [du[0] - dd[0], du[1] - dd[1], du[2] - dd[2]], q = [dv[0] - dw[0], dv[1] - dw[1], dv[2] - dw[2]];
+    let nx = t[1] * q[2] - t[2] * q[1], ny = t[2] * q[0] - t[0] * q[2], nz = t[0] * q[1] - t[1] * q[0];
+    let l = Math.hypot(nx, ny, nz);
+    if (l < 1e-12) { nx = 0; ny = r === 0 ? 1 : -1; nz = 0; l = 1; }
+    nx /= l; ny /= l; nz /= l;
+    if (nx * p[0] + nz * (p[2] - 0.02) + (useY ? ny * (p[1] + 0.2) : 0) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const i = (r * row + s) * 3;
+    pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; nor[i] = nx; nor[i + 1] = ny; nor[i + 2] = nz;
+  }
+  const idx: number[] = [];
+  for (let r = 0; r < rings; r++) for (let s = 0; s < segs; s++) {
+    const a = r * row + s, b = a + row, c = b + 1, d = a + 1;
+    if (!(skipTop && r === 0)) idx.push(a, b, d);
+    if (!(skipBottom && r === rings - 1)) idx.push(d, b, c);
+  }
+  return { pos, nor, idx: new Uint32Array(idx) };
+}
+// make-head.swift: egg-shaped cranium tapering to a narrow chin; crown y=+0.56, chin y=-0.60, faces +Z.
+function headSurface(u: number, v: number): number[] {
+  const theta = Math.PI * u, phi = 2 * Math.PI * v;
+  const y = -0.02 + 0.58 * Math.cos(theta);
+  const templeY = 0.13, above = y >= templeY;
+  const height = above ? (y - templeY) / (0.56 - templeY) : (templeY - y) / (templeY + 0.6);
+  const radius = Math.sqrt(Math.max(0, 1 - Math.pow(height, above ? 2 : 1.68)));
+  const jaw = smooth(templeY, -0.6, y);
+  const facing = Math.cos(phi);
+  const centerZ = -0.045 + 0.19 * jaw;
+  const depth = facing >= 0 ? 0.44 - 0.085 * jaw : 0.48 - 0.13 * jaw;
+  return [0.41 * radius * Math.sin(phi), y, centerZ + depth * radius * facing];
+}
+const K = 2.762; // head object units per block unit (headHeight 1.16 / 0.42)
+const BLOCK_Y0 = -0.02;
+function profileWidth(y: number, ax: number, ay: number, bx: number, by: number, sa: number, sb: number): number {
+  const span = bx - ax; const t = Math.min(Math.max((y - ax) / span, 0), 1);
+  return ay + (by - ay) * (t * t * (3 - 2 * t)) + span * t * (1 - t) * ((1 - t) * sa - t * sb);
+}
+// Body silhouette from Shaders.metal (collar/shoulder/outer landmarks), in object units.
+function bodyHalfWidth(Y: number): number {
+  const yb = (BLOCK_Y0 - Y) / K - 0.19;
+  let w: number;
+  // 1.19.2: a human neck. About 0.40 of the head's width under the jaw, widening a little toward its base (about 0.46), then a long
+  // concave trapezius slope that eases out of the neck (no knee) into rounded shoulder caps. Before (1.17.0): 0.52 of the head's width,
+  // straight sides, then a sharp flare (slope 0.2 to 2.2 within 0.12 block units) into a flat slab.
+  if (yb < 0.075) { const t = Math.min(Math.max((yb + 0.0524) / 0.1274, 0), 1); w = profileWidth(yb, -0.0524, 0.0615, 0.075, 0.073, 0, 0.30) - 0.0025 * Math.sin(Math.PI * t); }
+  else if (yb < 0.225) w = profileWidth(yb, 0.075, 0.073, 0.225, 0.300, 0.30, 1.1);
+  else w = profileWidth(yb, 0.225, 0.300, 0.37, 0.382, 1.1, 0);
+  return w * K;
+}
+function bodySurface(u: number, v: number): number[] {
+  const Y = -0.3 + (-2.02 + 0.3) * u;
+  let W = bodyHalfWidth(Y);
+  // 1.19.2: the neck is a little shallower than the old tube (0.22) and sits forward of the torso centre, under the jaw and the back of the skull.
+  let D = 0.165 + 0.095 * smooth(-0.4, -0.85, Y) + (0.56 - 0.26) * smooth(-0.7, -1.2, Y);
+  const zc = 0.02 + 0.05 * (1 - smooth(-0.7, -1.15, Y));
+  const taper = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, -Y - 1.62) / 0.4, 2)));
+  W *= taper; D *= taper;
+  const n = 2 + 0.7 * smooth(-0.8, -1.3, Y);
+  const phi = 2 * Math.PI * v; const sn = Math.sin(phi), cs = Math.cos(phi);
+  const x = W * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / n);
+  const z = D * Math.sign(cs) * Math.pow(Math.abs(cs), 2 / n) + zc;
+  return [x, Y, z];
+}
+
+// ---------- shaders ----------
+const HEAD_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
+uniform mat4 uVP; uniform mat4 uModel; uniform vec4 uFx; uniform float uTime;
+out vec3 vObj; out vec3 vNor; out vec3 vWorld;
+void main(){
+  vec3 p = aPos; vec3 n = aNor;
+  float spikes = uFx.x; float melt = uFx.w;
+  if (spikes > 0.001) {
+    float ang = atan(p.x, p.z);
+    float up = smoothstep(0.15, 0.48, p.y) * smoothstep(0.03, 0.2, length(p.xz));
+    float h = pow(max(0.0, cos(ang * 13.0 + sin(ang * 5.0) * 1.2)), 4.0);
+    p += (n * 0.55 + vec3(0.0, 0.8, 0.0)) * (0.24 * spikes * up * h);
+  }
+  if (melt > 0.001) {
+    vec3 c = vec3(0.0, -0.02, 0.0);
+    vec3 dir = normalize(aPos - c);
+    float y01 = clamp((aPos.y + 0.6) / 1.16, 0.0, 1.0);
+    float m = smoothstep(0.0, 1.0, clamp(melt * 1.5 - 0.5 * y01, 0.0, 1.0));
+    float wob = 1.0 + 0.05 * sin(uTime * 3.2) * melt;
+    vec3 ball = c + vec3(0.0, -0.14, 0.0) + dir * vec3(0.36 * wob, 0.34 / wob, 0.36 * wob);
+    p = mix(p, ball, m);
+    n = normalize(mix(n, dir, m));
+  }
+  vec4 w = uModel * vec4(p, 1.0);
+  gl_Position = uVP * w;
+  vObj = aPos; vNor = normalize((uModel * vec4(n, 0.0)).xyz); vWorld = w.xyz;
+}`;
+const LIGHTING = `
+vec3 lightIt(vec3 color, vec3 n, vec3 v, vec4 look, vec3 glowCol) {
+  float shading = look.x, gloss = look.y, dark = look.z;
+  vec3 L = normalize(vec3(-0.4, 0.8, 0.6));
+  float lambert = 0.55 + 0.45 * clamp(dot(n, L), 0.0, 1.0);
+  color *= mix(1.0, lambert, shading);
+  vec3 h = normalize(L + v);
+  color += gloss * pow(max(dot(n, h), 0.0), 40.0) * 0.55;
+  float rim = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+  color += dark * glowCol * pow(rim, 3.0) * 0.6;
+  color += gloss * (1.0 - dark) * 0.10 * pow(rim, 2.5);
+  return color;
+}
+float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+const DITHER_FN = `
+uniform float uDith;
+float bay2(vec2 a){ a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+float bay4(vec2 a){ return bay2(0.5 * a) * 0.25 + bay2(a); }
+// 1.22.8: 1-bit ordered-dither shading (Orb). Quantises the lighting to four steps with a Bayer pattern, keeping the hue.
+vec3 ditherShade(vec3 c, float amt){
+  if (amt < 0.5) return c;
+  float l = dot(c, vec3(0.3, 0.59, 0.11));
+  float q = floor(l * 4.0 + bay4(floor(gl_FragCoord.xy / 2.0))) / 4.0;
+  return c * clamp(q / max(l, 0.03), 0.0, 3.0);
+}
+`;
+const HEAD_FS = `#version 300 es
+precision highp float;
+in vec3 vObj; in vec3 vNor; in vec3 vWorld; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
+uniform mat4 uModel;
+uniform vec3 uCam; uniform vec3 uStops[5]; uniform vec3 uEyeC; uniform vec3 uGlowC;
+uniform vec4 uBlink; uniform vec4 uGaze; uniform vec4 uP1; uniform vec4 uP2; uniform vec4 uP3; uniform vec4 uLook; uniform vec4 uFx; uniform vec4 uFace;
+uniform vec4 uMouth; uniform vec4 uOrb; uniform vec4 uRing; uniform vec4 uTint; uniform vec4 uFx2; uniform float uMask;
+` + LIGHTING + DITHER_FN + `
+float sdRoundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float sdArc(vec2 p, float radius, float thickness, float halfAngle){
+  p.x = abs(p.x); vec2 sc = vec2(sin(halfAngle), cos(halfAngle));
+  float d = (sc.y * p.x > sc.x * p.y) ? length(p - sc * radius) : abs(length(p) - radius);
+  return d - thickness;
+}
+float eyeDist(vec2 p, float side, float blink, vec2 sc, float scale){
+  float smile = uBlink.z, squint = uGaze.w;
+  vec2 offset = uGaze.xy * vec2(0.030, 0.020);
+  vec2 center = vec2(0.145 * side * uP3.y, -0.065 + uP3.x) + offset;
+  vec2 q = p - center;
+  float a = -(0.20 + uP2.x) * side;
+  q = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
+  float open = max(1.0 - blink, 0.0) * (1.0 - 0.45 * squint);
+  float w = 0.064 * sc.x * scale * (1.0 + 0.30 * (1.0 - open));
+  float h = max(0.056 * sc.y * scale * open, 0.0075);
+  float d = sdRoundBox(q, vec2(w, h), min(w, h) * 0.98);
+  float cut = mix(mix(1.0, 0.45, open), 0.0, uP2.y);
+  d = max(d, -q.y - h * cut);
+  d = max(d, q.y - h * mix(1.0, -0.05, uP2.z));
+  float b = 0.55 * uP2.w; vec2 nn = vec2(-side * sin(b), cos(b));
+  d = max(d, dot(q, nn) - h * mix(2.0, 0.05, uP2.w));
+  float dr = uFace.x; vec2 nd = vec2(side * sin(0.6 * dr), cos(0.6 * dr));
+  d = max(d, dot(q, nd) - h * mix(2.0, 0.0, dr));
+  float dS = sdArc(q + vec2(0.0, 0.05 * scale), 0.092 * scale, 0.0085 + 0.013 * uFace.y, 1.15 + 0.12 * uFace.y);
+  return mix(d, dS, smoothstep(0.0, 1.0, smile));
+}
+// 1.12.0 mouth, 1.12.1: wider, thicker, lower (about 3/4 of the way from the top of the eyes to the chin).
+// Closed: a curved stroke (smile / frown). Talking: the stroke opens into a tall rounded "O",
+// bowed by the mood curve so a smile stays a smiling open mouth.
+float mouthDist(vec2 p){
+  const float MY = -0.36;
+  vec2 q = p - vec2(uGaze.x * 0.024, MY + uP3.x * 0.7 + uGaze.y * 0.016);
+  float w = uMouth.w, open = clamp(uMouth.y, 0.0, 1.0);
+  float xn = clamp(q.x / max(w, 1e-3), -1.0, 1.0);
+  float bow = uMouth.z * (1.0 - xn * xn);
+  float th = 0.012;
+  float ws = w * (1.0 - 0.30 * open);
+  vec2 qc = q; qc.y += bow * 0.062 * (1.0 - 0.35 * open);
+  float dClosed = sdRoundBox(qc, vec2(w, th), th * 0.98);
+  // open shape: a rounded box whose corner radius is its half-height (round ends), bowed by the curve.
+  // The mouth opens downward from the closed stroke; the upper lip lifts a little.
+  float hO = th + 0.074 * open;
+  float cy = -0.30 * (hO - th) + bow * 0.030;
+  vec2 qo = q - vec2(0.0, cy);
+  qo.y += bow * 0.036;
+  float dOpen = sdRoundBox(qo, vec2(ws, hO), hO * 0.98);
+  return mix(dClosed, dOpen, smoothstep(0.0, 0.30, open));
+}
+vec3 ramp5(float t){
+  vec3 c = uStops[0];
+  c = mix(c, uStops[1], smoothstep(-1.0, -0.55, t));
+  c = mix(c, uStops[2], smoothstep(-0.55, -0.05, t));
+  c = mix(c, uStops[3], smoothstep(-0.05, 0.45, t));
+  c = mix(c, uStops[4], smoothstep(0.45, 1.0, t));
+  return c;
+}
+void main(){
+  vec3 n = normalize(vNor); vec3 v = normalize(uCam - vWorld);
+  float facing = clamp(dot(n, v), 0.0, 1.0);
+  float t = clamp((vObj.y + 0.03) / 0.59, -1.0, 1.0);
+  float side = vObj.x / 0.41;
+  float tt = t + side * 0.06 + uFx.z * 0.30 * sin(vObj.x * 7.0 + vObj.y * 4.5 + vObj.z * 3.0 + uGaze.z * 0.35);
+  vec3 color = ramp5(clamp(tt, -1.0, 1.0));
+  float dots = uFx.y;
+  if (dots > 0.001) {
+    vec2 g = vec2(atan(vObj.x, vObj.z) * 30.0, vObj.y * 46.0);
+    float m = smoothstep(0.46, 0.26, length(fract(g) - 0.5));
+    float region = 1.0 - 0.55 * smoothstep(-0.3, 0.45, vObj.y);
+    color += 0.13 * m * dots * region;
+  }
+  color *= 1.0 - uLook.w * 0.07 * hash21(floor(vObj.xy * 160.0 + vObj.z * 90.0));
+  color = lightIt(color, n, v, uLook, uGlowC);
+  color += uGlowC * uFx2.y * 0.55 * pow(facing, 2.5) * exp(-pow((vObj.y + 0.02) / 0.34, 2.0));
+  float cA = 1.0;
+  vec3 tintC = uTint.rgb; float rimT = 1.0 - facing;
+  color = mix(color, tintC * (0.6 + 0.6 * uLook.z), clamp(uTint.w * (0.18 + 0.82 * pow(rimT, 1.4)), 0.0, 1.0));
+  vec2 p = vObj.xy;
+  float onFace = smoothstep(0.18, 0.32, vObj.z);
+  float scale = uP3.z;
+  float dL = eyeDist(p, -1.0, uBlink.x, vec2(uP1.x, uP1.y), scale);
+  float dR = eyeDist(p, 1.0, uBlink.y, vec2(uP1.z, uP1.w), scale);
+  float de = min(dL, dR);
+  float aa = max(fwidth(de), 1e-4) * 0.9;
+  float core = (1.0 - smoothstep(-aa, aa, de)) * onFace * uFx2.x;
+  float width = 0.006 + uP3.w * 0.045;
+  float halo = uBlink.w * exp(-max(de, 0.0) / width) * onFace * uFx2.x;
+  if (uMouth.x > 0.001) {
+    float dm = mouthDist(p);
+    float aam = max(fwidth(dm), 1e-4) * 0.9;
+    float mc = (1.0 - smoothstep(-aam, aam, dm)) * onFace * uMouth.x;
+    halo = max(halo, 1.35 * uBlink.w * exp(-max(dm, 0.0) / (width * 1.6)) * onFace * uMouth.x);
+    core = max(core, mc);
+  }
+  vec3 haloC = mix(uGlowC, tintC, clamp(uTint.w * 1.2, 0.0, 1.0));
+  color = ditherShade(color, uDith);
+  color = mix(color, haloC, clamp(halo * 0.85, 0.0, 1.0));
+  color = mix(color, uEyeC, core);
+  float front = smoothstep(0.05, 0.25, vObj.z);
+  if (uOrb.w > 0.001) {
+    vec2 od = p - uOrb.xy; float r2 = dot(od, od);
+    float og = exp(-r2 / (uOrb.z * uOrb.z * 4.0));
+    float oc = smoothstep(uOrb.z, uOrb.z * 0.35, sqrt(r2));
+    color += haloC * og * 0.75 * uOrb.w * front;
+    color = mix(color, vec3(1.0), oc * uOrb.w * front * 0.95);
+  }
+  if (uRing.w > 0.001) {
+    vec2 rd = p - uRing.xy; float rr = length(rd);
+    float band = exp(-pow((rr - uRing.z) / 0.014, 2.0));
+    float ang = atan(rd.y, rd.x);
+    float da = mod(uFx2.w - ang, 6.2831853);
+    float trail = exp(-da * 1.3);
+    float m = band * trail * uRing.w * front;
+    color += haloC * m * 0.9;
+    color = mix(color, vec3(1.0), clamp(m * 0.8, 0.0, 1.0));
+  }
+  color *= uFx2.z;
+  float alpha = smoothstep(0.0, 0.1, facing) * cA;
+  outColor = vec4(color * alpha, alpha);
+  if (uMask > 0.5) outColor = vec4(alpha, 0.0, 0.0, alpha);
+  outEye = vec4(core, 0.0, 0.0, 1.0);
+}`;
+const BODY_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
+uniform mat4 uVP; uniform vec4 uMotion; uniform float uMelt; uniform mat4 uBodyM;
+uniform vec3 uHeadRot; uniform vec3 uHeadT; uniform vec3 uPivot; // 1.17.0 neck skinning: head yaw, pitch, roll; lift, lean; pivot
+out vec3 vPos; out vec3 vNor; out vec3 vRest; out vec3 vHN;
+mat3 rX(float a){ float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+mat3 rY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+mat3 rZ(float a){ float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+void main(){
+  vec3 p = aPos;
+  vRest = aPos;
+  p.y = -0.4 + (p.y + 0.4) * (1.0 + uMotion.w * 0.012);
+  float mb = clamp(uMelt * 1.25, 0.0, 1.0); mb = mb * mb * (3.0 - 2.0 * mb);
+  vec3 c = vec3(0.0, -0.15, 0.0);
+  p = mix(p, c + (p - c) * 0.03, mb);
+  // The neck follows the head: full head transform from the jaw up (w = 1, so the neck top moves exactly with the head),
+  // easing to the rigid body at the shoulders. Angles are scaled, not matrices blended, so a 50 degree turn twists the
+  // neck along its length without thinning it.
+  float w = smoothstep(-1.02, -0.58, aPos.y);
+  w = w * w * (3.0 - 2.0 * w) * (1.0 - mb);
+  mat3 R = rY(uHeadRot.x * w) * rX(-uHeadRot.y * w) * rZ(uHeadRot.z * w);
+  p = uHeadT * w + uPivot + R * (p - uPivot);
+  vec3 n = R * aNor;
+  p = (uBodyM * vec4(p, 1.0)).xyz;
+  // Normal of the head's lower shell (an ellipsoid fit of the jaw) at this point, for the fillet blend in the fragment shader.
+  vec3 hn = normalize((aPos - vec3(0.0, -0.02, 0.07)) / vec3(0.168, 0.336, 0.18));
+  vPos = p; vNor = mat3(uBodyM) * n; vHN = mat3(uBodyM) * (R * hn);
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+const BODY_FS = `#version 300 es
+precision highp float;
+in vec3 vPos; in vec3 vNor; in vec3 vRest; in vec3 vHN; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
+uniform vec3 uStops[5]; uniform vec4 uFx; uniform float uSwirlT;
+uniform vec3 uCam; uniform vec3 uNeckC; uniform vec3 uThroatC; uniform vec3 uBodyC; uniform vec3 uHazeC; uniform vec3 uGlowC; uniform vec4 uLook; uniform float uGlowAmt; uniform vec4 uTint; uniform float uDim; uniform float uMask;
+` + LIGHTING + DITHER_FN + `
+vec3 ramp5(float t){
+  vec3 c = uStops[0];
+  c = mix(c, uStops[1], smoothstep(-1.0, -0.55, t));
+  c = mix(c, uStops[2], smoothstep(-0.55, -0.05, t));
+  c = mix(c, uStops[3], smoothstep(-0.05, 0.45, t));
+  c = mix(c, uStops[4], smoothstep(0.45, 1.0, t));
+  return c;
+}
+void main(){
+  vec3 n = normalize(vNor); vec3 v = normalize(uCam - vPos);
+  // 1.17.0: colours come from the rest position, so they stay on the surface while the neck bends with the head.
+  vec3 q = vRest;
+  // Fillet: just under the jaw the neck takes the jaw's normal, so light and gloss roll from the head into the neck
+  // instead of breaking on a crease where the two surfaces meet.
+  vec3 nGeo = n;
+  n = normalize(mix(n, normalize(vHN), 0.95 * smoothstep(-0.88, -0.56, q.y)));
+  // 1.17.0: the rim glow uses whichever normal faces the camera more, the neck's own or the blended one. The jaw normal points down, so under a chin tilted down it
+  // turns away from the camera and the rim lit the neck up as a bright band (Blue glow).
+  float yy = -q.y; float dark = uLook.z;
+  float neckness = 1.0 - smoothstep(0.10, 0.42, abs(q.x));
+  vec3 c = mix(uNeckC, uBodyC, smoothstep(0.78, 1.30, yy));
+  c = mix(c, uThroatC, (1.0 - smoothstep(0.55, 0.95, yy)) * neckness * (1.0 - dark));
+  float lower = smoothstep(1.40, 1.90, yy);
+  vec3 haze = mix(uHazeC, mix(uHazeC, vec3(0.72, 0.90, 0.84), 0.5), smoothstep(-0.6, 0.6, q.x));
+  c = mix(c, haze, lower * 0.85);
+  float throat = exp(-pow(length(vec2(q.x, q.y + 0.93) * vec2(1.6, 1.0)) / 0.42, 2.0));
+  // The neck continues the head's own gradient (same ramp, side shift, swirl and dots as the head shader) from the jaw,
+  // then hands over to the neck and body palette by the collarbone, so there is no colour step at the jaw.
+  float hk = smoothstep(-0.88, -0.56, q.y);
+  float ht = (q.y + 0.03) / 0.59 + (q.x / 0.41) * 0.06 + uFx.z * 0.30 * sin(q.x * 7.0 + q.y * 4.5 + q.z * 3.0 + uSwirlT * 0.35);
+  vec3 headC = ramp5(clamp(ht, -1.0, 1.0));
+  if (uFx.y > 0.001) {
+    vec2 g = vec2(atan(q.x, q.z) * 30.0, q.y * 46.0);
+    headC += 0.13 * smoothstep(0.46, 0.26, length(fract(g) - 0.5)) * uFx.y;
+  }
+  c = mix(c, uThroatC, clamp(throat * (0.85 + 0.4 * uGlowAmt), 0.0, 1.0) * dark * (1.0 - hk));
+  c = mix(c, headC, hk);
+  c *= mix(1.0, mix(1.0, 0.35, dark), lower);
+  c *= 1.0 - uLook.w * 0.07 * hash21(floor(q.xy * 120.0 + q.z * 60.0));
+  c = lightIt(c, n, v, vec4(uLook.x, uLook.y, 0.0, uLook.w), uGlowC);
+  { float rimG = 1.0 - clamp(max(dot(nGeo, v), dot(n, v)), 0.0, 1.0);
+    c += uLook.z * uGlowC * pow(rimG, 3.0) * 0.6;
+    c += uLook.y * (1.0 - uLook.z) * 0.10 * pow(rimG, 2.5); }
+  float rimB = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+  c = mix(c, uTint.rgb * (0.6 + 0.6 * dark), clamp(uTint.w * (0.10 + 0.6 * pow(rimB, 1.6)) * (1.0 - smoothstep(0.9, 1.7, yy)), 0.0, 1.0));
+  c = ditherShade(c, uDith);
+  c *= uDim;
+  float cA = 1.0;
+  float a = (1.0 - smoothstep(1.30, 1.92, yy)) * cA;
+  outColor = vec4(c * a, a);
+  if (uMask > 0.5) outColor = vec4(0.0, a, q.y > -0.80 ? a : 0.0, a);
+  outEye = vec4(0.0);
+}`;
+const FLAT_VS = `#version 300 es
+precision highp float;
+void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+// Port of bodyFragment (Shaders.metal): the original 2D SDF body, painted behind the 3D head.
+const FLAT_FS = `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
+uniform vec2 uRes; uniform vec2 uCenter; uniform float uUnit; uniform vec2 uNeck; uniform float uShift; uniform float uBreath; uniform float uDark; uniform float uGlowAmt; uniform vec3 uRigid; // bx (block units), lean (rad)
+uniform vec3 uNeckC; uniform vec3 uThroatC; uniform vec3 uBodyC; uniform vec3 uHazeC;
+float profileWidth(float y, vec2 a, vec2 b, float slopeA, float slopeB){
+  float span = b.x - a.x; float t = clamp((y - a.x) / span, 0.0, 1.0);
+  return mix(a.y, b.y, t * t * (3.0 - 2.0 * t)) + span * t * (1.0 - t) * ((1.0 - t) * slopeA - t * slopeB);
+}
+float ss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+void main(){
+  vec2 p = (vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) - uCenter) / uUnit;
+  float dark = uDark; float neckX = 0.0; float shift = 0.0; float headY = uNeck.y;
+  { vec2 q = p - vec2(uRigid.x, 0.66); float c = cos(uRigid.y), sn = sin(uRigid.y); p = vec2(c * q.x - sn * q.y, sn * q.x + c * q.y) + vec2(0.0, 0.66); }
+  p.y -= uBreath * 0.004 * ss(headY, 0.15, p.y);
+  vec2 collar = vec2(0.070, 0.089); vec2 shoulder = vec2(0.193, 0.282); vec2 outerEdge = vec2(0.310, 0.382);
+  float width;
+  if (p.y < collar.x) width = profileWidth(p.y, vec2(min(headY, collar.x - 0.01), 0.081), collar, 0.0, 0.20);
+  else if (p.y < shoulder.x) width = profileWidth(p.y, collar, shoulder, 0.20, 2.2);
+  else width = profileWidth(p.y, shoulder, outerEdge, 2.2, 0.0);
+  width *= mix(0.55, 1.0, ss(headY, headY + 0.085, p.y));
+  float bodyCenter = mix(neckX, shift, ss(headY, outerEdge.x, p.y));
+  float d = max(abs(p.x - bodyCenter) - width, headY - p.y);
+  float soft = mix(0.002, 0.040, ss(0.22, 0.46, p.y)) + 1.0 / uUnit;
+  float alpha = 1.0 - ss(-soft, soft, d);
+  float fadeY = p.y + 0.045 * pow(clamp(abs(p.x - bodyCenter) / width, 0.0, 1.0), 2.0);
+  alpha *= 1.0 - ss(0.275, 0.51, fadeY);
+  if (alpha <= 0.001) discard;
+  float side = abs(p.x - shift);
+  float neckness = 1.0 - ss(0.03, 0.14, abs(p.x - mix(neckX, shift, ss(headY, 0.2, p.y))));
+  vec3 light = uNeckC;
+  light = mix(light, uThroatC, (1.0 - ss(headY + 0.085, headY + 0.205, p.y)) * neckness);
+  light = mix(light, mix(uNeckC, vec3(0.96, 0.50, 0.48), 0.6), ss(0.14, 0.28, p.y) * 0.6);
+  light = mix(light, uBodyC, ss(0.05, 0.22, side) * ss(0.10, 0.22, p.y));
+  float lower = ss(0.20, 0.40, p.y);
+  vec3 haze = mix(uHazeC, mix(uHazeC, vec3(0.72, 0.90, 0.84), 0.6), ss(-0.25, 0.20, p.x - shift));
+  light = mix(light, haze, lower * 0.9);
+  vec3 darkC = uBodyC;
+  float throat = exp(-pow(length((p - vec2(mix(neckX, shift, 0.5), 0.14)) * vec2(1.6, 1.0)) / 0.14, 2.0));
+  darkC = mix(darkC, min(uBodyC * 2.2, vec3(1.0)), (1.0 - ss(0.05, 0.30, side)) * 0.8);
+  darkC = mix(darkC, uThroatC, clamp(throat * (0.85 + 0.4 * uGlowAmt), 0.0, 1.0));
+  darkC *= mix(1.0, 0.35, lower);
+  vec3 color = mix(light, darkC, dark);
+  outEye = vec4(0.0);
+  outColor = vec4(color * alpha, alpha);
+}`;
+
+// ---------- engine port ----------
+class Spring {
+  value: number; velocity = 0;
+  constructor(v = 0) { this.value = v; }
+  step(target: number, dt: number, omega: number, zeta = 1): number {
+    const steps = Math.max(1, Math.ceil(dt / (1 / 240))); const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.velocity += (omega * omega * (target - this.value) - 2 * zeta * omega * this.velocity) * h;
+      this.value += this.velocity * h;
+    }
+    return this.value;
+  }
+}
+const easeInOut = (x: number): number => { const t = Math.min(Math.max(x, 0), 1); return t * t * (3 - 2 * t); };
+function envelope(t: number, attack = 0.2, release = 0.25): number {
+  if (t <= 0 || t >= 1) return 0;
+  if (t < attack) return easeInOut(t / attack);
+  if (t > 1 - release) return easeInOut((1 - t) / release);
+  return 1;
+}
+function blinkPulse(time: number, at: number, length = 0.2): number {
+  const x = (time - at) / length;
+  if (x <= 0 || x >= 1) return 0;
+  return x < 0.4 ? easeInOut(x / 0.4) : easeInOut((1 - x) / 0.6);
+}
+interface Delta { yaw: number; pitch: number; roll: number; lift: number; lean: number; blinkL: number; blinkR: number; smile: number; squint: number; eyeScale: number; glow: number; look: [number, number] | null; lookW: number }
+const newDelta = (): Delta => ({ yaw: 0, pitch: 0, roll: 0, lift: 0, lean: 0, blinkL: 0, blinkR: 0, smile: 0, squint: 0, eyeScale: 0, glow: 0, look: null, lookW: 0 });
+function addDelta(a: Delta, o: Delta): void {
+  a.yaw += o.yaw; a.pitch += o.pitch; a.roll += o.roll; a.lift += o.lift; a.lean += o.lean;
+  a.blinkL = Math.max(a.blinkL, o.blinkL); a.blinkR = Math.max(a.blinkR, o.blinkR);
+  a.smile = Math.max(a.smile, o.smile); a.squint = Math.max(a.squint, o.squint);
+  a.eyeScale += o.eyeScale; a.glow += o.glow;
+  if (o.look && o.lookW >= a.lookW) { a.look = o.look; a.lookW = o.lookW; }
+}
+function gestureDelta(g: GestureId, time: number): Delta {
+  const d = newDelta(); const dur = GESTURES.find((x) => x.id === g)!.duration; const t = time / dur; const deg = Math.PI / 180;
+  switch (g) {
+    case "blink": { const b = blinkPulse(time, 0, dur); d.blinkL = b; d.blinkR = b; break; }
+    case "doubleBlink": { const b = Math.max(blinkPulse(time, 0, 0.2), blinkPulse(time, 0.28, 0.22)); d.blinkL = b; d.blinkR = b; break; }
+    case "winkLeft": case "winkRight": {
+      const e = envelope(t, 0.18, 0.35);
+      if (g === "winkLeft") d.blinkL = e; else d.blinkR = e;
+      d.roll = (g === "winkLeft" ? 1 : -1) * 7 * deg * e; d.smile = 0.25 * e; d.lift = 0.01 * e; break;
+    }
+    case "smile": { const e = envelope(t, 0.15, 0.25); d.smile = e; d.pitch = 5 * deg * e; d.roll = 4 * deg * Math.sin(time * 3) * e; d.lift = 0.015 * e; d.glow = 0.15 * e; break; }
+    case "tilt": { const e = envelope(t, 0.25, 0.3); d.roll = 17 * deg * e; d.yaw = -6 * deg * e; d.pitch = 3 * deg * e; d.eyeScale = 0.06 * e; break; }
+    case "nod": { const e = envelope(t, 0.1, 0.25); d.pitch = -11 * deg * Math.sin(time * 2 * Math.PI * 2) * e; d.blinkL = 0.15 * e; d.blinkR = 0.15 * e; break; }
+    case "shake": { const e = envelope(t, 0.1, 0.3); d.yaw = 16 * deg * Math.sin(time * 2 * Math.PI * 2.2) * e; d.squint = 0.3 * e; break; }
+    case "lookAround": {
+      let x: number;
+      if (time < 0.4) x = -easeInOut(time / 0.4); else if (time < 1.2) x = -1; else if (time < 1.7) x = -1 + 2 * easeInOut((time - 1.2) / 0.5);
+      else if (time < 2.5) x = 1; else x = 1 - easeInOut((time - 2.5) / 0.5);
+      d.look = [x * 0.85, 0.05]; d.lookW = envelope(t, 0.05, 0.12); d.blinkL = blinkPulse(time, 1.25, 0.2); d.blinkR = d.blinkL; break;
+    }
+    case "surprised": { const e = envelope(t, 0.06, 0.45); d.eyeScale = 0.32 * e; d.pitch = 8 * deg * e; d.lift = 0.035 * e; d.lean = -0.06 * e; d.glow = 0.6 * e; break; }
+    case "squint": { const e = envelope(t, 0.2, 0.3); d.squint = 0.85 * e; d.pitch = -4 * deg * e; d.yaw = 7 * deg * e; d.lean = 0.05 * e; break; }
+    case "think": { const e = envelope(t, 0.18, 0.2); d.look = [0.55, 0.65]; d.lookW = e; d.roll = -6 * deg * e; d.squint = 0.3 * e; d.glow = (0.25 + 0.25 * Math.sin(time * 6)) * e; break; }
+    case "listen": { const e = envelope(t, 0.15, 0.2); d.lean = 0.08 * e; d.roll = 8 * deg * e; d.eyeScale = 0.05 * e; d.glow = (0.2 + 0.35 * (0.5 + 0.5 * Math.sin(time * 5))) * e; break; }
+    case "sleep": { const e = easeInOut(time / 1.2); d.blinkL = e; d.blinkR = e; d.pitch = -14 * deg * e + 2 * deg * Math.sin(time * 1.1) * e; d.roll = 6 * deg * e; d.lift = -0.02 * e; d.glow = -0.55 * e; break; }
+  }
+  return d;
+}
+
+// Sustained face for "Emote with me": eye shape, gaze and small rigid head offsets per mood axis. Blended with springs.
+export type Axis = "joy" | "warm" | "anger" | "sad" | "surprise" | "curious" | "think" | "unsure" | "playful" | "agree" | "calm" | "listen" | "neutral";
+interface FacePose {
+  w: number; smile: number; squint: number; slant: number; halfMoon: number; lidTop: number; brow: number;
+  elw: number; elh: number; erw: number; erh: number; eyeScale: number;
+  lookX: number; lookY: number; lookW: number; pitch: number; roll: number; slowBlink: number; droop: number; lean: number; lift: number; bounce: number; yaw: number;
+}
+const FEELING_FACE: Record<FeelingId, Axis> = { calm: "calm", warm: "warm", listening: "listen", curious: "curious", thinking: "think", unsure: "unsure", delighted: "joy", startled: "surprise", angry: "anger", deflated: "sad" };
+const NEUTRAL_FACE: FacePose = { w: 0, smile: 0, squint: 0, slant: 0, halfMoon: 0, lidTop: 0, brow: 0, elw: 1, elh: 1, erw: 1, erh: 1, eyeScale: 1, lookX: 0, lookY: 0, lookW: 0, pitch: 0, roll: 0, slowBlink: 0, droop: 0, lean: 0, lift: 0, bounce: 0, yaw: 0 };
+const deg2 = Math.PI / 180;
+const face = (o: Partial<FacePose>): FacePose => ({ ...NEUTRAL_FACE, w: 1, ...o });
+const FACES: Record<Axis, FacePose> = {
+  joy: face({ smile: 1, bounce: 1 }),
+  playful: face({ smile: 1, slant: -0.15, bounce: 0.6 }),
+  warm: face({ smile: 0.6, lidTop: 0.35 }),
+  calm: face({ lidTop: 0.5, elh: 0.9, erh: 0.9 }),
+  agree: face({ smile: 0.55, lidTop: 0.3 }),
+  listen: face({ elw: 1.25, elh: 1.3, erw: 1.25, erh: 1.3, roll: 6 * deg2 }),
+  anger: face({ brow: 1, slant: 0.6, squint: 0.6, elh: 0.95, erh: 0.95, lean: 0.14, pitch: -4 * deg2 }),
+  sad: face({ droop: 1, lidTop: 0.42, pitch: -17 * deg2, lift: -0.05 }),
+  surprise: face({ elw: 1.0, elh: 1.2, erw: 1.0, erh: 1.2, eyeScale: 1.22, lean: -0.1, pitch: 6 * deg2 }),
+  curious: face({ elw: 0.8, elh: 0.85, erw: 1.7, erh: 2.1, roll: 17 * deg2, lookX: 0.1, lookY: 0.35, lookW: 0.6, lean: 0.07 }),
+  think: face({ lookX: 0.85, lookY: 0.9, lookW: 0.95, lidTop: 0.25, roll: -7 * deg2, yaw: -9 * deg2, slowBlink: 1 }),
+  unsure: face({ lookX: -0.9, lookY: 0.2, lookW: 0.9, lidTop: 0.3, elw: 0.7, elh: 0.75, slowBlink: 0.6 }),
+  neutral: face({ w: 0 }),
+};
+const FACE_KEYS: (keyof FacePose)[] = ["w", "smile", "squint", "slant", "halfMoon", "lidTop", "brow", "elw", "elh", "erw", "erh", "eyeScale", "lookX", "lookY", "lookW", "pitch", "roll", "slowBlink", "droop", "lean", "lift", "bounce", "yaw"];
+
+class Prog {
+  p: WebGLProgram; locs = new Map<string, WebGLUniformLocation | null>(); gl: WebGL2RenderingContext;
+  constructor(gl: WebGL2RenderingContext, vs: string, fs: string) {
+    this.gl = gl;
+    const mk = (type: number, src: string): WebGLShader => {
+      const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("shader: " + gl.getShaderInfoLog(s));
+      return s;
+    };
+    this.p = gl.createProgram()!;
+    gl.attachShader(this.p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(this.p, mk(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(this.p);
+    if (!gl.getProgramParameter(this.p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(this.p));
+  }
+  use(): void { this.gl.useProgram(this.p); }
+  l(name: string): WebGLUniformLocation | null {
+    if (!this.locs.has(name)) this.locs.set(name, this.gl.getUniformLocation(this.p, name));
+    return this.locs.get(name) ?? null;
+  }
+  m4(n: string, v: M4): void { this.gl.uniformMatrix4fv(this.l(n), false, v); }
+  f(n: string, v: number): void { this.gl.uniform1f(this.l(n), v); }
+  v2(n: string, a: number, b: number): void { this.gl.uniform2f(this.l(n), a, b); }
+  v3(n: string, c: ArrayLike<number>): void { this.gl.uniform3f(this.l(n), c[0], c[1], c[2]); }
+  v4(n: string, a: number, b: number, c: number, d: number): void { this.gl.uniform4f(this.l(n), a, b, c, d); }
+}
+interface GpuMesh { vao: WebGLVertexArrayObject; count: number }
+
+type Look = { c: Record<CKey, RGB>; n: Record<NumKey, number> };
+const CKEYS: CKey[] = ["s0", "s1", "s2", "s3", "s4", "neck", "throat", "body", "haze", "eye", "glow", "bg"];
+const NKEYS = Object.keys(NEUTRAL) as NumKey[];
+const FEEL_NUMS: NumKey[] = ["elw", "elh", "erw", "erh", "slant", "halfMoon", "lidTop", "brow", "spikes", "dots", "swirl", "eyeY", "gap"];
+function makeLook(def: StyleDef): Look {
+  const c = {} as Record<CKey, RGB>; for (const k of CKEYS) c[k] = hexToRgb(def.colors[k]);
+  const n = { ...NEUTRAL, ...def.nums } as Record<NumKey, number>;
+  return { c, n };
+}
+function copyLook(l: Look): Look {
+  const c = {} as Record<CKey, RGB>; for (const k of CKEYS) c[k] = [l.c[k][0], l.c[k][1], l.c[k][2]];
+  return { c, n: { ...l.n } };
+}
+
+export class BroskiScene {
+  canvas: HTMLCanvasElement; gl: WebGL2RenderingContext;
+  styleId: StyleId = "feelings"; feeling: FeelingId = "calm"; meltOnThinking = true;
+  onChange: (() => void) | null = null;
+  /** Called at the end of every rendered frame (the WebGL buffer is still readable here). */
+  onFrame: (() => void) | null = null;
+  private head: Prog; private body: Prog; private flat: Prog;
+  private headMesh: GpuMesh; private bodyMesh: GpuMesh;
+  private cur: Look; private tgt: Look;
+  private raf = 0; private last = 0; private disposed = false;
+  /** 1.25.4 picture-in-picture: the window whose requestAnimationFrame and devicePixelRatio drive the loop (the PiP window while the stage lives there). */
+  private frameWin: Window = window;
+  /** Called synchronously right after each frame is drawn, while the WebGL drawing buffer is still valid (used to copy frames for video PiP). */
+  onDrawn: (() => void) | null = null;
+  private time = 0; private clips: { g: GestureId; start: number }[] = []; private asleep = false; private sleepStart = 0;
+  private target: [number, number] | null = null; private targetSetAt = 0; private attention = "idle";
+  private nextBlink = 1.5; private nextSaccade = 0.8; private saccade: [number, number] = [0, 0];
+  private sp = { eyeX: new Spring(), eyeY: new Spring(), yaw: new Spring(), pitch: new Spring(), roll: new Spring(), lift: new Spring(), lean: new Spring(), body: new Spring(), ox: new Spring(), oy: new Spring(), bx: new Spring(), leanB: new Spring(), smile: new Spring(), squint: new Spring(), eyeScale: new Spring(1), glow: new Spring(0.75), melt: new Spring(0), moodLook: new Spring(0) };
+  move: [number, number] = [0, 0];
+  private pose = { yaw: 0, pitch: 0, roll: 0, lift: 0, lean: 0, blinkL: 0, blinkR: 0, smile: 0, squint: 0, eyeScale: 1, glow: 0.75, eye: [0, 0], breath: 0, bodyShift: 0, melt: 0, ox: 0, oy: 0, bx: 0, leanB: 0 };
+  private taskUntil = 0; private meltHold = false;
+  private cam = { yaw: 0, pitch: 0.06, dist: 5.2, tYaw: 0, tPitch: 0.06, tDist: 5.2 };
+  private anchor = { x: 0, y: 0, unit: 100 };
+  private baseAnchor = { y: 0, unit: 100 };
+  private frameRegion: { top: number; bottom: number } | null = null;
+  private frameMaxScale = 1;
+  private faceId: Axis = "neutral";
+  private mix: Partial<Record<FeelingId, number>> | null = null; private mixFace: FacePose | null = null;
+  private faceCur: FacePose = { ...NEUTRAL_FACE };
+  // 1.12.0 mouth + assistant states
+  mouthOn = false; assist: AssistState | null = null; bgOn = false;
+  private stateStart = 0; private talkUntil = 0; private voiceLevel: number | null = null;
+  private track: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number } | null = null; private trackW = 0;
+  private fx = { eyeVis: 1, dim: 1, tint: [1, 1, 1, 0] as number[], orb: [0, 0.24, 0.05, 0] as number[], ring: [0, -0.03, 0.13, 0] as number[], ringA: 0, mouthVis: 0, mouthOpen: 0, mouthCurve: 0.3, mouthW: 0.05 };
+  /** 1.22.8: Chat voice commands. A look-direction override that expires, and eyes held shut until opened. */
+  private lookHold: [number, number] | null = null; private lookHoldUntil = 0; eyesClosed = false;
+  holdLook(x: number | null, y = 0, seconds = 6): void { if (x === null) { this.lookHold = null; return; } this.lookHold = [x, y]; this.lookHoldUntil = this.time + seconds; }
+  getLookHold(): [number, number] | null { return this.lookHold; }
+  setEyesClosed(on: boolean): void { this.eyesClosed = on; }
+  blinkHold = false; // Emote with me: no random blinks while a mood shows or a clip records
+  private fr = { s: 1, y: 0 };
+  private ptrs = new Map<number, { x: number; y: number }>(); private downAt = 0; private moved = 0; private pinch = 0;
+  // 1.24.1: double tap / double click reset, detected from pointer events (touch dblclick is unreliable and slow to synthesise).
+  private taps: { x: number; y: number; t: number }[] = []; private multiTouch = false; private lastResetAt = -1e9;
+  private cleanup: (() => void)[] = [];
+  /** Test hook (1.17.0): hold the head at a fixed pose with frozen idle motion. Angles in radians. */
+  /** 1.25.10 test hook: no idle wander, saccades, breathing or idle roll, so screenshot diffs only see the face and gestures. */
+  debugStill = false;
+  /** 1.25.10 test hook: software GL runs the engine at a fraction of real time, so tests freeze the clock and step it by hand with debugAdvance(). */
+  debugFreeze = false;
+  debugAdvance(seconds: number): void { for (let i = 0, n = Math.max(1, Math.ceil(seconds / 0.05)); i < n; i++) this.stepEngine(0.05); }
+  debugPose: { yaw: number; pitch: number; roll: number; lift?: number; lean?: number } | null = null;
+  /** Test hook (1.17.0): draw the head red and the body (neck and torso) green, no style effects. */
+  debugMask = false;
+  /** test hook: pin the dynamic resolution scale (null = automatic) */
+  debugScale: number | null = null;
+  private stops = new Float32Array(15);
+  private stopsArr(): Float32Array { const L = this.cur; [L.c.s0, L.c.s1, L.c.s2, L.c.s3, L.c.s4].forEach((col, i) => { this.stops[i * 3] = col[0]; this.stops[i * 3 + 1] = col[1]; this.stops[i * 3 + 2] = col[2]; }); return this.stops; }
+  // 1.17.0: while the mouse is over a control, face forward and stop following the cursor (hover never starts anything).
+  private uiFace = false; private uiW = 0; private uiSnap = false;
+  /** Face forward while the pointer rests on the controls. instant = snap (reduced motion). */
+  setUiFace(on: boolean, instant = false): void {
+    if (on === this.uiFace) return;
+    this.uiFace = on;
+    if (on && this.attention === "pointer") { this.target = null; this.attention = "idle"; }
+    if (instant) this.uiSnap = true;
+  }
+  /** Test hook: whether the controls hold the head forward, and the eased weight 0..1. */
+  uiFaceState(): { on: boolean; w: number } { return { on: this.uiFace, w: this.uiW }; }
+  private capReq: ((px: Uint8Array, w: number, h: number) => void) | null = null;
+  /** Test hook (1.17.0): read back the next rendered frame (RGBA, bottom row first). */
+  capture(): Promise<{ px: Uint8Array; w: number; h: number }> { return new Promise((res) => { this.capReq = (px, w, h) => res({ px, w, h }); }); }
+  /** Test hook (1.17.0): jump the orbit camera (no easing). */
+  setCamera(yaw: number, pitch: number, dist: number): void { const c = this.cam; c.yaw = c.tYaw = yaw; c.pitch = c.tPitch = pitch; c.dist = c.tDist = dist; }
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    // 1.25.0: antialias off on the canvas; the scene renders into our own 4x MSAA framebuffer and is resolved onto the canvas.
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true });
+    if (!gl) throw new Error("WebGL2 is not available in this browser");
+    this.gl = gl;
+    this.head = new Prog(gl, HEAD_VS, HEAD_FS); this.body = new Prog(gl, BODY_VS, BODY_FS); this.flat = new Prog(gl, FLAT_VS, FLAT_FS);
+    this.headMesh = this.upload(gridMesh(96, 128, headSurface, true, true, true));
+    this.bodyMesh = this.upload(gridMesh(90, 72, bodySurface, false, false, false));
+    this.cur = makeLook(STYLES[0]); this.tgt = copyLook(this.cur);
+    this.faceId = FEELING_FACE[this.feeling]; // 1.10.0: start on the calm face so the selected Calm token matches
+    this.setStyle(this.styleId);   // 1.7.1: default style (Feelings) unless overridden by URL or saved choice
+    this.bindInput();
+    this.last = performance.now();
+    const loop = (now: number): void => {
+      if (this.disposed) return;
+      this.frame(now); this.raf = this.frameWin.requestAnimationFrame(loop);
+    };
+    this.loopFn = loop;
+    this.raf = requestAnimationFrame(loop);
+  }
+  private loopFn: FrameRequestCallback | null = null;
+  /** Hand the render loop to another window (the document PiP window keeps animating while the opener tab is hidden) or back to the page. */
+  setFrameWindow(w: Window): void {
+    if (w === this.frameWin || !this.loopFn) return;
+    this.frameWin.cancelAnimationFrame(this.raf); this.frameWin = w; this.raf = w.requestAnimationFrame(this.loopFn);
+  }
+  frameWindow(): Window { return this.frameWin; }
+  /** Draw one frame right now (video PiP: a hidden tab gets no requestAnimationFrame, so a timer pumps frames). */
+  pump(): void { if (!this.disposed) this.frame(performance.now()); }
+
+  private upload(m: Mesh): GpuMesh {
+    const gl = this.gl; const vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
+    const vb = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const nb = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, m.nor, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    const ib = gl.createBuffer()!; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: m.idx.length };
+  }
+
+  // ----- public API -----
+  setStyle(id: StyleId): void {
+    this.styleId = id;
+    const def = STYLES.find((s) => s.id === id)!;
+    const t = makeLook(def);
+    if (id === "feelings") this.applyFeelingLook(t);
+    this.tgt = t; this.cur = copyLook(t);
+    if (this.asleep) this.asleep = false;
+    this.onChange?.();
+  }
+  /** 1.21.0: the Cloud style shows the feeling as light: the shadow and sun tints change, the paint stays white. */
+  bodyMode(): "3d" | "2d" { return STYLES.find((s) => s.id === this.styleId)!.bodyMode; }
+  private applyFeelingTo(l: Look, f: FeelingId): void {
+    const d = FEEL[f]; const st = d.stops.map(hexToRgb);
+    l.c.s0 = st[0]; l.c.s1 = st[1]; l.c.s2 = st[2]; l.c.s3 = st[3]; l.c.s4 = st[4];
+    l.c.neck = st[1]; l.c.throat = mixRgb(st[0], [1, 1, 1], 0.35); l.c.body = st[3]; l.c.haze = mixRgb(st[4], [1, 1, 1], 0.45);
+    for (const k of FEEL_NUMS) l.n[k] = NEUTRAL[k];
+    for (const k of NKEYS) { const v = d.nums[k]; if (v !== undefined) l.n[k] = v; }
+  }
+  private applyFeelingLook(l: Look): void { if (this.mix) this.applyFeelingMixTo(l, this.mix); else this.applyFeelingTo(l, this.feeling); }
+  /** 1.15.0: colours and eye shapes as a weighted mix of feelings (calm takes up the rest of the weight). */
+  private applyFeelingMixTo(l: Look, mix: Partial<Record<FeelingId, number>>): void {
+    const parts = Object.entries(mix) as [FeelingId, number][];
+    const total = parts.reduce((a, [, v]) => a + v, 0);
+    const calmW = Math.max(0, 1 - total);
+    const all: [FeelingId, number][] = [["calm", calmW], ...parts.filter(([, v]) => v > 0)];
+    const st: RGB[] = [0, 1, 2, 3, 4].map((i) => {
+      const o: RGB = [0, 0, 0];
+      for (const [f, w] of all) { const c = hexToRgb(FEEL[f].stops[i]); o[0] += c[0] * w; o[1] += c[1] * w; o[2] += c[2] * w; }
+      return o;
+    });
+    l.c.s0 = st[0]; l.c.s1 = st[1]; l.c.s2 = st[2]; l.c.s3 = st[3]; l.c.s4 = st[4];
+    l.c.neck = st[1]; l.c.throat = mixRgb(st[0], [1, 1, 1], 0.35); l.c.body = st[3]; l.c.haze = mixRgb(st[4], [1, 1, 1], 0.45);
+    for (const k of FEEL_NUMS) { let v = 0; for (const [f, w] of all) v += (FEEL[f].nums[k] ?? NEUTRAL[k]) * w; l.n[k] = v; }
+  }
+  /** 1.15.0 camera mimic: drive the face from the strength (0..1) of each feeling instead of switching. null returns to a single feeling. */
+  setFeelingMix(mix: Partial<Record<FeelingId, number>> | null): void {
+    let dom: FeelingId = "calm", dv = 0.3;
+    if (mix) for (const [f, v] of Object.entries(mix) as [FeelingId, number][]) if (v > dv) { dv = v; dom = f; }
+    if (!mix || document.body.classList.contains("emote-on")) {
+      this.mix = null; this.mixFace = null;
+      if (mix && dom !== this.feeling) this.setFeeling(dom);
+      return;
+    }
+    let total = 0; const m: Partial<Record<FeelingId, number>> = {};
+    for (const [f, v] of Object.entries(mix) as [FeelingId, number][]) if (v > 0.001) { m[f] = v; total += v; }
+    if (total > 1) for (const f of Object.keys(m) as FeelingId[]) m[f] = (m[f] ?? 0) / total;
+    this.mix = m;
+    const w = Math.min(1, total), calmW = 1 - w;
+    const mf = { ...NEUTRAL_FACE }; for (const key of FACE_KEYS) mf[key] = FACES.calm[key] * calmW;
+    for (const [f, v] of Object.entries(m) as [FeelingId, number][]) { const fp = FACES[FEELING_FACE[f]]; for (const key of FACE_KEYS) mf[key] += fp[key] * v; }
+    this.mixFace = mf;
+    if (this.styleId === "feelings") this.applyFeelingMixTo(this.tgt, m);
+    this.faceId = FEELING_FACE[dom]; this.angryHoldUntil = -1;
+    if (dom !== this.feeling) { this.feeling = dom; this.onChange?.(); }
+  }
+  /** Current mix of feelings (null when one feeling is shown). */
+  feelingMix(): Partial<Record<FeelingId, number>> | null { return this.mix ? { ...this.mix } : null; }
+  setFeeling(f: FeelingId): void {
+    this.feeling = f; this.mix = null; this.mixFace = null;
+    if (this.styleId === "feelings") this.applyFeelingTo(this.tgt, f);
+    // 1.10.0: the feeling's face (eyes, head and body accents) shows in every style via the shared face blend.
+    if (!document.body.classList.contains("emote-on")) { this.faceId = FEELING_FACE[f]; this.angryHoldUntil = -1; }
+    this.onChange?.();
+  }
+  setMouth(on: boolean): void { this.mouthOn = on; this.onChange?.(); }
+  /** 1.13.0 camera mimic: head angles in radians (Broski's frame, already mirrored), eye blinks and jaw 0..1. null releases. */
+  setTracking(t: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number } | null): void {
+    this.track = t ? { ...t } : null;
+    if (t && this.asleep) this.asleep = false;
+  }
+  isTracking(): boolean { return this.track !== null; }
+  /** 1.25.13 Copy face: calibrated ARKit-style weights (0..1, already mirrored) that drive the face directly, over the feelings mix. null releases. */
+  private raw: Record<string, number> | null = null;
+  setRawFace(w: Record<string, number> | null): void { this.raw = w ? { ...w } : null; }
+  rawFace(): Record<string, number> | null { return this.raw ? { ...this.raw } : null; }
+  /** Flap the mouth for a short while (Emote with me typing and playback). */
+  talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
+  /** 1.19.0: drive the mouth from real audio. level 0..1 follows the voice loudness; null returns to the built-in lip-flap. */
+  setVoiceLevel(level: number | null): void { this.voiceLevel = level === null ? null : Math.max(0, Math.min(1, level)); }
+  /** 1.19.1: pull the voice loudness inside the render frame (no extra frame of delay between the sound and the mouth). */
+  private voiceSrc: (() => number) | null = null;
+  setVoiceSource(fn: (() => number) | null): void { this.voiceSrc = fn; if (!fn) this.voiceLevel = null; }
+  isTalking(): boolean { return this.talkUntil > this.time || this.assist === "speaking"; }
+  setAssist(s: AssistState | null): void {
+    if (s === this.assist) return;
+    if (this.asleep) this.asleep = false;
+    this.assist = s; this.stateStart = this.time; this.onChange?.();
+  }
+  mouthState(): { vis: number; open: number; curve: number } { return { vis: this.fx.mouthVis, open: this.fx.mouthOpen, curve: this.fx.mouthCurve }; }
+  fxState(): { eyeVis: number; dim: number; tint: number; orb: number; ring: number } { return { eyeVis: this.fx.eyeVis, dim: this.fx.dim, tint: this.fx.tint[3], orb: this.fx.orb[3], ring: this.fx.ring[3] }; }
+  /** Set the sustained face used by Emote with me (null = neutral). Blends smoothly. */
+  setFace(id: Axis | null): void { this.faceId = id ?? "neutral"; }
+  faceState(): FacePose & { id: Axis } { return { ...this.faceCur, id: this.faceId }; }
+  getColors(): Record<ColorKey, string> {
+    const c = this.tgt.c;
+    return { headStart: rgbToHex(c.s0), headMid: rgbToHex(c.s2), headEnd: rgbToHex(c.s4), neck: rgbToHex(c.neck), body: rgbToHex(c.body), haze: rgbToHex(c.haze), eye: rgbToHex(c.eye), glow: rgbToHex(c.glow), bg: rgbToHex(c.bg) };
+  }
+  setColor(key: ColorKey, hex: string): void {
+    const rgb = hexToRgb(hex);
+    for (const l of [this.tgt, this.cur]) {
+      if (key === "headStart") l.c.s0 = rgb; else if (key === "headMid") l.c.s2 = rgb; else if (key === "headEnd") l.c.s4 = rgb;
+      else l.c[key] = [rgb[0], rgb[1], rgb[2]];
+      if (key === "headStart" || key === "headMid" || key === "headEnd") {
+        l.c.s1 = mixRgb(l.c.s0, l.c.s2, 0.55); l.c.s3 = mixRgb(l.c.s2, l.c.s4, 0.4);
+      }
+    }
+  }
+  applySwatch(s: Swatch): void {
+    const bg = s.colors.bg;
+    const dark = bg ? (hexToRgb(bg).reduce((a, b) => a + b, 0) < 1.2 ? 1 : 0) : this.tgt.n.dark;
+    for (const k of Object.keys(s.colors) as ColorKey[]) this.setColor(k, s.colors[k]!);
+    this.tgt.n.dark = dark; this.cur.n.dark = dark;
+    if (dark === 1 && this.tgt.n.shading < 0.2) { this.tgt.n.shading = 0.25; this.cur.n.shading = 0.25; }
+  }
+  getNum(k: "shading" | "glowAmt" | "gloss"): number { return this.tgt.n[k]; }
+  setNum(k: "shading" | "glowAmt" | "gloss", v: number): void { this.tgt.n[k] = v; this.cur.n[k] = v; }
+  private angryHoldUntil = -1;
+  /** Diamond "Angry": hold the strong angry face for a few seconds (ignored while Emote with me drives the face). */
+  holdAngry(seconds = 3.2): void {
+    if (document.body.classList.contains("emote-on")) return;
+    this.angryHoldUntil = performance.now() / 1000 + seconds; this.faceId = "anger"; this.mix = null; this.mixFace = null;
+  }
+  perform(g: GestureId): void {
+    if (g === "angry") { this.holdAngry(); return; }   // 1.25.10: "angry" is a held face, not a timed clip (perform("angry") used to stop the frame loop)
+    if (g === "sleep") { if (this.asleep) this.wake(); else { this.clips = []; this.asleep = true; this.sleepStart = this.time; } return; }
+    if (this.asleep) { this.wake(); return; }
+    this.clips = this.clips.filter((c) => c.g !== g); this.clips.push({ g, start: this.time });
+  }
+  private wake(): void { this.asleep = false; this.clips = [{ g: "surprised", start: this.time }, { g: "doubleBlink", start: this.time + 0.1 }]; }
+  isAsleep(): boolean { return this.asleep; }
+  /** Head centre and radii in CSS px relative to the canvas (for floating emoji and overlays). */
+  headBox(): { x: number; y: number; rx: number; ry: number } {
+    const dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth);
+    const u = this.anchor.unit / dpr;
+    return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: 0.15 * u, ry: 0.21 * u };
+  }
+  /** Fit the head between two CSS y positions (used while the phone keyboard is open). null restores the normal framing. */
+  setHeadRegion(top: number | null, bottom = 0): void { this.frameRegion = top === null ? null : { top, bottom }; }
+  /** Allow the region fit to zoom in past the normal size (typing view on phones). */
+  setFrameMaxScale(v: number): void { this.frameMaxScale = v; }
+  setMeltHold(on: boolean): void { this.meltHold = on; }
+  isMeltHeld(): boolean { return this.meltHold; }
+  runTask(seconds: number): void { this.taskUntil = this.time + seconds; }
+  meltAmount(): number { return this.sp.melt.value; }
+  joystick(x: number, y: number): void { this.attend([x, y], "joystick"); }
+  activeGestures(): string[] { const out: string[] = this.clips.map((c) => c.g); if (this.asleep) out.push("sleep"); return out; }
+  joystickRelease(): void { if (this.attention === "joystick") { this.target = null; this.attention = "idle"; } this.move = [0, 0]; }
+  /** Debug/test hook: head turn and joystick body offset. */
+  poseState(): { yaw: number; pitch: number; x: number; y: number } { return { yaw: this.pose.yaw, pitch: this.pose.pitch, x: this.pose.bx, y: 0 }; }
+  orbit(dx: number, dy: number): void { this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008; this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006)); }
+  zoom(f: number): void { this.cam.tDist = Math.min(11, Math.max(this.styleId === "person" ? 0.7 : 2.2, this.cam.tDist * f)); this.lastInput = performance.now(); }
+  resetView(): void { this.cam.tYaw = 0; this.cam.tPitch = 0.06; this.cam.tDist = 5.2; this.camT.t = [0, -0.62, 0]; this.focusId = "full"; }
+  // ----- 1.25.0 Person -----
+  private personR: PersonRenderer | null = null; private personP: PersonParams = defaultPerson(); private personDirty = true; private personCoarse = false;
+  focusId: "full" | "face" | "eyes" | "mouth" = "full";
+  private camT = { c: [0, -0.62, 0], t: [0, -0.62, 0] };
+  private fw: FaceWeights = {};
+  setPerson(p: PersonParams, coarse = false): void { this.personP = { ...p }; this.personDirty = true; this.realDirty = true; this.personCoarse = coarse; this.onChange?.(); }
+  getPerson(): PersonParams { return { ...this.personP }; }
+  // 1.25.5 Realistic look: lazy-loaded module + assets, drawn once ready; the stylized renderer stays the fallback while it loads
+  private personReal = false; private realR: RealisticRenderer | null = null; private realLoading = false; private realDirty = true;
+  setPersonReal(on: boolean): void {
+    this.personReal = on; this.realDirty = true; this.onChange?.();
+  }
+  /** Fetches the realistic module only once Realistic is on and the Person style is actually drawn. */
+  private loadReal(gl: WebGL2RenderingContext): void {
+    { this.realLoading = true;
+      import("./person-real").then((m) => { this.realR = new m.RealisticRenderer(gl); this.realDirty = true; this.onChange?.(); })
+        .catch((e) => { console.warn("Realistic Person unavailable", e); (window as unknown as { __personReal?: unknown }).__personReal = { ready: false, error: String(e) }; })
+        .finally(() => { this.realLoading = false; }); }
+  }
+  isPersonReal(): boolean { return this.personReal; }
+  private realActive(): boolean { return this.personReal && !!this.realR && this.realR.ready; }
+  personStats(): { builds: number; lastBuildMs: number; tris: number; coarse: boolean } | null { return this.personR ? { ...this.personR.stats } : null; }
+  /** Shared face state: ARKit-style blendshape weights (plus gaze, mouth curve and width) built every frame from feelings, gestures,
+   *  assistant states, lip-sync and camera mimic. The Person renderer reads only this. */
+  faceWeights(): FaceWeights { return { ...this.fw }; }
+  /** One-tap focus (Person): animate the camera to the face, the eyes or the mouth; "full" is the default framing. */
+  focus(id: "full" | "face" | "eyes" | "mouth"): void {
+    this.focusId = id;
+    if (id === "full") { this.resetView(); return; }
+    const a = this.realActive() ? this.realR!.anchors() : this.personR?.anchors(); const hs = a ? a.hs : 1;
+    const pt = a ? (id === "eyes" ? a.eyes : id === "mouth" ? a.mouth : a.face) : [0, 0, 0.4];
+    const w = [pt[0] * hs, -0.45 + (pt[1] + 0.45) * hs, pt[2] * hs];
+    this.camT.t = [0, w[1], id === "face" ? 0 : w[2] * 0.5];
+    { const asp0 = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); this.camT.t[0] = id === "eyes" && asp0 < 0.8 ? -0.1 * hs : 0; }   // 1.25.10: phones keep the style rail on the left; nudge the Eyes view right so the left eye clears it
+    this.cam.tYaw = 0; this.cam.tPitch = id === "mouth" ? -0.02 : 0.02; this.cam.tDist = id === "face" ? 2.3 : id === "eyes" ? 1.25 : 1.35;
+    // 1.25.10: on narrow portrait screens the horizontal field is small, so the Eyes zoom cropped one eye off the side. Pull back until
+    // both eyes plus the outer corners fit with a margin (about 0.5 world units across, scaled with the head).
+    if (id === "eyes" || id === "mouth") { const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); const need = (id === "eyes" ? 0.95 : 0.6) * hs; this.cam.tDist = Math.max(this.cam.tDist, need / (2 * Math.tan((17 * Math.PI) / 180) * asp)); }
+  }
+  /** Test hook: render resolution and anti-aliasing (canvas backing store, internal render scale, MSAA samples, pixel budget). */
+  renderInfo(): { cssW: number; cssH: number; dpr: number; dprUsed: number; W: number; H: number; rw: number; rh: number; scale: number; samples: number; budget: number; frameMs: number } {
+    return { ...this.ri };
+  }
+  private ri = { cssW: 0, cssH: 0, dpr: 1, dprUsed: 1, W: 0, H: 0, rw: 0, rh: 0, scale: 1, samples: 0, budget: 0, frameMs: 0 };
+  private lastInput = 0;
+  private dyn = { scale: 1, ema: 16, overSince: 0, underSince: 0, lastDrop: 0 };
+  private fbo: { fb: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number; samples: number } | null = null;
+  private rsv: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
+  private fboFailed = false;
+  private ensureFbo(w: number, h: number): boolean {
+    const gl = this.gl;
+    if (this.fboFailed) return false;
+    if (this.fbo && this.fbo.w === w && this.fbo.h === h) return true;
+    if (this.fbo) { gl.deleteFramebuffer(this.fbo.fb); gl.deleteRenderbuffer(this.fbo.color); gl.deleteRenderbuffer(this.fbo.depth); this.fbo = null; }
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    const fb = gl.createFramebuffer()!, color = gl.createRenderbuffer()!, depth = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { this.fboFailed = true; gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(color); gl.deleteRenderbuffer(depth); return false; }
+    this.fbo = { fb, color, depth, w, h, samples };
+    return true;
+  }
+  private ensureResolve(w: number, h: number): void {
+    const gl = this.gl;
+    if (this.rsv && this.rsv.w === w && this.rsv.h === h) return;
+    if (this.rsv) { gl.deleteFramebuffer(this.rsv.fb); gl.deleteTexture(this.rsv.tex); }
+    const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+    this.rsv = { fb, tex, w, h };
+  }
+  private computeWeights(): void {
+    const p = this.pose, fc = this.faceCur, w = fc.w, L = this.cur, F = this.fx;
+    const mixF = (base: number, f: number): number => base + (f - base) * w;
+    const c01 = (x: number): number => Math.max(0, Math.min(1, x));
+    const es = p.eyeScale * mixF(1, fc.eyeScale) * (1 + 0.35 * p.melt);
+    const elh = mixF(L.n.elh, fc.elh), erh = mixF(L.n.erh, fc.erh);
+    const lid = mixF(L.n.lidTop, fc.lidTop), half = mixF(L.n.halfMoon, fc.halfMoon), brow = mixF(L.n.brow, fc.brow), slant = mixF(L.n.slant, fc.slant);
+    const wideL = c01((elh - 1) / 0.9 + (es - 1) * 2.6), wideR = c01((erh - 1) / 0.9 + (es - 1) * 2.6);
+    const hide = c01((1 - F.eyeVis) * 1.1);
+    const droop = fc.droop * w;
+    this.fw = {
+      eyeBlinkLeft: c01(Math.max(p.blinkL, lid * 0.6, hide)), eyeBlinkRight: c01(Math.max(p.blinkR, lid * 0.6, hide)),
+      eyeSquintLeft: c01(Math.max(p.squint, brow * 0.45)), eyeSquintRight: c01(Math.max(p.squint, brow * 0.45)),
+      eyeWideLeft: wideL, eyeWideRight: wideR,
+      cheekSquintLeft: c01(Math.max(half * 0.85, p.smile * 0.5)), cheekSquintRight: c01(Math.max(half * 0.85, p.smile * 0.5)),
+      browDownLeft: c01(brow), browDownRight: c01(brow),
+      browInnerUp: c01(droop * 0.9 + c01(lid - 0.25) * 0.3 * (1 - brow)),
+      browOuterUpLeft: c01(wideL * 0.9 + c01((elh - erh) * 0.6)), browOuterUpRight: c01(wideR * 0.9 + c01((erh - elh) * 0.6)),
+      browRaise: c01(Math.max(wideL, wideR) * 0.8),
+      mouthSmileLeft: c01(p.smile), mouthSmileRight: c01(p.smile), mouthFrownLeft: c01(droop), mouthFrownRight: c01(droop),
+      jawOpen: c01(F.mouthOpen), noseSneerLeft: c01(brow * 0.5), noseSneerRight: c01(brow * 0.5),
+      eyeLookX: p.eye[0], eyeLookY: p.eye[1], eyeSlant: slant, mouthCurve: F.mouthCurve, mouthWidth: F.mouthW,
+    };
+    // 1.25.13: with Copy face on, the user's own calibrated blendshapes replace the canned feeling pose key by key (any Person face, either look).
+    // Blinks keep the max of both so the idle blink still shows; the talking jaw keeps the larger opening.
+    const R = this.raw, tw = this.trackW;
+    if (R && tw > 0.001) {
+      for (const [k, v] of Object.entries(R)) {
+        const cur = this.fw[k] ?? 0;
+        this.fw[k] = k.startsWith("eyeBlink") || k === "jawOpen" ? Math.max(cur * (1 - tw), Math.max(cur, v) * tw) : cur + (c01(v) - cur) * tw;
+      }
+      const sm = ((R.mouthSmileLeft ?? 0) + (R.mouthSmileRight ?? 0)) / 2 - ((R.mouthFrownLeft ?? 0) + (R.mouthFrownRight ?? 0)) / 2;
+      this.fw.mouthCurve = this.fw.mouthCurve + (0.32 + 0.3 * sm - this.fw.mouthCurve) * tw;
+    }
+    // test hook: a frozen pose (debugPose) also freezes the face, so screenshot diffs only see real edits
+    if (this.debugPose) { for (const k of Object.keys(this.fw)) this.fw[k] = 0; this.fw.mouthCurve = 0.32; this.fw.mouthWidth = 0.05; }
+  }
+  /** Double click / double tap on the canvas: ease the camera back to the default front framing. */
+  private doubleTapReset(): void {
+    this.lastResetAt = performance.now();
+    const c = this.cam, off = Math.abs(c.tYaw) > 0.005 || Math.abs(c.tPitch - 0.06) > 0.005 || Math.abs(c.tDist - 5.2) > 0.02;
+    this.resetView();
+    this.canvas.dispatchEvent(new CustomEvent("broski-viewreset", { detail: { moved: off } }));
+  }
+  cameraState(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.tYaw, pitch: this.cam.tPitch, dist: this.cam.tDist }; }
+  /** Test hook: the camera as drawn this frame (eases toward cameraState()). */
+  cameraNow(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.yaw, pitch: this.cam.pitch, dist: this.cam.dist }; }
+  dispose(): void { this.disposed = true; this.frameWin.cancelAnimationFrame(this.raf); for (const f of this.cleanup) f(); }
+
+  private attend(p: [number, number], source: string): void {
+    if (this.asleep) this.wake();
+    this.target = [Math.max(-1.2, Math.min(1.2, p[0])), Math.max(-1.2, Math.min(1.2, p[1]))];
+    this.targetSetAt = this.time; this.attention = source;
+    if (source === "joystick") this.move = [p[0], p[1]];
+  }
+
+  private bindInput(): void {
+    const c = this.canvas; c.style.touchAction = "none";
+    const on = <T extends Event>(t: EventTarget, n: string, f: (e: T) => void, o?: AddEventListenerOptions): void => {
+      t.addEventListener(n, f as EventListener, o); this.cleanup.push(() => t.removeEventListener(n, f as EventListener));
+    };
+    on<PointerEvent>(c, "pointerdown", (e) => {
+      c.setPointerCapture(e.pointerId); this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.downAt = e.timeStamp; this.moved = 0;
+      if (this.ptrs.size > 1) this.multiTouch = true;   // a pinch is never a tap
+      if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; this.pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+    });
+    on<PointerEvent>(c, "pointermove", (e) => {
+      const prev = this.ptrs.get(e.pointerId);
+      if (prev) {
+        const dx = e.clientX - prev.x, dy = e.clientY - prev.y; this.moved += Math.abs(dx) + Math.abs(dy);
+        this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.ptrs.size === 1) this.orbit(dx, dy);
+        else if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (this.pinch > 0) this.zoom(this.pinch / d); this.pinch = d; }
+      } else if (e.pointerType === "mouse" && !this.uiFace) {
+        const r = c.getBoundingClientRect(); const dpr = c.width / r.width;
+        const dx = (e.clientX - r.left) * dpr - this.anchor.x, dy = (e.clientY - r.top) * dpr - this.anchor.y;
+        this.attend([dx / (0.55 * this.anchor.unit), -dy / (0.55 * this.anchor.unit)], "pointer");
+      }
+    });
+    const up = (e: PointerEvent): void => {
+      const wasDown = this.ptrs.has(e.pointerId);
+      const tap = wasDown && this.ptrs.size === 1 && !this.multiTouch && this.moved < 5 && e.timeStamp - this.downAt < 400 && e.type === "pointerup";
+      if (tap) this.perform("smile");
+      this.ptrs.delete(e.pointerId); this.pinch = 0;
+      if (this.ptrs.size === 0) this.multiTouch = false;
+      if (!wasDown) return;
+      if (!tap) { this.taps = []; return; }   // a drag, hold, pinch or cancel breaks the double tap
+      const now = e.timeStamp;   // when the finger lifted, not when a busy main thread got to it
+      this.taps = this.taps.filter((t) => now - t.t <= 600 && now >= t.t);
+      this.taps.push({ x: e.clientX, y: e.clientY, t: now });
+      if (this.taps.length >= 2) {
+        const a = this.taps[this.taps.length - 2], b = this.taps[this.taps.length - 1];
+        const reach = e.pointerType === "mouse" ? 24 : 44;
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) { this.taps = []; this.doubleTapReset(); }
+      }
+    };
+    on<PointerEvent>(c, "pointerup", up); on<PointerEvent>(c, "pointercancel", up);
+    on<WheelEvent>(c, "wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+    // Fallback for anything that sends dblclick without pointer events; skipped if the pointer path just reset.
+    on<MouseEvent>(c, "dblclick", () => { if (performance.now() - this.lastResetAt > 700) this.doubleTapReset(); });
+  }
+
+  private stepEngine(rawDt: number): void {
+    const dt = Math.min(Math.max(rawDt, 0), 1 / 20); this.time += dt; const deg = Math.PI / 180; const time = this.time;
+    if (this.attention === "pointer" && time - this.targetSetAt > 2.5) { this.target = null; this.attention = "idle"; }
+    const still = this.debugStill; if (still) this.saccade = [0, 0];
+    const wander: [number, number] = still ? [0, 0] : [(Math.sin(time * 0.31) * 0.6 + Math.sin(time * 0.73 + 1.3) * 0.4) * 0.22, (Math.sin(time * 0.23 + 0.7) * 0.5 + Math.sin(time * 0.61) * 0.3) * 0.22];
+    let look: [number, number] = this.target ?? wander;
+    {
+      const want = this.uiFace ? 1 : 0;
+      if (this.uiSnap) this.uiW = want; else this.uiW += (want - this.uiW) * (1 - Math.exp(-dt * 12)); // ease-out, ~95% in 250 ms
+      if (Math.abs(want - this.uiW) < 0.002) this.uiW = want;
+      if (this.attention !== "joystick") look = [look[0] * (1 - this.uiW), look[1] * (1 - this.uiW)];
+    }
+    if (this.lookHold) { if (time < this.lookHoldUntil) look = [this.lookHold[0], this.lookHold[1]]; else this.lookHold = null; }
+    this.clips = this.clips.filter((c) => time - c.start <= (GESTURES.find((g) => g.id === c.g)?.duration ?? 0));
+    const d = newDelta();
+    for (const c of this.clips) if (time - c.start >= 0) addDelta(d, gestureDelta(c.g, time - c.start));
+    if (this.asleep) addDelta(d, gestureDelta("sleep", time - this.sleepStart));
+    const sx = this.stateFx(time, dt, d);
+    if (this.eyesClosed && !this.asleep) { d.blinkL = Math.max(d.blinkL, 1); d.blinkR = Math.max(d.blinkR, 1); this.nextBlink = Math.max(this.nextBlink, time + 1.5); }
+    if (d.look) look = [look[0] + (d.look[0] - look[0]) * d.lookW, look[1] + (d.look[1] - look[1]) * d.lookW];
+    const thinkingMood = this.styleId === "feelings" && this.feeling === "thinking";
+    const mw = this.sp.moodLook.step(thinkingMood ? 0.65 : 0, dt, 6);
+    look = [look[0] + (0.5 - look[0]) * mw, look[1] + (0.55 - look[1]) * mw];
+    if (this.blinkHold && !this.asleep) { this.nextBlink = Math.max(this.nextBlink, time + 1.5); }
+    if (this.track) this.nextBlink = Math.max(this.nextBlink, time + 0.5);
+    if (!this.asleep && !this.blinkHold && time >= this.nextBlink) {
+      this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
+    }
+    if (!still && time >= this.nextSaccade) { this.saccade = [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.36]; this.nextSaccade = time + 0.6 + Math.random() * 1.8; }
+    if (this.angryHoldUntil > 0 && performance.now() / 1000 >= this.angryHoldUntil) { this.angryHoldUntil = -1; if (!document.body.classList.contains("emote-on") && this.faceId === "anger") this.faceId = FEELING_FACE[this.feeling]; }
+    const fT = this.mixFace ?? FACES[this.faceId]; const fc = this.faceCur; const fk = 1 - Math.exp(-dt * 14);
+    for (const key of FACE_KEYS) fc[key] += (fT[key] - fc[key]) * fk;
+    const fw = fc.w;
+    if (fc.lookW > 0.001) look = [look[0] + (fc.lookX - look[0]) * fc.lookW, look[1] + (fc.lookY - look[1]) * fc.lookW];
+    if (fc.slowBlink > 0.05) { const cyc = (time % 3.4) / 1.1; if (cyc < 1) { const sb = Math.sin(Math.PI * cyc) * fc.slowBlink; d.blinkL = Math.max(d.blinkL, sb); d.blinkR = Math.max(d.blinkR, sb); } }
+    const headYaw = Math.max(-35 * deg, Math.min(35 * deg, look[0] * 34 * deg + fc.yaw)) + d.yaw, headPitch = Math.max(-20 * deg, Math.min(20 * deg, Math.max(-20 * deg, Math.min(20 * deg, look[1] * 20 * deg)) + fc.pitch)) + d.pitch;
+    const headRoll = -look[0] * 4 * deg + d.roll + (still ? 0 : Math.sin(time * 0.5) * 1.2 * deg) + fc.roll;
+    const sac = (this.target ? 0.3 : 1) * (this.lookHold ? 0.15 : 1) * (1 - 0.7 * fc.lookW) * (1 - 0.8 * this.uiW);
+    const eye: [number, number] = [Math.max(-1, Math.min(1, look[0] * 0.9 + this.saccade[0] * sac)), Math.max(-1, Math.min(1, look[1] * 0.9 + this.saccade[1] * sac))];
+    const breath = still ? 0 : Math.sin((time * 2 * Math.PI) / 4.2);
+    const s = this.sp; const p = this.pose;
+    p.eye = [s.eyeX.step(eye[0], dt, 18), s.eyeY.step(eye[1], dt, 18)];
+    this.trackW += ((this.track ? 1 : 0) - this.trackW) * (1 - Math.exp(-dt * 6));
+    const TR = this.track, tw = this.trackW;
+    const cl = (v: number, m: number): number => Math.max(-m, Math.min(m, v));
+    const tY = TR ? headYaw + (cl(TR.yaw, 40 * deg) + d.yaw - headYaw) * tw : headYaw;
+    const tP = TR ? headPitch + (cl(TR.pitch, 25 * deg) + d.pitch - headPitch) * tw : headPitch;
+    const tR = TR ? headRoll + (cl(TR.roll, 30 * deg) + d.roll - headRoll) * tw : headRoll;
+    const easing = this.uiW > 0.002 && this.uiW < 0.998 ? 1 : 0; // a quicker head while the controls hold or release it
+    const om = 6.5 + 7 * tw + 7 * easing;
+    if (this.uiSnap) { for (const [sp, v] of [[s.yaw, tY], [s.pitch, tP], [s.roll, tR]] as [Spring, number][]) { sp.value = v; sp.velocity = 0; } this.uiSnap = false; }
+    p.yaw = s.yaw.step(tY, dt, om); p.pitch = s.pitch.step(tP, dt, om); p.roll = s.roll.step(tR, dt, om - 1);
+    // 1.25.13 latency: once tracking has faded in, the head follows the filtered camera angles directly (no spring on top of the One Euro filter)
+    if (TR && tw > 0.97 && this.uiW < 0.002) { for (const [sp, v] of [[s.yaw, tY], [s.pitch, tP], [s.roll, tR]] as [Spring, number][]) { sp.value = v; sp.velocity = 0; } p.yaw = tY; p.pitch = tP; p.roll = tR; }
+    const bounce = fc.bounce * 0.028 * Math.max(0, Math.sin(time * 2 * Math.PI * 1.3));
+    p.lift = s.lift.step(d.lift + breath * 0.006 + fc.lift + bounce, dt, 7); p.lean = s.lean.step(d.lean + fc.lean, dt, 6);
+    p.bx = s.bx.step(this.move[0] * 0.07, dt, 4.5); p.leanB = s.leanB.step(this.move[0] * 4 * deg, dt, 4.5);
+    p.bodyShift = s.body.step(look[0] * 0.022 + d.roll * 0.03, dt, 3);
+    p.blinkL = Math.min(1, Math.max(d.blinkL, 0)); p.blinkR = Math.min(1, Math.max(d.blinkR, 0));
+    if (TR) { p.blinkL = Math.max(p.blinkL, TR.blinkL * tw); p.blinkR = Math.max(p.blinkR, TR.blinkR * tw); }
+    p.smile = s.smile.step(Math.min(1, Math.max(d.smile, fc.smile)), dt, 12); p.squint = s.squint.step(Math.min(1, Math.max(d.squint, fc.squint)), dt, 12);
+    p.eyeScale = s.eyeScale.step(1 + d.eyeScale, dt, 16);
+    p.glow = s.glow.step(Math.min(1.6, Math.max(0, this.tgt.n.glowAmt + d.glow)), dt, 8);
+    p.breath = breath;
+    {
+      const F = this.fx; const kf = (w: number): number => 1 - Math.exp(-dt * w);
+      if (this.voiceSrc) this.voiceLevel = Math.max(0, Math.min(1, this.voiceSrc()));
+      const talking = this.talkUntil > time || this.assist === "speaking" || this.voiceLevel !== null;
+      const want = (this.mouthOn || this.assist === "speaking" || this.track !== null) && sx.eyeVis > 0.5 ? 1 : 0;
+      F.mouthVis += (want - F.mouthVis) * kf(10);
+      const droop = fc.droop * fc.w, brow = fc.brow * fc.w;
+      const curveT = Math.max(-1, Math.min(1.1, 0.32 + 0.8 * p.smile - 1.15 * droop - 0.55 * brow + sx.curve));
+      F.mouthCurve += (curveT - F.mouthCurve) * kf(9);
+      const surpriseOpen = Math.max(0, (fc.eyeScale - 1) * fc.w * 2.2, d.eyeScale * 1.6);
+      const flap = this.voiceLevel !== null ? this.voiceLevel : talking ? 0.12 + 0.88 * Math.abs(Math.sin(time * 12.5)) * (0.6 + 0.4 * Math.sin(time * 4.1 + 0.7)) : 0;
+      const openT = Math.min(1, Math.max(flap, Math.min(0.8, surpriseOpen), this.track ? Math.min(1, this.track.jaw * 1.25) : 0));
+      F.mouthOpen += (openT - F.mouthOpen) * kf(talking ? 32 : 10);
+      const wT = 0.105 + 0.013 * p.smile - 0.013 * Math.min(1, surpriseOpen);
+      F.mouthW += (wT - F.mouthW) * kf(10);
+    }
+    const wantMelt = this.styleId === "feelings" && (this.meltHold || this.taskUntil > time || (this.meltOnThinking && this.feeling === "thinking"));
+    p.melt = Math.max(0, s.melt.step(wantMelt ? 1 : 0, dt, 9, 0.5));
+    const k = 1 - Math.exp(-dt * 7);
+    for (const key of CKEYS) for (let i = 0; i < 3; i++) this.cur.c[key][i] += (this.tgt.c[key][i] - this.cur.c[key][i]) * k;
+    for (const key of NKEYS) this.cur.n[key] += (this.tgt.n[key] - this.cur.n[key]) * k;
+  }
+
+  /** 1.12.0: per-state looping motion (added into the gesture delta) and light effects (eyes, dim, tint, orb, spinner). */
+  private stateFx(time: number, dt: number, d: Delta): { eyeVis: number; curve: number } {
+    const deg = Math.PI / 180; const st = time - this.stateStart; const s = this.assist;
+    const ramp = easeInOut(st / 0.45);
+    let eyeVis = 1, dim = 1, curve = 0; const tint = [1, 1, 1, 0]; const orb = [this.fx.orb[0], this.fx.orb[1], 0.05, 0]; const ring = [0, -0.03, 0.13, 0];
+    const add = (o: Partial<Delta>): void => { const x = newDelta(); Object.assign(x, o); for (const k of ["yaw", "pitch", "roll", "lift", "lean", "eyeScale", "glow", "smile", "squint", "blinkL", "blinkR", "lookW"] as const) x[k] *= ramp; addDelta(d, x); };
+    switch (s) {
+      case "loading":
+        eyeVis = 0.1; ring[3] = 1; ring[2] = 0.135; add({ glow: 0.2 + 0.15 * Math.sin(time * 3), pitch: 2 * deg * Math.sin(time * 1.6) }); break;
+      case "searching": {
+        const ph = time * 0.95;
+        add({ roll: 13 * deg * Math.sin(ph), yaw: 16 * deg * Math.sin(ph + 0.7), pitch: 6 * deg, look: [0.32 * Math.sin(ph + 0.7), 0.8], lookW: 0.85, smile: 0.22, glow: 0.15 });
+        orb[0] = 0.11 * Math.sin(ph * 1.9); orb[1] = 0.235; orb[2] = 0.048; orb[3] = 1; break;
+      }
+      case "thinking":
+        add({ look: [0.62, 0.72], lookW: 0.92, roll: -7 * deg, yaw: -6 * deg, squint: 0.22, glow: 0.12 + 0.12 * Math.sin(time * 2.4) });
+        orb[0] = 0.15; orb[1] = 0.27; orb[2] = 0.032; orb[3] = 0.55 + 0.35 * Math.sin(time * 3.1);
+        if ((time % 3.6) < 0.9) { const b = Math.sin(Math.PI * (time % 3.6) / 0.9) * 0.85; d.blinkL = Math.max(d.blinkL, b); d.blinkR = Math.max(d.blinkR, b); }
+        break;
+      case "enter": {
+        const c = (st % 2.8) / 2.8; const nod = c < 0.32 ? Math.sin(c / 0.32 * Math.PI * 2) * Math.sin(c / 0.32 * Math.PI) : 0;
+        add({ smile: 0.62, pitch: -6 * deg * nod + 3 * deg, lean: 0.045, eyeScale: 0.05, glow: 0.25 }); curve = 0.15; break;
+      }
+      case "listening":
+        add({ lean: 0.085, roll: 7 * deg, eyeScale: 0.09, glow: 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(time * 4)), pitch: 2 * deg }); break;
+      case "speaking":
+        add({ pitch: 2.4 * deg * Math.sin(time * 7.3) + 2 * deg, roll: 2.5 * deg * Math.sin(time * 1.3), glow: 0.12 + 0.18 * Math.abs(Math.sin(time * 6.2)), smile: 0.15 }); break;
+      case "typing":
+        add({ look: [-0.12, -0.6], lookW: 0.88, pitch: -5 * deg, lift: 0.004 * Math.abs(Math.sin(time * 13)), roll: 1.5 * deg * Math.sin(time * 9) }); break;
+      case "reading": {
+        const line = 1.5; const c = (time % line) / line; const row = Math.floor(time / line) % 3;
+        const x = c < 0.82 ? -0.55 + 1.1 * easeInOut(c / 0.82) : 0.55 - 1.1 * easeInOut((c - 0.82) / 0.18);
+        add({ look: [x, 0.05 - 0.18 * row], lookW: 0.9, pitch: -4 * deg, squint: 0.15, yaw: x * 5 * deg }); break;
+      }
+      case "done": {
+        const c = (st % 3.4) / 3.4; const nod = c < 0.3 ? Math.sin(c / 0.3 * Math.PI * 2) * Math.sin(c / 0.3 * Math.PI) : 0;
+        add({ smile: 0.85, pitch: -9 * deg * nod, glow: 0.25, lift: 0.01 });
+        tint[0] = 0.35; tint[1] = 1.0; tint[2] = 0.6; tint[3] = 0.22 + 0.25 * Math.exp(-((st % 3.4) * 1.6)); break;
+      }
+      case "error": {
+        const c = (st % 2.8); const e = c < 0.9 ? Math.sin(Math.PI * c / 0.9) : 0;
+        add({ yaw: 13 * deg * Math.sin(c * Math.PI * 2 * 3.2) * e, squint: 0.3, pitch: -3 * deg });
+        tint[0] = 1.0; tint[1] = 0.22; tint[2] = 0.2; tint[3] = 0.38 + 0.18 * Math.sin(time * 3.4) + 0.2 * e; curve = -0.5; break;
+      }
+      case "offline":
+        add({ blinkL: 1, blinkR: 1, pitch: -13 * deg + 1.5 * deg * Math.sin(time * 0.9), roll: 5 * deg, lift: -0.02, glow: -0.55 });
+        dim = 1 - 0.45 * ramp; eyeVis = 0.75; break;
+      case "waiting": {
+        add({ roll: 3 * deg * Math.sin(time * 0.8), look: [0.22 * Math.sin(time * 0.45), 0.05], lookW: 0.5, glow: 0.1 * Math.sin(time * 1.7) });
+        if ((time % 4.2) < 1.0) { const b = Math.sin(Math.PI * (time % 4.2)) * 0.9; d.blinkL = Math.max(d.blinkL, b); d.blinkR = Math.max(d.blinkR, b); }
+        ring[2] = 0.135; ring[3] = 0.35 + 0.2 * Math.sin(time * 2); break;
+      }
+    }
+    const F = this.fx; const k = 1 - Math.exp(-dt * 8), kq = 1 - Math.exp(-dt * 5);
+    F.eyeVis += (eyeVis - F.eyeVis) * k; F.dim += (dim - F.dim) * kq;
+    for (let i = 0; i < 4; i++) { F.tint[i] += (tint[i] - F.tint[i]) * k; F.ring[i] += (ring[i] - F.ring[i]) * k; }
+    for (let i = 0; i < 2; i++) F.orb[i] += (orb[i] - F.orb[i]) * (1 - Math.exp(-dt * 10));
+    F.orb[2] += (orb[2] - F.orb[2]) * k; F.orb[3] += (orb[3] - F.orb[3]) * k;
+    F.ringA = s === "waiting" ? time * 2.2 : time * 6.0;
+    return { eyeVis, curve };
+  }
+
+  private frame(now: number): void {
+    const gl = this.gl; const c = this.canvas;
+    // 1.25.0: the backing store matches the device pixels (iPhone 13 renders at its full 3x) up to a pixel budget, instead of a DPR cap of 2.
+    const dprRaw = this.frameWin.devicePixelRatio || 1, cw = Math.max(1, c.clientWidth), ch = Math.max(1, c.clientHeight);
+    const budget = matchMedia("(pointer: coarse)").matches ? 3.4e6 : 8.3e6;
+    const dpr = Math.min(dprRaw, 3, Math.sqrt(budget / (cw * ch)));
+    const W = Math.max(2, Math.round(cw * dpr)), H = Math.max(2, Math.round(ch * dpr));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const dt = (now - this.last) / 1000; this.last = now;
+    // Dynamic resolution: render smaller only while the frame budget is blown during a drag or pinch, back to full size 150 ms after input stops.
+    const D = this.dyn; D.ema += (Math.min(Math.max(dt, 0) * 1000, 250) - D.ema) * 0.1;
+    const moving = this.ptrs.size > 0 || now - this.lastInput < 150;
+    if (moving) { if (D.ema > 24 && now - D.lastDrop > 300) { D.scale = Math.max(0.6, D.scale * 0.85); D.lastDrop = now; } }
+    else { if (D.ema > 45) { if (!D.overSince) D.overSince = now; } else D.overSince = 0; }
+    const restScale = D.overSince && now - D.overSince > 1000 ? 0.72 : 1;
+    if (!moving) D.scale = restScale;
+    const scale = this.styleId === "orb" ? 1 : this.debugScale ?? D.scale;
+    const rw = Math.max(2, Math.round(W * scale)), rh = Math.max(2, Math.round(H * scale));
+    const useFbo = this.ensureFbo(rw, rh);
+    this.ri = { cssW: cw, cssH: ch, dpr: dprRaw, dprUsed: dpr, W, H, rw: useFbo ? rw : W, rh: useFbo ? rh : H, scale: useFbo ? scale : 1, samples: useFbo && this.fbo ? this.fbo.samples : 0, budget, frameMs: D.ema };
+    if (!this.debugFreeze) this.stepEngine(dt);
+    if (this.debugPose) {
+      const P = this.pose, D = this.debugPose;
+      P.yaw = D.yaw; P.pitch = D.pitch; P.roll = D.roll; P.lift = D.lift ?? 0; P.lean = D.lean ?? 0;
+      P.blinkL = 0; P.blinkR = 0; P.eye = [0, 0]; P.breath = 0; P.bodyShift = 0; P.bx = 0; P.leanB = 0; P.smile = 0; P.squint = 0; P.eyeScale = 1;
+    }
+    const cam = this.cam; const kk = 1 - Math.exp(-Math.min(dt, 0.05) * 12);
+    cam.yaw += (cam.tYaw - cam.yaw) * kk; cam.pitch += (cam.tPitch - cam.pitch) * kk; cam.dist += (cam.tDist - cam.dist) * kk;
+    { const T = this.camT; for (let i = 0; i < 3; i++) T.c[i] += (T.t[i] - T.c[i]) * kk; }
+    const target = this.camT.c;
+    const eyePos = [target[0] + cam.dist * Math.sin(cam.yaw) * Math.cos(cam.pitch), target[1] + cam.dist * Math.sin(cam.pitch), target[2] + cam.dist * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
+    const view = lookAt(eyePos, target);
+    const proj = perspective((34 * Math.PI) / 180, W / H, Math.min(0.1, cam.dist * 0.04), 60);
+    const vpRaw = mul(proj, view);
+    let tS = 1, tY = 0;
+    if (this.frameRegion) {
+      const bq = xform(vpRaw, 0, -0.02, 0), bq1 = xform(vpRaw, 0, 0.98, 0);
+      const by = (1 - (bq[1] / bq[3] * 0.5 + 0.5)) * H, bunit = Math.abs((1 - (bq1[1] / bq1[3] * 0.5 + 0.5)) * H - by) * K;
+      const hh = 2 * 0.21 * bunit, regH = (this.frameRegion.bottom - this.frameRegion.top) * dpr;
+      const yc = ((this.frameRegion.top + this.frameRegion.bottom) / 2) * dpr;
+      if (this.focusId !== "full") {
+        // Person focus (face, eyes, mouth) with a sheet open: the focused part is at the screen centre; fit it into the free region
+        tS = Math.max(0.3, Math.min(1, regH / (hh * (this.focusId === "face" ? 1.25 : 0.5))));
+        tY = 1 - 2 * yc / H;
+      } else {
+        tS = Math.max(0.3, Math.min(this.frameMaxScale, regH / (hh * 1.2)));
+        tY = (1 - 2 * yc / H) - tS * (1 - 2 * by / H);
+      }
+    }
+    this.fr.s += (tS - this.fr.s) * kk; this.fr.y += (tY - this.fr.y) * kk;
+    const F = ident(); F[0] = this.fr.s; F[5] = this.fr.s; F[13] = this.fr.y;
+    const vp = mul(F, vpRaw);
+    const p = this.pose; const L = this.cur;
+    const pivot = [0, -0.42, -0.05];
+    // Rigid body: small whole-body translate + lean of a few degrees around the base. Shared by the head, so the neck joint never opens.
+    const bodyM = mul(translate(p.bx, 0, 0), mul(translate(0, -2.0, 0), mul(rotZ(-p.leanB), translate(0, 2.0, 0))));
+    const rot = mul(mul(rotY(p.yaw), rotX(-p.pitch)), rotZ(p.roll));
+    const model = mul(mul(bodyM, translate(0, p.lift, p.lean)), mul(translate(pivot[0], pivot[1], pivot[2]), mul(rot, translate(-pivot[0], -pivot[1], -pivot[2]))));
+    const neckW = xform(model, 0, -0.2, 0.02);
+    const proj2px = (x: number, y: number, z: number): number[] => { const q = xform(vp, x, y, z); return [(q[0] / q[3] * 0.5 + 0.5) * W, (1 - (q[1] / q[3] * 0.5 + 0.5)) * H]; };
+    const a0 = proj2px(0, -0.02, 0), a1 = proj2px(0, 0.98, 0);
+    const unit = Math.abs(a1[1] - a0[1]) * K;
+    this.anchor = { x: a0[0], y: a0[1], unit };
+
+    this.computeWeights();
+    if (useFbo) gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo!.fb);
+    gl.viewport(0, 0, useFbo ? rw : W, useFbo ? rh : H);
+    if (this.bgOn || this.debugMask) gl.clearColor(0, 0, 0, 0); else gl.clearColor(L.c.bg[0], L.c.bg[1], L.c.bg[2], 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const lookV = [L.n.shading, L.n.gloss, L.n.dark, L.n.matte];
+    const melt = p.melt;
+
+    if (this.bodyMode() === "2d") {
+      gl.disable(gl.DEPTH_TEST); const f = this.flat; f.use();
+      const bc = [a0[0], a0[1] + 0.19 * unit];
+      const neckPx = proj2px(neckW[0], neckW[1], neckW[2]);
+      f.v2("uRes", W, H); f.v2("uCenter", bc[0], bc[1]); f.f("uUnit", unit);
+      f.v2("uNeck", (neckPx[0] - bc[0]) / unit, (neckPx[1] - bc[1]) / unit);
+      f.f("uShift", 0); f.v3("uRigid", [p.bx * 1.762, p.leanB, 0]); f.f("uBreath", p.breath); f.f("uDark", L.n.dark); f.f("uGlowAmt", p.glow);
+      f.v3("uNeckC", L.c.neck); f.v3("uThroatC", L.c.throat); f.v3("uBodyC", L.c.body); f.v3("uHazeC", L.c.haze);
+      gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+    if (this.styleId === "person") {
+      if (this.personReal && !this.realR && !this.realLoading) this.loadReal(gl);
+      if (this.personReal && this.realR && this.realDirty) { this.realR.setParams(this.personP); this.realDirty = false; }
+      const useReal = this.realActive();
+      if (!this.personR) this.personR = new PersonRenderer(gl);
+      const needAcc = useReal && this.personP.glasses > 0;   // 1.25.9: glasses refit onto the realistic head; hats are Stylized only for now
+      if (this.personDirty && (!useReal || needAcc)) { this.personR.setParams(useReal ? { ...this.personP, hat: 0 } : this.personP, this.personCoarse); this.personDirty = false; }
+      const rotL = (v: number[]): number[] => { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch * 0.5), sp = Math.sin(cam.pitch * 0.5);
+        const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; const x = v[0] * cy + z1 * sy, z = -v[0] * sy + z1 * cy; const l = Math.hypot(x, y1, z); return [x / l, y1 / l, z / l]; };
+      const FX = this.fx;
+      const PF = { vp, cam: eyePos, model, bodyM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
+        lights: [rotL([-0.5, 0.55, 0.72]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
+      if (useReal) {
+        this.realR!.draw(PF);
+        const st = needAcc ? this.personR.accShape() : null; const am = st ? this.realR!.accMatrix(model, st) : null;
+        if (am) this.personR.draw(PF, am);
+      } else this.personR.draw(PF);
+    } else {
+    if (this.bodyMode() === "3d") {
+      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); const b = this.body; b.use();
+      b.m4("uVP", vp); b.v3("uCam", eyePos); b.m4("uBodyM", bodyM);
+      b.v4("uMotion", neckW[0], neckW[2] - 0.02, p.bodyShift, p.breath); b.f("uMelt", melt);
+      b.v3("uHeadRot", [p.yaw, p.pitch, p.roll]); b.v3("uHeadT", [0, p.lift, p.lean]); b.v3("uPivot", pivot);
+      gl.uniform3fv(b.l("uStops"), this.stopsArr()); b.v4("uFx", L.n.spikes, L.n.dots, L.n.swirl, melt); b.f("uSwirlT", this.debugPose ? 7.3 : this.time);
+      b.v3("uNeckC", L.c.neck); b.v3("uThroatC", L.c.throat); b.v3("uBodyC", L.c.body); b.v3("uHazeC", L.c.haze); b.v3("uGlowC", L.c.glow);
+      b.v4("uLook", lookV[0], lookV[1], lookV[2], lookV[3]); b.f("uGlowAmt", p.glow); b.f("uDith", L.n.dither);
+      b.v4("uTint", this.fx.tint[0], this.fx.tint[1], this.fx.tint[2], this.fx.tint[3]); b.f("uDim", this.fx.dim); b.f("uMask", this.debugMask ? 1 : 0);
+      gl.bindVertexArray(this.bodyMesh.vao); gl.drawElements(gl.TRIANGLES, this.bodyMesh.count, gl.UNSIGNED_INT, 0);
+    }
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
+    const h = this.head; h.use();
+    h.m4("uVP", vp); h.m4("uModel", model); h.v3("uCam", eyePos); h.f("uTime", this.debugPose ? 7.3 : this.time);
+    gl.uniform3fv(h.l("uStops"), this.stopsArr());
+    h.v3("uEyeC", L.c.eye); h.v3("uGlowC", L.c.glow);
+    h.v4("uBlink", p.blinkL, p.blinkR, p.smile, p.glow);
+    h.v4("uGaze", p.eye[0], p.eye[1], this.debugPose ? 7.3 : this.time, p.squint);
+    const mixF = (base: number, f: number): number => base + (f - base) * this.faceCur.w;
+    h.v4("uP1", mixF(L.n.elw, this.faceCur.elw), mixF(L.n.elh, this.faceCur.elh), mixF(L.n.erw, this.faceCur.erw), mixF(L.n.erh, this.faceCur.erh));
+    h.v4("uP2", mixF(L.n.slant, this.faceCur.slant), mixF(L.n.halfMoon, this.faceCur.halfMoon), mixF(L.n.lidTop, this.faceCur.lidTop), mixF(L.n.brow, this.faceCur.brow));
+    h.v4("uP3", L.n.eyeY, L.n.gap, p.eyeScale * mixF(1, this.faceCur.eyeScale) * (1 + 0.35 * melt), 0.5);
+    h.v4("uFace", this.faceCur.droop * this.faceCur.w, this.faceCur.smile * this.faceCur.w, 0, 0);
+    h.v4("uLook", lookV[0], lookV[1], lookV[2], lookV[3]);
+    h.f("uDith", L.n.dither);
+    h.v4("uFx", L.n.spikes, L.n.dots, L.n.swirl, melt);
+    const FX = this.fx;
+    h.v4("uMouth", FX.mouthVis * (1 - melt), FX.mouthOpen, FX.mouthCurve, FX.mouthW);
+    h.v4("uOrb", FX.orb[0], FX.orb[1], FX.orb[2], FX.orb[3]);
+    h.v4("uRing", FX.ring[0], FX.ring[1], FX.ring[2], FX.ring[3]);
+    h.v4("uTint", FX.tint[0], FX.tint[1], FX.tint[2], FX.tint[3]);
+    h.v4("uFx2", FX.eyeVis, L.n.core, FX.dim, FX.ringA); h.f("uMask", this.debugMask ? 1 : 0);
+    gl.bindVertexArray(this.headMesh.vao); gl.drawElements(gl.TRIANGLES, this.headMesh.count, gl.UNSIGNED_INT, 0);
+    }
+    gl.bindVertexArray(null);
+    if (useFbo) {
+      // resolve the multisampled frame onto the canvas (through a same-size texture when the render scale is below 1)
+      const fb = this.fbo!;
+      if (rw === W && rh === H) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        gl.blitFramebuffer(0, 0, rw, rh, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      } else {
+        this.ensureResolve(rw, rh);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.rsv!.fb);
+        gl.blitFramebuffer(0, 0, rw, rh, 0, 0, rw, rh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.rsv!.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        gl.blitFramebuffer(0, 0, rw, rh, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    if (this.capReq) { const cb = this.capReq; this.capReq = null; const px = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); cb(px, W, H); }
+    this.onFrame?.();
+    this.onDrawn?.();
+  }
+}

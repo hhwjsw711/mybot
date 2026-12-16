@@ -1,0 +1,10 @@
+import { chromium, devices } from "playwright-core";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const page = await (await b.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined })).newPage();
+await page.goto("http://127.0.0.1:4482/?style=person", { waitUntil: "networkidle" });
+await page.waitForFunction(() => window.__personReal && window.__personReal.ready, null, { timeout: 60000 });
+await page.evaluate(() => { window.broski.focus("eyes"); window.broski.debugStill = true; });
+await page.waitForTimeout(6000);
+console.log(JSON.stringify(await page.evaluate(() => window.broski.cameraState())));
+await page.screenshot({ path: "/workspace/broski-3d-site-shots/v55-eyes-zoom-iphone.png" });
+await b.close();

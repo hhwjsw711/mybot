@@ -1,0 +1,9 @@
+- 18:52 PST: 1.25.8 gate passed; backup to /workspace/bak-v1258 done; start 1.25.9
+- 18:53 PST: edits applied (shaders, real, gl, engine, ui, css, head.bin, hair webp)
+- 18:54 PST: glasses refit OK visually; hats hidden in Realistic with a note (cap sat too high)
+- 19:03 PST: v54 desktop 45/45
+- 19:13 PST: v54 iphone 45/45
+- 19:21 PST: v51 24/24 (updated for new default), v52 213/213, v53 20/20
+- 19:22 PST: docs updated, deploying
+- 19:22 PST: deployed 1.25.9, bundle index-BJQa-YKs.js, verifying
+- 19:22 PST: verified live 200, new bundle, hair webp 200, .env.local anon, no .env.local.anon. Done.

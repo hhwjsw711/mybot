@@ -1,0 +1,15 @@
+import { chromium } from "playwright-core";
+const base = "http://127.0.0.1:4482/"; const SH = "/workspace/broski-3d-site-shots/v55-probe-";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const page = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); const errs = [];
+page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+await page.goto(base + "?style=person", { waitUntil: "networkidle" });
+await page.waitForFunction(() => window.__personReal && (window.__personReal.ready || window.__personReal.error), null, { timeout: 40000 }).catch(() => {});
+await page.evaluate(() => { window.broski.blinkHold = true; window.broski.focus("eyes"); }); await page.waitForTimeout(2500);
+await page.screenshot({ path: SH + "a.png" });
+await page.evaluate(() => window.broski.perform("winkLeft")); await page.waitForTimeout(330);
+console.log("fw", await page.evaluate(() => JSON.stringify({ L: window.broski.fw.eyeBlinkLeft, R: window.broski.fw.eyeBlinkRight })));
+await page.screenshot({ path: SH + "wink.png" });
+await page.waitForTimeout(1000); await page.evaluate(() => window.broski.setEyesClosed(true)); await page.waitForTimeout(500);
+await page.screenshot({ path: SH + "closed.png" });
+console.log(errs.slice(0,4)); await b.close();

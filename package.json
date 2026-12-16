@@ -1,0 +1,22 @@
+{
+  "name": "broski-3d-site",
+  "private": true,
+  "version": "1.25.15",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "deploy": "npx @convex-dev/static-hosting deploy",
+    "shots": "node scripts/shots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  },
+  "dependencies": {
+    "@convex-dev/static-hosting": "^0.2.2",
+    "convex": "^1.51.1"
+  }
+}

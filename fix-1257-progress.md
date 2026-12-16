@@ -1,0 +1,5 @@
+- 18:15 PST: start 1.25.7 rename; backup /workspace/bak-v1256 done
+- 18:18 PST: renamed user-facing text to Emily/Emily 3D; About reference added; og.png redrawn; building
+- 18:20 PST: v53 shots 20/20 local; running v52, v51, v50
+- 18:32 PST: tests green, docs updated; deploying
+- 18:33 PST: deployed 1.25.7 (index-tt0HdIW7.js), live 200, live v53 20/20, chat says Emily. Done.

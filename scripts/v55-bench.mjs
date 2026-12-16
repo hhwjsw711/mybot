@@ -1,0 +1,12 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const [w,h] = (process.env.VP||"800x560").split("x").map(Number);
+const page = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
+await page.goto("http://127.0.0.1:4482/?style=person", { waitUntil: "networkidle" });
+await page.waitForFunction(() => window.__personReal && window.__personReal.ready, null, { timeout: 60000 });
+await page.evaluate(() => { window.broski.focus("face"); window.broski.debugStill = true; window.broski.blinkHold = true; });
+await page.waitForTimeout(2000);
+let t = Date.now(); for (let i = 0; i < 5; i++) await page.screenshot(); console.log("5 shots ms", Date.now() - t);
+const t0 = await page.evaluate(() => [window.broski.time, performance.now()]); await page.waitForTimeout(3000); const t1 = await page.evaluate(() => [window.broski.time, performance.now()]);
+console.log("sim s per wall s", ((t1[0]-t0[0])/((t1[1]-t0[1])/1000)).toFixed(2));
+await b.close();

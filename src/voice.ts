@@ -1,0 +1,186 @@
+// 1.19.1 Emily's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
+// a Convex env var, never in the browser). Playback uses one reusable <audio> element that is unlocked inside a tap, so iOS Safari
+// does not leave it suspended or "interrupted" after the microphone was used (the 1.19.0 AudioContext could stay that way).
+// The mouth follows a loudness envelope measured from the decoded audio and read at the element's own currentTime, so it can not
+// run ahead of or behind the sound, and it is scaled to each clip so quiet phone playback still opens the mouth fully.
+// Any failure (limit, network, autoplay) returns null so the caller falls back to the browser's own speech.
+export type VoiceMode = "eleven" | "device";
+const KEY = "broski-voice";
+type OAC = typeof OfflineAudioContext;
+const OffAC: OAC | undefined = typeof window !== "undefined" ? (window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: OAC }).webkitOfflineAudioContext) : undefined;
+// 0.1 s of silence, 8 kHz mono WAV, played inside the tap to unlock the element on iOS.
+const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAG" + "A".repeat(2136);
+
+type AudioSessionType = "auto" | "playback" | "transient" | "transient-solo" | "ambient" | "play-and-record";
+/** iOS Safari 17+: the Audio Session API. While the mic is open iOS uses a play-and-record session (quiet, earpiece-like). Asking for
+ *  "playback" while Emily talks sends his voice to the loudspeaker at full volume; "auto" before listening lets the mic open again. */
+export function setAudioSession(t: AudioSessionType): void {
+  try { const s = (navigator as unknown as { audioSession?: { type: AudioSessionType } }).audioSession; if (s && s.type !== t) s.type = t; } catch { /* unsupported */ }
+}
+
+export interface VoiceState { mode: VoiceMode; last: "eleven" | "device" | null; cooldownMs: number; why: string; ctx: string; level: number; calls: number; playing: boolean; timings: Record<string, number> }
+
+export class Voice {
+  mode: VoiceMode = "eleven";
+  last: "eleven" | "device" | null = null;
+  calls = 0;
+  level = 0;
+  playing = false;
+  private ctl: { pause: () => void; resume: () => void } | null = null;
+  /** Last reply timings in ms (fetch, decode, start), for tests. */
+  timings: Record<string, number> = {};
+  private el: HTMLAudioElement | null = null;
+  private unlocked = false;
+  /** 1.25.1: the silent unlock clip is still starting (unlocking) or a reply is being prepared or played (busy). */
+  private unlocking: Promise<void> | null = null; private unlockTok = 0; private busy = false;
+  private url = "";
+  private done: ((r: "done" | "stopped") => void) | null = null;
+  private cooldownUntil = 0; private why = "";
+  private changeCbs: (() => void)[] = [];
+  constructor() { try { if (localStorage.getItem(KEY) === "device") this.mode = "device"; } catch { /* storage blocked */ } }
+  onChange(cb: () => void): void { this.changeCbs.push(cb); }
+  private changed(): void { for (const cb of this.changeCbs) cb(); }
+  setMode(m: VoiceMode): void { this.mode = m; if (m === "eleven") { this.cooldownUntil = 0; this.why = ""; } try { localStorage.setItem(KEY, m); } catch { /* storage blocked */ } if (m === "device") this.stop(); this.changed(); }
+
+  /** Unlock the audio element. Call it inside a tap or click so the browser allows sound later without a tap. */
+  unlock(): void {
+    if (typeof Audio === "undefined") return;
+    try {
+      if (!this.el) { this.el = new Audio(); this.el.preload = "auto"; this.el.setAttribute("playsinline", ""); (this.el as unknown as { playsInline: boolean }).playsInline = true; }
+      if (this.playing || this.busy) return;   // never swap the source under a reply that is decoding or playing
+      const el = this.el; el.muted = true; el.src = SILENT;
+      const tok = ++this.unlockTok;
+      const p = el.play();
+      // 1.25.1: the silent clip's play() settles a little later (on iPhone, hundreds of ms). The old code then paused the element
+      // unconditionally, which paused the REAL reply whenever the reply's audio arrived first (later chats, when the server is warm).
+      // Now the unlock only touches the element if nothing else has taken it over (token unchanged, no reply busy).
+      const settle = (good: boolean): void => {
+        if (good) this.unlocked = true;
+        if (tok === this.unlockTok && !this.busy && !this.playing) { try { el.pause(); } catch { /* ok */ } el.muted = false; }
+        else if (tok === this.unlockTok) el.muted = false;
+        if (this.unlocking === done) this.unlocking = null;
+      };
+      const done: Promise<void> = p ? p.then(() => settle(true), () => settle(false)) : Promise.resolve().then(() => settle(true));
+      this.unlocking = done;
+    } catch { /* no media element */ }
+  }
+  /** True when the next reply should try ElevenLabs. */
+  wants(): boolean { return this.mode === "eleven" && typeof Audio !== "undefined" && Date.now() >= this.cooldownUntil; }
+  get cooling(): boolean { return this.mode === "eleven" && Date.now() < this.cooldownUntil; }
+  get reason(): string { return this.why; }
+  private cool(ms: number, why: string): void { this.cooldownUntil = Date.now() + ms; this.why = why; this.changed(); window.setTimeout(() => this.changed(), ms + 60); }
+
+  /** Ask /api/tts for the audio. Returns null (and starts a short cooldown) when it fails or a limit is hit. */
+  async fetchAudio(text: string): Promise<ArrayBuffer | null> {
+    if (!this.wants()) return null;
+    const t0 = performance.now(); this.timings = {};
+    const ctl = new AbortController(); const timer = window.setTimeout(() => ctl.abort(), 12000);   // 1.25.11: the server tries v4 Turbo (6 s) then Flash (4 s)
+    this.calls++;
+    try {
+      const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal: ctl.signal });
+      if (res.ok) { const b = await res.arrayBuffer(); this.timings.fetch = Math.round(performance.now() - t0); if (this.why) { this.why = ""; this.changed(); } return b; }
+      let err = ""; let retry = 0;
+      try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
+      if (res.status === 429) {
+        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment, so Emily uses the device voice.");
+        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today, so Emily uses the device voice.");
+      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now, so Emily uses the device voice.");
+      // 1.25.11: a one-off upstream error (502) or a timeout only affects this reply; the next reply tries ElevenLabs again.
+      return null;
+    } catch {
+      return null;
+    } finally { clearTimeout(timer); }
+  }
+
+  /** Loudness per 20 ms step, scaled so this clip's loud parts reach 1. Null when the browser can't decode it here. */
+  private async envelope(data: ArrayBuffer): Promise<{ step: number; v: Float32Array } | null> {
+    if (!OffAC) return null;
+    try {
+      const oc = new OffAC(1, 1, 44100);
+      const buf = await oc.decodeAudioData(data.slice(0));
+      const ch = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.round(sr * 0.02), win = Math.round(sr * 0.03);
+      const n = Math.max(1, Math.floor(ch.length / hop)); const rms = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let s = 0; const a = i * hop, e = Math.min(ch.length, a + win); for (let j = a; j < e; j++) s += ch[j] * ch[j]; rms[i] = Math.sqrt(s / Math.max(1, e - a)); }
+      const sorted = Array.from(rms).sort((x, y) => x - y); const p90 = Math.max(0.02, sorted[Math.floor(sorted.length * 0.9)]);
+      const v = new Float32Array(n);
+      for (let i = 0; i < n; i++) v[i] = Math.pow(Math.max(0, Math.min(1, (rms[i] / p90 - 0.14) / 0.86)), 0.75);
+      return { step: 0.02, v };
+    } catch { return null; }
+  }
+
+  /** Play the audio. onStart fires when sound actually starts (use it to switch to "speaking"); setLevel(0..1) runs every frame.
+   *  setLevel receives a sampler the renderer calls each frame (null at the end).
+   *  Resolves "done", "stopped", or null when it could not play (the caller then uses the device voice). */
+  async play(data: ArrayBuffer, setLevel: (src: (() => number) | null) => void, onStart?: () => void): Promise<"done" | "stopped" | null> {
+    if (!this.el) this.unlock();
+    const el = this.el; if (!el) return null;
+    this.busy = true; this.unlockTok++;      // 1.25.1: from here the silent unlock may not touch the element any more
+    const t0 = performance.now();
+    const env = await this.envelope(data);
+    this.timings.decode = Math.round(performance.now() - t0);
+    if (this.unlocking) await Promise.race([this.unlocking, new Promise((r) => window.setTimeout(r, 600))]);   // let the unlock clip settle first
+    this.stop();
+    if (this.url) URL.revokeObjectURL(this.url);
+    const head = new Uint8Array(data, 0, Math.min(4, data.byteLength)); const wav = head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46;   // "RIFF"
+    this.url = URL.createObjectURL(new Blob([data], { type: wav ? "audio/wav" : "audio/mpeg" }));
+    setAudioSession("playback");
+    el.muted = false; el.volume = 1; el.src = this.url;
+    let lvl = 0; let started = false; let anchorCt = -1, anchorWall = 0;
+    return new Promise((resolve) => {
+      let finished = false;
+      const fin = (r: "done" | "stopped" | null): void => {
+        if (finished) return; finished = true; clearTimeout(guard); clearTimeout(startGuard);
+        el.onplaying = null; el.onended = null; el.onerror = null;
+        if (r !== "done") { try { el.pause(); } catch { /* ok */ } }
+        this.playing = false; this.busy = false; this.level = 0; setLevel(null); this.done = null; this.ctl = null; this.changed(); resolve(r);
+      };
+      this.done = (r) => fin(r);
+      let guard = 0;
+      // 1.22.8: Demo can pause the clip and carry on; the "ended" guard is re-armed from what is left.
+      const arm = (): void => { clearTimeout(guard); guard = window.setTimeout(() => fin("done"), ((el.duration && isFinite(el.duration)) ? Math.max(0, el.duration - el.currentTime) * 1000 : 30000) + 1500); };
+      this.ctl = { pause: () => { if (finished) return; clearTimeout(guard); try { el.pause(); } catch { /* ok */ } }, resume: () => { if (finished) return; void el.play().catch(() => { /* ok */ }); if (started) arm(); } };
+      // If the sound has not started within 4 s (blocked, stalled), give up so the device voice can answer.
+      const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap the ear or Hear Emily to allow it."); fin(null); } }, 4000);
+      const sample = (): number => {
+        if (finished) return 0;
+        // Some browsers update currentTime in coarse steps (up to about 250 ms). Between steps, run the clock forward from the last
+        // step so the mouth keeps moving with the sound instead of freezing and then jumping.
+        const ct = el.currentTime, wall = performance.now();
+        if (ct !== anchorCt) { anchorCt = ct; anchorWall = wall; }
+        const pos = el.paused ? ct : anchorCt + Math.min(0.35, (wall - anchorWall) / 1000) * (el.playbackRate || 1);
+        let target: number;
+        if (env) { const i = Math.round(pos / env.step); target = i < env.v.length ? env.v[i] : 0; }
+        else target = el.paused ? 0 : 0.2 + 0.8 * Math.abs(Math.sin(pos * 12.5));
+        lvl += (target - lvl) * (target > lvl ? 0.9 : 0.6);
+        this.level = lvl; return lvl;
+      };
+      el.onplaying = () => {
+        if (started) return; started = true; this.playing = true;
+        this.timings.start = Math.round(performance.now() - t0);
+        guard = window.setTimeout(() => fin("done"), ((el.duration && isFinite(el.duration)) ? el.duration * 1000 : 30000) + 1500);
+        this.last = "eleven"; this.changed(); onStart?.();
+        setLevel(sample);   // the renderer calls sample() once per frame
+      };
+      el.onended = () => fin("done");
+      el.onerror = () => { if (!started) { this.cool(30 * 1000, "Emily could not play that audio, so the device voice is used for a moment."); fin(null); } else fin("done"); };
+      try {
+        const p = el.play();
+        let retried = false;
+        const onFail = (e: DOMException): void => {
+          if (finished) return;
+          // 1.25.1: an AbortError means something paused or reloaded the element a moment after play(); try once more before giving up.
+          if (e && e.name === "AbortError" && !retried && !started) { retried = true; try { const q = el.play(); if (q) q.catch(onFail); } catch { fin(null); } return; }
+          if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap the ear or Hear Emily to allow it.");
+          else if (!started) this.cool(8 * 1000, "Emily could not play that audio, so the device voice is used for a moment.");
+          fin(null);
+        };
+        if (p) p.catch(onFail);
+      } catch { fin(null); }
+    });
+  }
+  pause(): void { this.ctl?.pause(); }
+  resume(): void { this.ctl?.resume(); }
+  stop(): void { const d = this.done; if (d) d("stopped"); else if (this.el && !this.el.paused) { try { this.el.pause(); } catch { /* ok */ } } }
+  noteDevice(): void { this.last = "device"; this.changed(); }
+  state(): VoiceState { return { mode: this.mode, last: this.last, cooldownMs: Math.max(0, this.cooldownUntil - Date.now()), why: this.why, ctx: this.el ? (this.unlocked ? "running" : "locked") : "none", level: +this.level.toFixed(3), calls: this.calls, playing: this.playing, timings: { ...this.timings } }; }
+}

@@ -1,0 +1,4 @@
+- 18:37 PST: start 1.25.8; backup done
+- 18:38 PST: about text + sources credit + og subtitle done; v53 20/20 local
+- 18:50 PST: tests green, docs updated, deploying
+- 18:51 PST: deployed 1.25.8, verified

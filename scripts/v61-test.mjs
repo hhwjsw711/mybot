@@ -196,7 +196,7 @@ async function suite(phone){
     await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===17");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
-    await check("Avatar branding",`document.title === 'Avatar — Eight 3D styles. Your expressions.' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
+    await check("Avatar branding",`document.title === 'Avatar | Nine 3D styles. Your expressions.' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
     await check("Avatar share cards",`(() => {
       const meta = key => document.querySelector('meta[property="'+key+'"],meta[name="'+key+'"]')?.content;
       return meta('og:url') === document.querySelector('link[rel=canonical]').href
@@ -221,8 +221,8 @@ async function suite(phone){
     })`);
     await shot(phone?"m1-rest":"d1-rest");
     await click("lookbtn");
-    await check("all styles at launch","styles.closest('#looktray') && styles.children.length===8 && [...styles.children,lookedit].every(canTap)");
-    await check("finish names",`[['broski','Gloss'],['joystick','Flat'],['visor','Visor']].every(([id,name])=>{
+    await check("all styles at launch","styles.closest('#looktray') && styles.children.length===9 && [...styles.children,lookedit].every(canTap)");
+    await check("finish names",`[['broski','Gloss'],['joystick','Flat'],['visor','Visor'],['baymax','Baymax']].every(([id,name])=>{
       const button=styles.querySelector('[data-style='+id+']');
       return button.textContent===name && button.getAttribute('aria-label')===name;
     })`);
@@ -292,7 +292,7 @@ async function suite(phone){
     await check("backgrounds","[...bgpick.children].filter(b=>{if(b.getAttribute('aria-checked')!=='true')b.click();return b.getAttribute('aria-checked')==='true'}).length===13");
     await act("click('bgopt')"); await check("background options","document.body.classList.contains('bgo-open')");
     await act("click('bgo-close');click('bgswitch');click('tab-look')");
-    for (const style of ["broski","visi","clay","person","joystick","alloy","visor","feelings"]){
+    for (const style of ["broski","visi","clay","person","joystick","alloy","visor","baymax","feelings"]){
       await act(`document.querySelector('[data-style="${style}"]').click()`,350);
       await check(style,`broski.styleId==='${style}'`);
       if(style==="person"){

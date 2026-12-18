@@ -1,6 +1,8 @@
 # task.md
 
 ## Done
+- 2026-12-18 20:02 UTC. Published Baymax in Look on secret-bass-765 in static release 9be7d7fa. All 26 files and 13 entry URLs matched the build. Production passed 252 Baymax checks, 60 shared mood checks and 106 style and link checks. Verified Move, Emote, Type, the speaking preview and a full-body hug from the live controls. Phone sizes, voice and Copy face inputs were simulated.
+- 2026-12-18 19:50 UTC. Added Baymax locally as the ninth style with Wave, Fist bump, Hug, a full-body view and a chest light that follows speech. The production build passed along with 252 Baymax checks at four screen sizes, 384 studio checks and 112 chat and control checks. Camera, phone and voice inputs were simulated. The live site and approved share image are unchanged.
 - 2026-12-18 19:00 UTC. Published regular local chat typography in release 3387f7af. Passed 114 local chat and voice fixture checks. Verified 26 production files and five entry URLs, then checked the sample exchange on desktop and simulated phone layouts.
 - 2026-12-18 18:53 UTC. Published Alloy’s clear chin in release b954e73d. Compared closed, smiling and open mouths at close range on the live site. Verified 26 files, five entry URLs and 158 browser checks at desktop and simulated mobile sizes.
 - 2026-12-18 18:41 UTC. Published the narrower Alloy face and simplified silver shoulders in release 695ec599. All 26 files and five URLs matched. Production passed 104 style and view checks, 54 shared expression checks and People speech checks. Reviewed all 15 moods and six angles in Chrome, including simulated phone sizes.

@@ -25,11 +25,11 @@ async function verify() {
     angry: w => w.browDownLeft > .95 && w.jawOpen < .01,
     stern: w => w.browDownLeft > .5 && w.browDownLeft < .8 && w.eyeBlinkLeft > .18 && w.jawOpen < .01,
     furious: w => w.browDownLeft > .9 && w.jawOpen > .25 && w.jawOpen < .5 && (!b.isPortrait || (w.noseSneerLeft > .85 && w.eyeBlinkLeft > .14)),
-    scream: w => w.jawOpen > .75 && b.mouthState().vis > .95 && !b.isTalking(),
+    scream: w => w.jawOpen > .75 && (b.styleId === "baymax" ? b.mouthState().vis < .01 : b.mouthState().vis > .95) && !b.isTalking(),
     skeptical: w => w.browOuterUpLeft - w.browOuterUpRight > .65 && w.eyeLookX > .4,
     afraid: w => w.eyeWideLeft > .4 && w.eyeWideRight > .4 && w.browInnerUp > .5,
   };
-  const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "visi"];
+  const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "baymax", "visi"];
   for (const look of looks) {
     b.setStyle(look);
     const ready = () => b.isPortrait ? b.realActive() : look !== "visi" || b.visi;

@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 9be7d7fa] - 2026-12-18
+
+### Added
+
+- Choose Baymax in Look. Try a wave, a fist bump or a hug in Act or by voice. Full body lets you turn the whole figure. The eyes and posture carry all 15 moods, and the chest light follows speech.
+
 ## [Release 3387f7af] - 2026-12-18
 
 ### Changed

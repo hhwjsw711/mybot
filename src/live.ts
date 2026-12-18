@@ -984,7 +984,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
         case "look": if (c.x === 0 && c.y === 0) scene.holdLook(null); else scene.holdLook(c.x, c.y, 6); break;
         case "eyes": scene.setEyesClosed(c.closed); clearTimeout(eyesTimer); if (c.closed) eyesTimer = window.setTimeout(() => scene.setEyesClosed(false), 20000); break;
         case "mouth": {
-          if (scene.isPortrait && !c.on) { labels[labels.length - 1] = $("mouthnote").textContent!; break; }
+          if (scene.fixedMouth && scene.mouthOn !== c.on) { labels[labels.length - 1] = $("mouthnote").textContent!; break; }
           if (scene.mouthOn !== c.on) $("mouthtoggle").click();
           break;
         }
@@ -1045,7 +1045,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     setPhase("thinking"); setEarUi();
     lastYou = text; caption(text, "you");
     // 1.22.8: spoken face commands ("smile", "look up", "be mad", "switch to orb") run first; the ack is a short "Sure." and he keeps listening.
-    const parsed = parseVoiceCommands(text, bgList());
+    const parsed = parseVoiceCommands(text, bgList(), scene.styleId);
     let said = text, ack = "", capText: string | undefined;
     if (parsed.cmds.length) {
       const labels = runCmds(parsed.cmds);

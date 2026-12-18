@@ -1,4 +1,5 @@
 import { neckBase, neckPose, skullBase } from "./neck";
+import { createBaymax } from "./baymax";
 import VISOR_FS from "./visor.frag.glsl?raw";
 import VISOR_BODY_FS from "./visor-body.frag.glsl?raw";
 import { exampleSpeech, type VoiceSampler } from "./speech-shapes";
@@ -12,9 +13,16 @@ import type { PersonParams } from "./person-params";
 // github.com/joeblau/broski (Shaders.metal, make-head.swift, PersonaGesture.swift, PersonaEngine.swift).
 export type RGB = [number, number, number];
 export type ColorKey = "headStart" | "headMid" | "headEnd" | "neck" | "body" | "haze" | "eye" | "glow" | "bg";
-export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep";
+export const BAYMAX_ACTIONS = [
+  { id: "wave", label: "Wave", duration: 4.2 },
+  { id: "fistBump", label: "Fist bump", duration: 3.4 },
+  { id: "hug", label: "Hug", duration: 3.8 },
+] as const;
+type ArmGesture = typeof BAYMAX_ACTIONS[number]["id"];
+export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | ArmGesture;
+const armGesture = (g: GestureId): g is ArmGesture => BAYMAX_ACTIONS.some(action => action.id === g);
 
-export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor";
+export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax";
 /** 1.12.0: assistant / web / chat states (sticky, looping, combine with feelings). */
 export type AssistState = "loading" | "searching" | "thinking" | "enter" | "listening" | "speaking" | "typing" | "reading" | "done" | "error" | "offline" | "waiting";
 export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[] = [
@@ -63,6 +71,7 @@ export const GESTURES: { id: GestureId; label: string; duration: number }[] = [
   { id: "think", label: "Think", duration: 2.6 },
   { id: "listen", label: "Listen", duration: 3.0 },
   { id: "sleep", label: "Sleep / wake", duration: Infinity },
+  ...BAYMAX_ACTIONS,
 ];
 
 export const FEELINGS: { id: FeelingId; label: string }[] = [
@@ -129,6 +138,11 @@ STYLES.push({ id: "visor", name: "Visor", bodyMode: "3d",
   blurb: "A curved black glass face with twin lenses and a light display that reacts to expressions and speech.",
   colors: { ...STYLES[0].colors, eye: "#f5faff", bg: "#e9e9e6" },
   nums: { gloss: 0.82, glowAmt: 0.7 } });
+
+STYLES.push({ id: "baymax", name: "Baymax", bodyMode: "3d",
+  blurb: "A soft white robot with two connected eyes. Open Act for a fist bump.",
+  colors: { ...STYLES[0].colors, eye: "#080809", body: "#ffffff", bg: "#ad1024" },
+  nums: { dark: 1, glowAmt: 0 } });
 
 // Feeling looks: read off Josh Kim's "ten feelings" still; colours and eye shapes are approximations.
 const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, number>> }> = {
@@ -625,6 +639,7 @@ class Spring {
   }
 }
 const easeInOut = (x: number): number => { const t = Math.min(Math.max(x, 0), 1); return t * t * (3 - 2 * t); };
+const armSprings = () => ({ wave: new Spring(), swing: new Spring(), hug: new Spring(), bump: new Spring(), open: new Spring() });
 function envelope(t: number, attack = 0.2, release = 0.25): number {
   if (t <= 0 || t >= 1) return 0;
   if (t < attack) return easeInOut(t / attack);
@@ -648,6 +663,22 @@ function addDelta(a: Delta, o: Delta): void {
 function gestureDelta(g: GestureId, time: number): Delta {
   const d = newDelta(); const dur = GESTURES.find((x) => x.id === g)!.duration; const t = time / dur; const deg = Math.PI / 180;
   switch (g) {
+    case "wave": {
+      const e = envelope(t,.22,.26);
+      d.roll = .068 * e; d.yaw = -.11 * e; d.pitch = -.069 * blinkPulse(time,.45,1.1);
+      break;
+    }
+    case "fistBump": {
+      const e = envelope(t,.25,.32);
+      d.yaw = -.15*e; d.pitch = -.1*e + .19*blinkPulse(time,1.39,1.07);
+      d.roll = .095*e; d.lean = .085*e; d.eyeScale = .19*blinkPulse(time,1.58,.68);
+      break;
+    }
+    case "hug": {
+      const e = envelope(t,.31,.34);
+      d.lean = .11 * e; d.pitch = -.13 * e; d.roll = -.095 * e; d.smile = .94 * e;
+      break;
+    }
     case "blink": { const b = blinkPulse(time, 0, dur); d.blinkL = b; d.blinkR = b; break; }
     case "doubleBlink": { const b = Math.max(blinkPulse(time, 0, 0.2), blinkPulse(time, 0.28, 0.22)); d.blinkL = b; d.blinkR = b; break; }
     case "winkLeft": case "winkRight": {
@@ -778,6 +809,11 @@ export class BroskiScene {
   onFrame: (() => void) | null = null;
   private head: Prog; private body: Prog; private flat: Prog;
   private visor?: { head: Prog; body: Prog; mesh: GpuMesh };
+  private baymax?: ReturnType<typeof createBaymax>;
+  private arms = armSprings();
+  private fullFigure = false;
+  private figureMix = 0;
+  private reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private headMesh: GpuMesh; private bodyMesh: GpuMesh;
   private cur: Look; private tgt: Look;
   private raf = 0; private last = 0; private disposed = false;
@@ -812,7 +848,8 @@ export class BroskiScene {
   private faceCur: FacePose = { ...NEUTRAL_FACE };
   // 1.12.0 mouth + assistant states
   private mouthPreference = false;
-  get mouthOn(): boolean { return this.isPortrait || this.mouthPreference; }
+  get mouthOn(): boolean { return this.styleId !== "baymax" && (this.isPortrait || this.mouthPreference); }
+  get fixedMouth(): boolean { return this.isPortrait || this.styleId === "baymax"; }
   material = { layer: 0, previous: 0, start: 0 };
   portraitLight?: import("./portrait-light").PortraitLight;
   setMaterial(layer: number, sweep = false): void {
@@ -940,6 +977,13 @@ export class BroskiScene {
     if (id !== "person") this.setMaterial(0);
     if ((id === "alloy") !== (this.styleId === "alloy")) this.realDirty = this.personDirty = true;
     const wasPortrait = this.isPortrait;
+    const entering = id === "baymax" && this.styleId !== id;
+    if (this.styleId === "baymax" && id !== this.styleId) {
+      this.clips = this.clips.filter(c => !armGesture(c.g));
+      this.arms = armSprings();
+      this.fullFigure = false; this.figureMix = 0;
+      this.syncView();
+    }
     this.styleId = id;
     const def = STYLES.find((s) => s.id === id)!;
     const t = makeLook(this.orbOn ? ORB : def);
@@ -947,6 +991,7 @@ export class BroskiScene {
     this.tgt = t; this.cur = copyLook(t);
     if (this.mix && this.isPortrait !== wasPortrait) this.setFeelingMix(this.mix);
     if (this.asleep) this.asleep = false;
+    if (entering && !this.reducedMotion.matches && !this.track) this.perform("wave");
     this.onChange?.();
   }
   bodyMode(): "3d" | "2d" { return STYLES.find((s) => s.id === this.styleId)!.bodyMode; }
@@ -1100,6 +1145,11 @@ export class BroskiScene {
     this.angryHoldUntil = performance.now() / 1000 + seconds;
   }
   perform(g: GestureId): void {
+    if (armGesture(g)) {
+      if (this.styleId !== "baymax") return;
+      this.clips = this.clips.filter(c => !armGesture(c.g));
+      this.asleep = false;
+    }
     if (g === "angry" && !this.asleep) {
       if (this.angryActive) this.releaseAngry();
       else this.holdAngry();
@@ -1116,6 +1166,7 @@ export class BroskiScene {
   headBox(): { x: number; y: number; rx: number; ry: number } {
     const dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth);
     const u = this.anchor.unit / dpr;
+    if (this.styleId === "baymax") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: .68*u/K, ry: .46*u/K };
     return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: 0.15 * u, ry: 0.21 * u };
   }
   /** Fit the head between two CSS y positions (used while the phone keyboard is open). null restores the normal framing. */
@@ -1149,7 +1200,7 @@ export class BroskiScene {
   private viewMoved = false;
   private syncView(): void {
     const c = this.cameraState();
-    const moved = !!this.phoneLook || this.focusId !== "full" || Math.abs(c.yaw) > .005 || Math.abs(c.pitch - .06) > .005 || Math.abs(c.dist - 5.2) > .02;
+    const moved = this.fullFigure || !!this.phoneLook || this.focusId !== "full" || Math.abs(c.yaw) > .005 || Math.abs(c.pitch - .06) > .005 || Math.abs(c.dist - 5.2) > .02;
     if (moved === this.viewMoved) return;
     this.viewMoved = moved;
     this.canvas.dispatchEvent(new Event("broski-viewchange"));
@@ -1197,7 +1248,15 @@ export class BroskiScene {
     this.lastInput = performance.now();
     this.syncView();
   }
+  get showingBody(): boolean { return this.fullFigure; }
+  showBody(on: boolean): void {
+    if (this.styleId !== "baymax" || this.fullFigure === on) return;
+    this.fullFigure = on;
+    this.cam.tDist = 5.2;
+    this.syncView(); this.onChange?.();
+  }
   resetView(): void {
+    this.showBody(false);
     this.clearMagnification();
     // Return by the shortest arc even after several full spins.
     this.cam.yaw = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
@@ -1393,7 +1452,7 @@ export class BroskiScene {
   /** Double click / double tap on the canvas: ease the camera back to the default front framing. */
   recenterView(): void {
     this.lastResetAt = performance.now();
-    const c = this.cameraState(), off = Math.abs(c.yaw) > 0.005 || Math.abs(c.pitch - 0.06) > 0.005 || Math.abs(c.dist - 5.2) > 0.02;
+    const c = this.cameraState(), off = this.fullFigure || Math.abs(c.yaw) > 0.005 || Math.abs(c.pitch - 0.06) > 0.005 || Math.abs(c.dist - 5.2) > 0.02;
     this.resetView();
     this.canvas.dispatchEvent(new CustomEvent("broski-viewreset", { detail: { moved: off } }));
   }
@@ -1479,6 +1538,19 @@ export class BroskiScene {
     this.clips = this.clips.filter((c) => time - c.start <= (GESTURES.find((g) => g.id === c.g)?.duration ?? 0));
     const d = newDelta();
     for (const c of this.clips) if (time - c.start >= 0) addDelta(d, gestureDelta(c.g, time - c.start));
+    if (this.styleId === "baymax") {
+      // Interruptions reverse the arm from its current bend without snapping it down.
+      const clip = this.clips.find(c => armGesture(c.g));
+      const age = clip ? time - clip.start : 0;
+      const t = clip ? age / BAYMAX_ACTIONS.find(a => a.id === clip.g)!.duration : 0;
+      const wave = clip?.g === "wave" ? envelope(t,.19,.24) : 0;
+      this.arms.wave.step(wave,dt,15);
+      this.arms.swing.step(wave*.18*Math.sin((age-.8)*5.35),dt,21);
+      this.arms.hug.step(clip?.g === "hug" ? envelope(t,.29,.32) : 0,dt,15);
+      this.arms.bump.step(clip?.g === "fistBump" ? envelope(t,.22,.29) : 0,dt,15);
+      this.arms.open.step(clip?.g === "fistBump" ? easeInOut((age-1.5)/.18) : 0,dt,24);
+      this.figureMix += (Number(this.fullFigure)-this.figureMix)*(this.reducedMotion.matches ? 1 : 1-Math.exp(-dt*8));
+    }
     if (this.asleep) addDelta(d, gestureDelta("sleep", time - this.sleepStart));
     const sx = this.stateFx(time, dt, d);
     if (this.eyesClosed && !this.asleep) { d.blinkL = Math.max(d.blinkL, 1); d.blinkR = Math.max(d.blinkR, 1); this.nextBlink = Math.max(this.nextBlink, time + 1.5); }
@@ -1554,7 +1626,7 @@ export class BroskiScene {
       // A silent open-jaw pose reveals the mouth only while held. Leave the
       // saved visibility preference and the speech and tracking channels alone.
       const moodJaw = talking || this.track ? 0 : fc.jaw;
-      const want = (this.mouthOn || fc.jaw > .01 || this.assist === "speaking" || this.track !== null) && sx.eyeVis > 0.5 ? 1 : 0;
+      const want = this.styleId !== "baymax" && (this.mouthOn || fc.jaw > .01 || this.assist === "speaking" || this.track !== null) && sx.eyeVis > 0.5 ? 1 : 0;
       F.mouthVis += (want - F.mouthVis) * kf(10);
       const droop = fc.droop * fc.w, brow = fc.brow * fc.w;
       const curveT = Math.max(-1, Math.min(1.1, 0.32 + 0.8 * p.smile - 1.15 * droop - 0.55 * brow + sx.curve));
@@ -1681,13 +1753,14 @@ export class BroskiScene {
     const cam = this.cam; const kk = 1 - Math.exp(-Math.min(dt, 0.05) * 12);
     cam.yaw += (cam.tYaw - cam.yaw) * kk; cam.pitch += (cam.tPitch - cam.pitch) * kk; cam.dist += (cam.tDist - cam.dist) * kk;
     { const T = this.camT; for (let i = 0; i < 3; i++) T.c[i] += (T.t[i] - T.c[i]) * kk; }
-    const target = this.camT.c;
+    const baymax = this.styleId === "baymax", full = this.figureMix;
+    const target = baymax ? [0,.095-3.2*full,0] : this.camT.c;
     // A longer portrait lens reduces the close-up distortion of the nose and jaw.
-    const lens = this.isPortrait ? 1.32 : 1;
-    const distance = cam.dist * lens;
+    const lens = baymax ? 2.5 : this.isPortrait ? 1.32 : 1;
+    const distance = cam.dist * lens * (1+1.35*full);
     const eyePos = [target[0] + distance * Math.sin(cam.yaw) * Math.cos(cam.pitch), target[1] + distance * Math.sin(cam.pitch), target[2] + distance * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
     const view = lookAt(eyePos, target);
-    const proj = perspective(2 * Math.atan(Math.tan(17 * Math.PI / 180) / lens), W / H, Math.min(0.1, cam.dist * 0.04), 60);
+    const proj = perspective(2 * Math.atan(Math.tan(17 * Math.PI / 180) / lens), W / H, Math.min(0.1, cam.dist * 0.04), Math.max(60, distance + 10));
     const vpRaw = mul(proj, view);
     let tS = 1, tY = 0;
     // Keep the eyes near the upper third in landscape. Ease back to full
@@ -1698,7 +1771,20 @@ export class BroskiScene {
       tS += 0.42 * crop;
       tY -= 0.37 * crop;
     }
-    if (this.frameRegion) {
+    let pan = 0;
+    if (baymax) {
+      // Leave room beside the face for the raised hand, even above a phone sheet.
+      const region = this.frameRegion ?? { top: Math.min(60,ch*.12), bottom: ch-Math.min(110,ch*.2) };
+      const height = Math.max(1,region.bottom-region.top);
+      const width = Math.max(1,cw-this.sideInset);
+      const wave = this.arms.wave.value*(1-full), hug = this.arms.hug.value*(1-full);
+      const bump = this.arms.bump.value*(1-full);
+      const span = 3.02+1.32*wave+1.3*hug+1.10*bump+3.13*full;
+      const pixels = Math.min(width/span,height/(2.63+5.3*full));
+      tS = pixels * 2 * 5.2 * (1+1.35*full) * Math.tan(17*Math.PI/180) / ch;
+      tY = 1 - 2*(region.top + height*(.31+.19*full))/ch;
+      pan = Math.max(0,2.96*pixels-width/2)*(wave+.7*bump)*Math.cos(cam.yaw)*2/cw;
+    } else if (this.frameRegion) {
       const bq = xform(vpRaw, 0, -0.02, 0), bq1 = xform(vpRaw, 0, 0.98, 0);
       const by = (1 - (bq[1] / bq[3] * 0.5 + 0.5)) * H, bunit = Math.abs((1 - (bq1[1] / bq1[3] * 0.5 + 0.5)) * H - by) * K;
       const hh = 2 * 0.21 * bunit, regH = (this.frameRegion.bottom - this.frameRegion.top) * dpr;
@@ -1712,11 +1798,12 @@ export class BroskiScene {
         tY = (1 - 2 * yc / H) - tS * (1 - 2 * by / H);
       }
     }
-    this.fr.s += (tS - this.fr.s) * kk; this.fr.y += (tY - this.fr.y) * kk;
+    const fit = baymax && this.reducedMotion.matches ? 1 : kk;
+    this.fr.s += (tS - this.fr.s) * fit; this.fr.y += (tY - this.fr.y) * fit;
     const F = ident(); F[0] = this.fr.s; F[5] = this.fr.s; F[13] = this.fr.y;
     // Shift the projection, keeping the backdrop and input canvas full width.
     this.sideShift += (this.sideInset - this.sideShift) * (1 - Math.exp(-dt * 19));
-    F[12] = -this.sideShift / cw;
+    F[12] = pan - this.sideShift / cw;
     if (this.isPortrait) {
       const z = this.magnify;
       z.s += (z.ts-z.s)*kk; z.x += (z.tx-z.x)*kk; z.y += (z.ty-z.y)*kk;
@@ -1746,7 +1833,8 @@ export class BroskiScene {
     }
     const neckW = xform(model, 0, -0.2, 0.02);
     const proj2px = (x: number, y: number, z: number): number[] => { const q = xform(vp, x, y, z); return [(q[0] / q[3] * 0.5 + 0.5) * W, (1 - (q[1] / q[3] * 0.5 + 0.5)) * H]; };
-    const a0 = proj2px(0, -0.02, 0), a1 = proj2px(0, 0.98, 0);
+    const a0 = baymax ? proj2px(0,.122,.20) : proj2px(0, -0.02, 0);
+    const a1 = baymax ? proj2px(0,1.122,.20) : proj2px(0, 0.98, 0);
     const unit = Math.abs(a1[1] - a0[1]) * K;
     this.anchor = { x: a0[0], y: a0[1], unit };
 
@@ -1769,7 +1857,13 @@ export class BroskiScene {
       gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
-    if (this.styleId === "visi") {
+    if (baymax) {
+      const draw = this.baymax ??= createBaymax(gl,(vs,fs) => new Prog(gl,vs,fs));
+      draw({ vp, body: bodyM, eye: eyePos, time: this.time, pose: p, face: this.fw, mask: this.debugMask,
+        wave: this.arms.wave.value, swing: this.arms.swing.value, hug: this.arms.hug.value,
+        bump: this.arms.bump.value, open: this.arms.open.value,
+        speech: this.voiceLevel ?? (this.isTalking() ? this.fx.mouthOpen : this.track?.jaw ?? 0), state: this.assist });
+    } else if (this.styleId === "visi") {
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       this.visi?.(useFbo ? rw : W, useFbo ? rh : H, this.voiceLevel, this.fx, p, F);
     } else if (this.isPortrait) {

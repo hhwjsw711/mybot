@@ -35,7 +35,7 @@ async function verify(width, height) {
   try {
     // The README links use public names while the saved values keep their original IDs.
     const links = { gloss: "broski", visi: "visi", clay: "clay", people: "person",
-      feelings: "feelings", flat: "joystick", alloy: "alloy", visor: "visor" };
+      feelings: "feelings", flat: "joystick", alloy: "alloy", visor: "visor", baymax: "baymax" };
     for (const [name, id] of Object.entries(links)) {
       const scene = await open("?style=" + name);
       check(scene.styleId === id && !scene.orbOn, name + " style link");
@@ -44,7 +44,7 @@ async function verify(width, height) {
     const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&
       get("#orb-colour").ariaPressed === "true" && get("#mood-colour").ariaPressed === "false";
     check(orb(), "legacy Orb link");
-    check(get("#styles").children.length === 8 && !get("[data-style=orb]") && !!get("[data-style=alloy]"), "eight tiles including Alloy");
+    check(get("#styles").children.length === 9 && !get("[data-style=orb]") && !!get("[data-style=alloy]"), "nine tiles including Alloy");
     b.setFeeling("furious");
     b.debugAdvance(1.6);
     check(orb() && b.selectedMood === "furious", "Orb across moods");

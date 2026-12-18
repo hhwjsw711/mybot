@@ -61,9 +61,10 @@ const STYLE_NAMES: [string, StyleId][] = [
   ["visi", "visi"], ["vizzy", "visi"], ["blue glow", "visi"], ["clay", "clay"], ["feelings", "feelings"],
   ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["orb", "orb"], ["orb color", "orb"], ["orb colour", "orb"],
   ["alloy", "alloy"], ["robot", "alloy"], ["silver robot", "alloy"], ["visor", "visor"], ["black visor", "visor"],
+  ["baymax", "baymax"], ["bay max", "baymax"], ["big hero six", "baymax"], ["big hero 6", "baymax"],
   ["people", "person"], ["person", "person"],
 ];
-const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", alloy: "Alloy", orb: "Orb", visor: "Visor", person: "People" };
+const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", alloy: "Alloy", orb: "Orb", visor: "Visor", person: "People", baymax: "Baymax" };
 const STYLE_ALT = STYLE_NAMES.map(([n]) => esc(n)).sort((a, b) => b.length - a.length).join("|");
 const STYLE_RE = new RegExp("^(?:(?:switch|change|go|swap|turn|set|flip|jump|move|show|use|give|try|be|become|look like|put on|pick|select|choose|make it|make yourself|make you)(?: it| yourself| him| me| back| over| the style)?(?: back)?(?: over)?(?: to| into| as)?\\s+)?(?:the |a |an |your )?(" + STYLE_ALT + ")(?: style| look| avatar| version| mode| theme)$|^(?:(?:switch|change|go|swap|turn|set|flip|jump|move)(?: it| yourself| him| me| back| over)?(?: back)?(?: over)?(?: to| into| as)\\s+)(?:the |a |an |your )?(" + STYLE_ALT + ")$|^(?:show|use|try|be|become|pick|select|choose|give)(?: me)?(?: the| a| an| your)?\\s+(" + STYLE_ALT + ")$");
 const STYLE_NEXT = /^(?:(?:change|switch|swap|next|new|another|different|other|cycle|shuffle|flip)(?: to)?(?: the| your| a)?(?: different| new| next| another| other)? ?style|(?:change|switch|swap|try|show|give me|go to)(?: me)?(?: to)?(?: a| the| your)? ?(?:different|new|next|another|other) (?:style|look|avatar|version))$/;
@@ -81,7 +82,7 @@ function dirs(r: string): { x: number; y: number; words: string[]; center: boole
 }
 
 /** Turn one spoken phrase into face-control commands. Anything it can't read as a command comes back in rest, for the normal reply. */
-export function parseVoiceCommands(raw: string, bgs: BgName[] = []): Parsed {
+export function parseVoiceCommands(raw: string, bgs: BgName[] = [], style?: StyleId): Parsed {
   const cmds: Cmd[] = []; const rest: string[] = [];
   const bgAlt = bgNames(bgs);
   const bgRe = bgAlt ? new RegExp("^(?:(?:change|switch|go|set|swap|turn|put|show|use|give me|try|pick|select|choose|make it|set the|switch the|change the)(?: it| the background| your background| background| the backdrop)?(?: back)?(?: to| into)?\\s+|show me\\s+|(?:background|backdrop)\\s+)?(?:the |a |an )?(" + bgAlt + ")(?: background| backdrop| bg)?$") : null;
@@ -89,12 +90,24 @@ export function parseVoiceCommands(raw: string, bgs: BgName[] = []): Parsed {
   for (const seg of segs) {
     let s = seg.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
     if (!s) continue;
+    // Speech recognition can split the name into two words or add a comma after it.
+    if (style === "baymax" && !STYLE_RE.test(s)) s = s.replace(/^(?:hey )?bay ?max(?: |$)/, "");
     // Keep legacy look names when parsing a style command.
     for (let i = 0; i < 8; i++) { const n = s.replace(LEAD, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     for (let i = 0; i < 6; i++) { const n = s.replace(TRAIL, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     s = s.trim();
     if (!s) continue;
+    if (style === "baymax" && /^(?:wave|wave hello|wave at me|wave your hand|give me a wave)$/.test(s)) {
+      cmds.push({ k: "gesture", g: "wave", label: "Wave" }); continue;
+    }
+    if (style === "baymax" && /^(?:hug|hug me|give me a hug)$/.test(s)) {
+      cmds.push({ k: "gesture", g: "hug", label: "Hug" }); continue;
+    }
+    if (style === "baymax" && /^(?:(?:give me|do) a )?fist ?bump(?: me)?$/.test(s)) {
+      cmds.push({ k: "gesture", g: "fistBump", label: "Fist bump" }); continue;
+    }
     const c = NOT_CMD.test(s + " ") ? null : one(s, bgRe, bgs);
+    if (c?.[0].k === "style") style = c[0].id === "next" ? undefined : c[0].id;
     if (c) cmds.push(...c); else rest.push(seg.trim());
   }
   return { cmds, rest: rest.join(" ").trim() };

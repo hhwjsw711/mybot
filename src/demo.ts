@@ -43,6 +43,7 @@ const SAVED = ["broski-style", "broski-bg", "broski-bg-opts", "broski-mouth", "b
 interface Snap {
   saved: Record<string, string | null>;
   style: StyleId;
+  fullBody: boolean;
   colors: Record<ColorKey, string>;
   moodColours: boolean;
   nums: { shading: number; glowAmt: number; gloss: number };
@@ -148,10 +149,10 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     const colors = scene.getColors(); const bg = bgState();
     const saved: Record<string, string | null> = {}; for (const k of SAVED) { try { saved[k] = localStorage.getItem(k); } catch { saved[k] = null; } }
     return {
-      saved, style: scene.orbOn ? "orb" : scene.styleId, colors, moodColours: scene.moodColoursOn,
+      saved, style: scene.orbOn ? "orb" : scene.styleId, fullBody: scene.showingBody, colors, moodColours: scene.moodColoursOn,
       nums: { shading: scene.getNum("shading"), glowAmt: scene.getNum("glowAmt"), gloss: scene.getNum("gloss") },
       feeling: scene.selectedMood, mix: scene.feelingMix(),
-      mouth: scene.isPortrait ? saved["broski-mouth"] !== "off" : scene.mouthOn, bgOn: bg.on, bgId: bg.id,
+      mouth: scene.fixedMouth ? saved["broski-mouth"] !== "off" : scene.mouthOn, bgOn: bg.on, bgId: bg.id,
     };
   }
   function setBg(id: string | null): void {   // through the real swatches so the picker and the saved choice stay in step
@@ -163,6 +164,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
   function put(): void {
     if (!snap) return; const s = snap; snap = null;
     scene.setStyle(s.style);
+    scene.showBody(s.fullBody);
     if (s.mix) scene.setFeelingMix(s.mix); else scene.setFeeling(s.feeling);
     // Repainting the head would turn automatic mood colours into a custom swatch.
     for (const { key } of COLOR_KEYS) {

@@ -204,6 +204,16 @@ async function suite(phone){
     await act("say('be angry')");
     await state("speaking");
     await check("spoken command","el('livebar').dataset.cmd?.toLowerCase().includes('angry')&&chats.length===5");
+    await act("hit('livestop')");
+    await state("listening");
+    await act("say('Switch to Baymax and wave')");
+    await state("speaking");
+    await check("spoken Baymax selection","broski.styleId==='baymax' && broski.activeGestures().includes('wave') && chats.length===5");
+    await act("hit('livestop')");
+    await state("listening");
+    await act("say('Baymax, give me a fist bump')");
+    await state("speaking");
+    await check("spoken fist bump stays local","broski.activeGestures().includes('fistBump') && !broski.mouthOn && chats.length===5");
     await act("hit('livestop');hit('livekb');el('sayin').value='Tell me about trees';el('saybox').requestSubmit()");
     await state("speaking");
     await check("typed turn","chats.at(-1).includes('trees')");
@@ -279,11 +289,12 @@ async function suite(phone){
     for(const style of JSON.parse(await js("[...el('styles').children].map(b=>b.dataset.style)"))){
       await act("document.querySelector('#styles [data-style="+style+"]').click()",150);
       const portrait = style === "person" || style === "alloy";
-      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait} &&
+      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax"} &&
         el('materials').hidden===${!portrait} && el('breakdown').hidden===${style!=="person"} &&
         document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
-        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor"}`);
+        [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&
+        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax"}`);
     }
     await check("no panel exceptions","!errors.length");
   } finally {await bear("close",id).catch(()=>{});}

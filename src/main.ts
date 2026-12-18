@@ -7,7 +7,7 @@ import { initClean } from "./clean";
 import { initPip } from "./pip";
 import { initBackgrounds } from "./backgrounds";
 import { initDemo } from "./demo";
-import { ASSIST_STATES, BroskiScene, COLOR_KEYS, FEELINGS, STYLES, SWATCHES } from "./engine";
+import { ASSIST_STATES, BAYMAX_ACTIONS, BroskiScene, COLOR_KEYS, FEELINGS, STYLES, SWATCHES } from "./engine";
 import type { AssistState } from "./engine";
 import { initEmote } from "./emote";
 import { initLive } from "./live";
@@ -61,6 +61,7 @@ function initialStyle(): StyleId {
 }
 const initial = initialStyle();
 if (scene.styleId !== initial) scene.setStyle(initial);
+if (new URLSearchParams(location.search).get("view") === "full") scene.showBody(true);
 const moodColour = $("mood-colour"), orbColour = $("orb-colour");
 moodColour.onclick = () => { scene.setOrb(false); saveStyle(); };
 orbColour.onclick = () => { scene.setOrb(!scene.orbOn); saveStyle(); };
@@ -86,7 +87,7 @@ for (const s of SWATCHES) {
   $("swatches").appendChild(b);
 }
 const styleBtns = new Map<StyleId, HTMLButtonElement>();
-const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "alloy", "visor"];
+const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "alloy", "visor", "baymax"];
 const RAIL = railOrder.map(id => STYLES.find(style => style.id === id)!);
 function chooseStyle(id: StyleId | "next"): void {
   const style = id === "next" ? railOrder[(railOrder.indexOf(scene.styleId) + 1) % railOrder.length] : id;
@@ -126,13 +127,39 @@ for (const light of displayLights) {
 }
 polish.oninput = () => scene.setNum("gloss", polish.valueAsNumber);
 
+// Keep the arm gestures and the shot selector within reach in Look and Act.
+const baymaxRows = ["blurb", "quickacts", "panelacts"].map(id => {
+  const row = document.createElement("div");
+  row.className = "baymax-actions";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Baymax");
+  for (const { id, label } of BAYMAX_ACTIONS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.gesture = id;
+    b.textContent = label;
+    b.onclick = () => scene.perform(id);
+    row.append(b);
+  }
+  const body = document.createElement("button");
+  body.type = "button"; body.textContent = "Full body";
+  body.onclick = () => scene.showBody(!scene.showingBody);
+  row.append(body);
+  $(id).before(row);
+  return { row, body };
+});
+
 let visiLoading = false;
 function syncControls(): void {
   const panel = $("visi-options");
   panel.hidden = scene.styleId !== "visi";
   const people = scene.styleId === "person";
   const visor = scene.styleId === "visor";
-  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor;
+  const baymax = scene.styleId === "baymax";
+  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor || baymax;
+  for (const {row, body} of baymaxRows) {
+    if (row.hidden === baymax) row.hidden = !baymax;
+    body.setAttribute("aria-pressed", String(scene.showingBody));
+  }
   $("feelings-colour").hidden = scene.styleId !== "feelings";
   moodColour.setAttribute("aria-pressed", String(scene.moodColoursOn));
   orbColour.setAttribute("aria-pressed", String(scene.orbOn));
@@ -218,6 +245,16 @@ joy.addEventListener("contextmenu", (e) => e.preventDefault());
 // Give each look its own swatch.
 for (const [id, b] of styleBtns) {
   const sw = document.createElement("span"); sw.className = "swatch sw-" + id; sw.setAttribute("aria-hidden", "true");
+  if (id === "baymax") {
+    sw.innerHTML = `<svg viewBox="0 0 40 40" fill="#f9fbff">
+      <path d="M1 41Q3 24 20 21Q37 24 39 41"/>
+      <ellipse cx="20" cy="17" rx="14.7" ry="10.3" fill="#c4ceda"/>
+      <ellipse cx="20" cy="15.7" rx="14.5" ry="10"/>
+      <path d="M13.5 17h13" stroke="#111317" stroke-width="1.1"/>
+      <g fill="#111317"><circle cx="13.5" cy="17" r="2.1"/><circle cx="26.5" cy="17" r="2.1"/></g>
+      <circle cx="27" cy="32" r="3.1" stroke="#c4ceda"/>
+    </svg>`.replace(/>\s+</g, "><");
+  }
   if (id === "alloy") {
     sw.innerHTML = `<svg viewBox="0 0 40 40" fill="none">
       <defs><linearGradient id="alloy-shell" x2=".9" y2=".5">
@@ -311,7 +348,7 @@ const WHEEL_GESTURES: WheelItem[] = [
 ];
 // All three action lists use the same commands, including keyboard and drag selection.
 const wheelBtn = $("wheelbtn");
-const actionButtons: HTMLButtonElement[] = [];
+const actionButtons = [...document.querySelectorAll<HTMLButtonElement>(".baymax-actions [data-gesture]")];
 const wheelItems: HTMLButtonElement[] = [];
 const gestures = [FEEL_GLYPH.calm, FEEL_GLYPH.warm, FEEL_GLYPH.curious, FEEL_GLYPH.unsure,
   FEEL_GLYPH.thinking, FEEL_GLYPH.startled, FEEL_GLYPH.listening, FEEL_GLYPH.angry,
@@ -572,10 +609,11 @@ scene.onChange = () => { prevChange3?.(); syncStates(); syncMouth(); };
 const MOUTH_KEY = "broski-mouth";
 const mouthBtn = $("mouthtoggle");
 function syncMouth(): void {
-  const fixed = scene.isPortrait;
+  const fixed = scene.fixedMouth;
   (mouthBtn as HTMLButtonElement).disabled = fixed;
   $("mouthnote").hidden = !fixed;
-  if (fixed) $("mouthnote").textContent = scene.styleId === "alloy" ? "Alloy always shows the mouth." : "People always shows the mouth.";
+  if (fixed) $("mouthnote").textContent = scene.styleId === "baymax" ? "Baymax’s chest lights up when speaking." :
+    scene.styleId === "alloy" ? "Alloy always shows the mouth." : "People always shows the mouth.";
   mouthBtn.title = fixed ? $("mouthnote").textContent! : "Show or hide the mouth";
   mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
 { let on = true; try { const v = localStorage.getItem(MOUTH_KEY); if (v === "off") on = false; } catch { /* storage blocked */ } scene.setMouth(on); }

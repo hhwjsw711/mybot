@@ -2,19 +2,27 @@
 
 [![Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits.](public/og.png)](https://secret-bass-765.convex.site/)
 
-**Eight 3D styles. Your expressions.**
+**Nine 3D styles. Your expressions.**
 
 [Open Avatar](https://secret-bass-765.convex.site/) in your browser on mobile or desktop. Use **Copy face** to mirror your expressions, **Emote** to try 15 moods, **Talk** to chat by voice or **Type** to send a message.
 
 Pick a style in **Look** or open one directly.
 
-[Gloss](https://secret-bass-765.convex.site/?style=gloss) · [Visi](https://secret-bass-765.convex.site/?style=visi) · [Clay](https://secret-bass-765.convex.site/?style=clay) · [People](https://secret-bass-765.convex.site/?style=people) · [Feelings](https://secret-bass-765.convex.site/?style=feelings) · [Flat](https://secret-bass-765.convex.site/?style=flat) · [Alloy](https://secret-bass-765.convex.site/?style=alloy) · [Visor](https://secret-bass-765.convex.site/?style=visor)
+[Gloss](https://secret-bass-765.convex.site/?style=gloss) · [Visi](https://secret-bass-765.convex.site/?style=visi) · [Clay](https://secret-bass-765.convex.site/?style=clay) · [People](https://secret-bass-765.convex.site/?style=people) · [Feelings](https://secret-bass-765.convex.site/?style=feelings) · [Flat](https://secret-bass-765.convex.site/?style=flat) · [Alloy](https://secret-bass-765.convex.site/?style=alloy) · [Visor](https://secret-bass-765.convex.site/?style=visor) · [Baymax](https://secret-bass-765.convex.site/?style=baymax)
+
+## Try Baymax
+
+Choose **Baymax** in **Look**. Open **Act** and try **Wave**, **Fist bump** or **Hug**. Tap **Full body** and drag to turn the figure. Tap **Reset view** to return to the portrait.
+
+Baymax shows emotion through the eyes and posture. The chest light follows speech. With **Talk** on, say “Switch to Baymax” and then “Give me a fist bump.”
+
+Open Baymax directly in [portrait](https://secret-bass-765.convex.site/?style=baymax) or [full-body view](https://secret-bass-765.convex.site/?style=baymax&view=full).
 
 ## Try an expression
 
 Choose [Alloy](https://secret-bass-765.convex.site/?style=alloy) in **Look**. Drag to see the narrow faceplate and silver shoulders in profile. Move the light under **Studio light** to catch the blue eyes, or try a wink with **Copy face**. Your People portrait stays intact when you switch back.
 
-All eight styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** raises one brow and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
+All nine styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** tilts the head and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
 
 For the charcoal and pink finish, open **Feelings → Colour → Orb**. The colours stay fixed as you change expressions. **Mood colours** restores the automatic palette. [Old Orb links](https://secret-bass-765.convex.site/?style=orb) still work.
 

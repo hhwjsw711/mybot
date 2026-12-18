@@ -1,5 +1,6 @@
 // Parses a phrase table with the real src/voicecmd.ts (bundled with esbuild). Run: node scripts/v42-phrases.mjs   Exit 1 on any miss.
 import { build } from "esbuild";
+import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 await build({ entryPoints: ["src/voicecmd.ts"], bundle: true, format: "esm", outfile: "/tmp/voicecmd.mjs", logLevel: "error" });
 const { parseVoiceCommands } = await import("/tmp/voicecmd.mjs?" + Date.now());
@@ -24,6 +25,8 @@ export const TABLE = [
   ["go to sleep", "sleep:on"], ["wake up", "sleep:off"],
   ["switch to Gloss", "style:broski"], ["Emily style", "style:broski"], ["switch to Emily", "style:broski"], ["try Flat", "style:joystick"], ["use Visi", "style:visi"], ["switch to Visor", "style:visor"],
   ["switch to Alloy", "style:alloy"], ["use silver robot", "style:alloy"], ["switch to orb colour", "style:orb"],
+  ["switch to Baymax", "style:baymax"], ["use bay max", "style:baymax"], ["switch to Big Hero 6", "style:baymax"],
+  ["hug me", ""], ["wave", ""], ["give me a fist bump", ""],
   ["look stern", "feeling:stern"], ["get really angry", "feeling:furious"], ["be furious", "feeling:furious"],
   ["scream", "feeling:scream"], ["look skeptical", "feeling:skeptical"], ["look afraid", "feeling:afraid"],
   ["switch to orb", "style:orb"], ["change to clay", "style:clay"], ["go to feelings", "style:feelings"], ["blue glow style", "style:visi"], ["switch to Broski 3D", "style:broski"], ["use the joystick style", "style:joystick"], ["show me the orb", "style:orb"], ["change style", "style:next"],
@@ -39,6 +42,13 @@ for (const [p, want] of TABLE) {
 }
 const multi = parseVoiceCommands("smile and look up, then close your eyes", BG).cmds.map(key).join(" | ");
 const mixed = parseVoiceCommands("wink and tell me a joke", BG);
+assert.deepEqual(parseVoiceCommands("switch to Baymax and wave then give me a fist bump and hug me", BG).cmds.map(key),
+  ["style:baymax", "gesture:wave", "gesture:fistBump", "gesture:hug"]);
+assert.deepEqual(parseVoiceCommands("wave hello", BG, "baymax").cmds.map(key), ["gesture:wave"]);
+assert.deepEqual(parseVoiceCommands("Hey Bay Max give me a fist bump", BG, "baymax").cmds.map(key), ["gesture:fistBump"]);
+assert.deepEqual(parseVoiceCommands("Baymax, give me a hug", BG, "baymax"), { cmds:[{ k:"gesture",g:"hug",label:"Hug" }], rest:"" });
+assert.equal(parseVoiceCommands("Baymax what do you think", BG, "baymax").rest, "Baymax what do you think");
+assert.equal(parseVoiceCommands("switch to Clay and hug me", BG, "baymax").rest, "hug me");
 console.log("multi:", multi, "| mixed rest:", mixed.rest, "| cmds:", mixed.cmds.map(key).join());
 console.log(bad ? bad + " misses of " + TABLE.length : "all " + TABLE.length + " phrases ok");
 process.exit(bad ? 1 : 0);

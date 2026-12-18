@@ -173,8 +173,8 @@ body.fit-page:not(.typing) {
 
 /* One row of looks on wide screens, two rows on phones. */
 #hud #looktray {
-  display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:6px;
-  width:min(778px,100% - 20px - var(--safe-l) - var(--safe-r)); padding:10px;
+  display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:6px;
+  width:min(852px,100% - 20px - var(--safe-l) - var(--safe-r)); padding:10px;
 }
 #hud #looktray #styles {display:contents}
 #hud #looktray button {
@@ -186,9 +186,9 @@ body.fit-page:not(.typing) {
 #hud #looktray :is(.sw-person,.sw-alloy) svg {width:100%;height:100%}
 #hud #lookedit {background:transparent}
 @media (max-width:710px) {
-  #hud #looktray {grid-template-columns:repeat(4,minmax(0,1fr));width:min(390px,100% - 20px)}
-  #hud #looktray #lookedit {grid-column:1/-1; flex-direction:row;min-height:44px;gap:8px}
-  #hud #lookedit svg {width:20px;height:20px}
+  #hud #looktray {grid-template-columns:repeat(5,minmax(0,1fr));width:min(410px,100% - 20px);padding:8px;gap:4px}
+  #hud #looktray button {font-size:clamp(11px,3.15vw,13px);line-height:1.05;min-height:66px}
+  #hud #looktray #lookedit svg {width:22px;height:22px}
 }
 
 /* The outer panel owns the transition. Each pane shares a single scroller. */
@@ -205,12 +205,18 @@ body.fit-page:not(.typing) {
 #panel #tabs button {flex:1; height:36px; border-radius:10px; font-size:13px}
 #panel #tabs [aria-selected=true] {background:#d2d8c0;box-shadow:var(--press); transform:translateY(1px);font-weight:700}
 .panel-scroll {min-height:0; overflow:auto; overscroll-behavior:contain; margin:0 -10px; padding:0 10px 14px; scrollbar-width:thin}
-#styles {grid-template-columns:repeat(4,minmax(0,1fr))}
-#panel #styles button {min-height:70px}
+#styles {grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel #styles button {flex-direction:row;min-height:48px;gap:6px}
+#panel #styles .swatch {width:26px;height:26px}
 #styles .swatch {flex:none; width:34px; height:34px; border-radius:50%;box-shadow:0 2px 4px #1b1c1822}
 #styles .rlab {display:block;color:inherit;font:inherit; text-shadow:none}
 #styles .sw-alloy {overflow:hidden;background:linear-gradient(145deg,#98afbe,#213746)}
 #styles .sw-alloy svg {width:100%;height:100%;display:block}
+#styles .sw-baymax {overflow:hidden;background:#ad1024}
+#styles .sw-baymax svg {width:100%;height:100%;display:block}
+.baymax-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:12px}
+:is(#hud,#panel) .baymax-actions button {min-height:44px;background:var(--fill);font-size:13px;font-weight:600}
+:is(#hud,#panel) .baymax-actions button:is(.playing,[aria-pressed=true]) {background:var(--sage);box-shadow:var(--press)}
 #styles .sw-visor {
   position:relative; background:radial-gradient(ellipse 39% 28% at 46% 15%,#fff 2%,#8898ad 55%,transparent 79%),
     linear-gradient(103deg,#13181f 6%,#464f5a 14%,#06090e 25%,#020307 78%,#343e49 88%,#04070a);
@@ -392,6 +398,14 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #hud .pop:not(button),.panel-scroll {overscroll-behavior:contain}
   #quickacts {grid-template-columns:repeat(2,minmax(0,1fr))}
   #hud #quickacts button {padding:0 2px}
+  #hud #acttray:has(.baymax-actions:not([hidden])) {
+    max-height:calc(100dvh - var(--lower) - max(158px + var(--safe-t),34dvh));
+    padding:10px;
+  }
+  #hud .baymax-actions:not([hidden]) + #quickacts {
+    grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px
+  }
+  #hud .baymax-actions:not([hidden]) + #quickacts button {font-size:clamp(11px,3vw,13px);line-height:1.1}
   #bgpick {grid-template-columns:repeat(3,minmax(0,1fr))}
   #bgopts {right:12px;top:58px}
   #campreview {width:136px;height:102px;left:calc(14px + var(--safe-l))}
@@ -421,7 +435,7 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #panel #styles,#panel #feelbtns,#person .pc-tabs {
     display:grid; gap:5px; margin:0; padding:0; overflow:visible; -webkit-mask-image:none;
   }
-  #panel #styles {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #panel #styles {grid-template-columns:repeat(3,minmax(0,1fr))}
   #panel #feelbtns,#person .pc-tabs {grid-template-columns:repeat(5,minmax(0,1fr))}
   #panel #pane-look {position:relative}
   #panel #pane-look>h2:first-child {display:flex;align-items:center;height:44px;margin:0 0 5px}
@@ -564,6 +578,11 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #emote-groups {padding:0}
 }
 @media(min-width:540px) and (max-width:899px) and (max-height:500px) {
+  #hud #acttray:has(.baymax-actions:not([hidden])) {
+    left:auto;right:calc(10px + var(--safe-r));width:clamp(288px,48%,348px);
+    max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px);
+  }
+  #hud #acttray .baymax-actions button {font-size:12px}
   #hud #tray {left:auto;right:calc(10px + var(--safe-r));width:clamp(310px,48%,348px);max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px)}
   #hud #tray :is(#wheelstrip,#actrow) button {font-size:11px}
 }

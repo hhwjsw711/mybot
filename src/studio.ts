@@ -343,20 +343,25 @@ function initStatus(scene: BroskiScene) {
 function frameStage(scene: BroskiScene) {
   const body = document.body;
   const stage = byId("stage"), emotes = byId("tray"), topbar = byId("topbar");
+  const actions = byId("acttray"), dock = byId("dock");
   let ownsFrame = false;
   function frame() {
     const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideEmotes.matches);
+    const baymax = scene.styleId === "baymax";
+    const sideAct = baymax && body.dataset.pop === "acttray" && sideEmotes.matches;
     const inset = body.matches(".panel-open:not(.clean)") && !sheet() ? (mobile.matches ? 334 : 424) :
+      sideAct ? stage.clientWidth - actions.offsetLeft :
       sideTray ? (mobile.matches ? stage.clientWidth - emotes.offsetLeft : Math.max(0, 1240 - innerWidth)) : 0;
     scene.setSideInset(inset, matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (body.matches(".typing,.emote-on")) { ownsFrame = false; return; }
     const sheetOpen = sheet() && body.classList.contains("panel-open");
-    const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el.id === "tray") && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
+    const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el === emotes || sideAct && el === actions) && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
     const panel = byId("panel");
     // Measure the open space in canvas coordinates, independent of page scroll
     // and the scale animation used when a tray first opens.
     const bottom = sheetOpen ? stage.clientHeight - panel.offsetHeight + parseFloat(panel.style.getPropertyValue("--offset")) :
-      tray?.offsetParent === byId("hud") ? tray.offsetTop : tray?.getBoundingClientRect().top;
+      tray?.offsetParent === byId("hud") ? tray.offsetTop : tray?.getBoundingClientRect().top ??
+        (baymax ? (dock.hidden ? stage.clientHeight - 40 : dock.offsetTop) : 0);
     if (bottom && !body.matches(".clean") && bottom>100) {
       const top = mobile.matches ? Math.max(48, topbar.offsetTop + topbar.offsetHeight + 10) : 60;
       scene.setHeadRegion(top, Math.max(180,bottom-8)); ownsFrame = true;
@@ -365,7 +370,8 @@ function frameStage(scene: BroskiScene) {
   addEventListener("resize",frame);
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",frame);
   const resize = new ResizeObserver(frame);
-  for (const id of ["stage","topbar","looktray","tray","acttray","demobar","livebar","scope","reports","panel"]) resize.observe(byId(id));
+  for (const id of ["stage","topbar","dock","looktray","tray","acttray","demobar","livebar","scope","reports","panel"]) resize.observe(byId(id));
+  new MutationObserver(frame).observe(actions.querySelector(".baymax-actions")!,{attributes:true,attributeFilter:["hidden"]});
   new MutationObserver(frame).observe(byId("panel"),{attributes:true,attributeFilter:["data-snap"]});
   new MutationObserver(frame).observe(body,{attributes:true,attributeFilter:["class","data-pop"]});
   frame();

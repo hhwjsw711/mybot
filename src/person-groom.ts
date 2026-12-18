@@ -78,7 +78,8 @@ export function hairlineDensity(cut: string, x: number, y: number, z: number, ey
   const fade = cut === "fade" || cut === "coils";
   const front = smooth(.033,.059,z);
   if (fade) distance = y - fadeEdge(x,eyeY,width);
-  const band = smooth(fade ? -.0018 : -.0035,.002,distance) * (1-smooth(.001,.008,distance));
+  const lowBun = cut === "lowbun";
+  const band = smooth(fade ? -.0018 : lowBun ? -.005 : -.0035,.002,distance) * (1-smooth(.001,lowBun ? .010 : .008,distance));
   return fade ? band * front * fadeDensity(y,z,eyeY,cut === "coils") : band * smooth(.012,.027,z);
 }
 

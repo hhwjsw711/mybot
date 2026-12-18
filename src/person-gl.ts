@@ -3,6 +3,7 @@
 // magnifying a bitmap; high-frequency detail fades out once it is smaller than about two pixels, and specular highlights widen with
 // the screen-space normal variance (geometric specular AA) so nothing sparkles when small.
 import type { PersonParams } from "./person-params";
+import { PARTS_GLSL } from "./parts";
 import { EYES, FRAMES, HAIR, HATC, HIGHLIGHT, LIPS, SHIRT, SKIN, TINTS } from "./person-params";
 import * as G from "./person-geo";
 
@@ -22,6 +23,7 @@ void main(){
 
 const FS = `#version 300 es
 precision highp float; precision highp int;
+${PARTS_GLSL}
 in vec3 vObj; in vec3 vW; in vec3 vN; in vec4 vAux; in vec3 vT; in vec3 vLid;
 layout(location=0) out vec4 outColor; layout(location=1) out vec4 outEye;
 uniform int uMat; uniform vec3 uCam; uniform vec3 uLk; uniform vec3 uLf; uniform vec3 uLr; uniform float uTime;
@@ -158,8 +160,11 @@ void main(){
   vec3 V = normalize(uCam - vW); vec3 N = normalize(vN);
   if (!gl_FrontFacing && (uMat == 2 || uMat == 6)) N = -N;
   vec3 col; float alpha = 1.0;
+  // The realistic renderer uses this pass for hats, glasses and lenses.
+  vec3 partColor = partTrim;
   float age = uSkinP.z; float old = smoothstep(0.55, 1.0, age);
   if (uMat == 0 || uMat == 3) {
+    partColor = partHead;
     vec3 p = vObj; float ax = abs(p.x); float ao = vAux.x;
     vec3 skin = lin(uSkin);
     bool body = uMat == 3; bool shirt = false;
@@ -171,6 +176,7 @@ void main(){
       float dC = p.y - collar;                       // >0 skin, <0 shirt
       float sm = fill(dC);
       shirt = sm > 0.5;
+      partColor = mix(partHead, partBody, sm);
       vec3 sh = lin(uShirt);
       float rib = fill(-dC - 0.034) ;                 // collar band
       // clean smooth jersey: a very fine knit that fades with distance, no ribbed columns (1.25.3)
@@ -210,6 +216,7 @@ void main(){
       if (uHairLine.w > 0.5) {
         vec3 d = p - vec3(0.0, 0.02, -0.03); float el = asin(clamp(d.y / length(d), -1.0, 1.0)); float az = atan(d.x, d.z);
         float m = smoothstep(-0.03, 0.03, el - hairlineEl(az));
+        partColor = mix(partColor, partHair, m);
         float st = h21(floor(p.xy * 420.0) + floor(p.z * 420.0)); st = mix(0.5, st, band(fwidth(p.x * 420.0)));
         alb = mix(alb, lin(uHair) * (0.75 + 0.5 * st), m * 0.78);
       }
@@ -261,6 +268,8 @@ void main(){
       float interior, lipMask, lowerLip;
       vec4 ml = mouthLayer(p, interior, lipMask, lowerLip);
       float mf = smoothstep(0.25, 0.4, p.z);
+      partColor = mix(partColor, partHair, sat(bm));
+      partColor = mix(partColor, partMouth, max(interior, lipMask) * mf);
       vec3 lipC = uLip.a > 0.5 ? lin(uLip.rgb) : alb * vec3(0.86, 0.5, 0.5);
       alb = mix(alb, lipC, lipMask * mf * 0.92);
       alb = mix(alb, alb * vec3(0.45, 0.25, 0.25), ml.a * mf);
@@ -332,10 +341,12 @@ void main(){
     float strokes = fill(sp * 0.12 - 0.016 * (1.0 - sat((-dU - lw) / 0.11))) * step(lw, -dU) * fill(-dU - lw - 0.11) * smoothstep(-0.5, 0.2, xn) * band(fwidth(xo * 13.0));
     float lowL = fill(abs(dL + 0.012) - 0.012) * smoothstep(0.95, 0.5, abs(xn)) * (1.0 - blink);
     col = mix(lc, ec, vis);
+    partColor = mix(partHead, partEyes, vis);
     vec3 lashC = vec3(0.025, 0.018, 0.016);
     col = mix(col, lashC, sat(lash + strokes * 0.9));
     col = mix(col, mix(col, lashC, 0.5), lowL * (1.0 - vis * 0.3));
   } else if (uMat == 2) {
+    partColor = partHair;
     // hair: Kajiya-Kay highlights along the clump, strand detail that fades when sub-pixel
     vec3 T = normalize(vT - N * dot(vT, N));
     float clump = vAux.x, along = vAux.y, cid = vAux.z, cx = vAux.w;
@@ -435,7 +446,7 @@ void main(){
   }
   col = mix(col, col * lin(uTint.rgb) * 1.6 + lin(uTint.rgb) * 0.12, uTint.w * 0.65);
   col *= uDim;
-  vec3 o = tonemap(col);
+  vec3 o = partTint(tonemap(col), partColor);
   if (uMask > 0.5) o = vec3(1.0, 0.0, 0.0);
   outColor = vec4(o * alpha, alpha); outEye = vec4(0.0);
 }`;
@@ -446,7 +457,7 @@ export interface FaceWeights { [k: string]: number }
 export interface PersonFrame {
   alloy?: boolean;
   light?: import("./portrait-light").PortraitLight;
-  material?: { layer: number; previous: number; start: number };
+  material?: { layer: number; previous: number; start: number; parts?: number; meshReveal?: number };
   orbit?: { yaw: number; pitch: number };
   contact: number;
   vp: M4; cam: number[]; model: M4; bodyM: M4; time: number;
@@ -497,7 +508,7 @@ export class PersonRenderer {
   private put(k: string, mesh: G.PMesh | null): void { this.drop(k); this.m[k] = mesh ? this.upload(mesh) : null; }
   /** coarse = a lighter head mesh while a slider is being dragged; the full mesh follows 250 ms after the last change. */
   setParams(p: PersonParams, coarse = false): void {
-    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
+    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5, 6][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
     this.p = { ...p };
     const shapeSig = SHAPE_KEYS.map((k) => p[k]).join(",");
     const t0 = performance.now();
@@ -544,6 +555,7 @@ export class PersonRenderer {
     const gSig = p.glasses + ":" + (acc?.sideX ?? s.sideX);
     if (gSig !== this.sig.glasses) { const gm = G.glassesMesh(acc ? { ...s, sideX: acc.sideX } : s, p.glasses); this.put("frame", gm ? gm.frame : null); this.put("lens", gm ? gm.lens : null); this.sig.glasses = gSig; }
     gl.useProgram(this.prog);
+    this.f("uParts", F.material?.parts ?? 0);
     const W = F.w, hm = acc?.matrix ?? this.headMatrix(F.model);
     gl.uniformMatrix4fv(this.l("uVP"), false, F.vp); this.v3("uCam", F.cam);
     this.v3("uLk", F.lights[0]); this.v3("uLf", F.lights[1]); this.v3("uLr", F.lights[2]); this.f("uTime", F.time);

@@ -22,6 +22,7 @@ import type { Pad, Size, Vec } from "./types.ts";
 
 export type MountOptions = {
   mouth?: MouthFrame;
+  parts?: number;
   /** A fixed turn (−1 to 1, positive right and up) or a ref to an element to look at. Overrides the pointer. */
   pose?: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; smile: number };
   target?: Vec | { readonly current: Element | null } | null;
@@ -291,6 +292,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const stretch = Math.exp(0.16 * pop + 0.05 * bounce);
 
     program.set("uRes", width * (1 + offsetX), height * (1 + offsetY));
+    program.set("uParts", live.parts ?? 0);
     program.set("uRange", ranges.headRange, ranges.bodyRange);
     program.set("uHead", figure.wide, figure.half, figure.pivot, figure.depth);
     program.set("uDrift", figure.drift * figure.wide);

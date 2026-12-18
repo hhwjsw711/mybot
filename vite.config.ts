@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 
 // Match the pinned model, worklet and runtime. Only load them after mic consent.
@@ -11,31 +11,39 @@ for (const file of ["silero_vad_v5.onnx", "vad.worklet.bundle.min.js", "ort-wasm
 // One list of credits and sources, used by every closed Credits toggle (<!--SOURCES-->).
 const sources = () => ({
   name: "inject-sources",
-  transformIndexHtml: (html: string) => html.split("<!--SOURCES-->").join(readFileSync("src/sources.html", "utf8")),
+  transformIndexHtml: (html: string) => {
+    const page = html.split("<!--SOURCES-->").join(readFileSync("src/sources.html", "utf8"));
+    // Static Hosting sets the target deployment before building a fork.
+    const cloud = process.env.VITE_CONVEX_URL;
+    if (!cloud || !/^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(cloud)) return page;
+    return page.replaceAll("https://secret-bass-765.convex.site", cloud.replace(/\.cloud\/?$/, ".site"));
+  },
 });
 
-// /api/chat and /api/tts only exist on the live Convex site. In npm run dev, forward them there so
-// Chat gets AI Gateway replies and ElevenLabs voice. convex/http.ts only accepts its own Origin,
-// so the proxy sends that Origin. Local calls count against the live site's daily caps.
-const LIVE = "https://secret-bass-765.convex.site";
+// A clone without its own Convex deployment must never spend the original site's quota.
+const site = loadEnv("development", process.cwd()).VITE_CONVEX_SITE_URL;
 
 export default defineConfig({
   base: "./",
   plugins: [sources()],
-  build: { outDir: "dist", target: "es2020" },
+  build: {
+    outDir: "dist",
+    target: "es2020",
+    rollupOptions: { input: ["index.html", "embed.html"] },
+  },
   server: {
-    proxy: {
+    proxy: site ? {
       "/api": {
-        target: LIVE,
+        target: site,
         changeOrigin: true,
         secure: true,
         configure: (proxy) => {
           proxy.on("proxyReq", (req) => {
-            req.setHeader("origin", LIVE);
+            req.setHeader("origin", new URL(site).origin);
             req.removeHeader("referer");
           });
         },
       },
-    },
+    } : undefined,
   },
 });

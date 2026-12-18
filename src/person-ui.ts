@@ -97,19 +97,19 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const linkEl = $<HTMLInputElement>(".pc-link");
 
 
-  // A single static sheet of the actual 3D portraits avoids twenty extra
-  // WebGL scenes. The full renderer only changes when a portrait is chosen.
+  // Use the generated four-column sheet instead of a WebGL scene per preview.
   const gallery = $<HTMLElement>("#portraits");
   const browse = $<HTMLButtonElement>(".pc-gallery");
   const looks = Object.entries(P.portraits);
   const sheets = Math.ceil(looks.length / 4);
+  gallery.style.setProperty("--portrait-rows", String(sheets));
   const buttons = looks.map(([name, changes], i) => {
     const preset = { ...P.defaultPerson(), ...changes };
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = name;
     button.dataset.portrait = name;
-    button.style.backgroundPosition = ((i % 4) / 3 * 100) + "% " + (Math.floor(i / 4) / (sheets - 1) * 100) + "%";
+    button.style.backgroundPosition = ((i % 4) / 3 * 100) + "% " + (Math.floor(i / 4) / Math.max(1, sheets - 1) * 100) + "%";
     button.onclick = () => {
       if (button.getAttribute("aria-pressed") === "true") return;
       undo = { ...cur };

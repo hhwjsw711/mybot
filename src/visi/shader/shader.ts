@@ -4,6 +4,7 @@
 // the figure can change without the shader being built again.
 // Colour comes from colour-glsl.ts.
 import { MOUTH_GLSL } from "../../mouth";
+import { PARTS_GLSL } from "../../parts";
 import { COLOUR } from "./colour-glsl.ts";
 import { BALL_GLSL } from "./ball-glsl.ts";
 import { SLICE } from "../parts/figure.ts";
@@ -62,6 +63,7 @@ uniform float uClock;    // seconds
 
 ${COLOUR}
 ${BALL_GLSL}
+${PARTS_GLSL}
 
 mat3 turnMatrix(vec3 turn) {
   float cy = cos(turn.x), sy = -sin(turn.x);
@@ -338,7 +340,8 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
       bodyColor = mix(bodyColor, vec3(1.0), 0.6 * uShow.x * (fur / max(uFur, 1e-4)) * lift * max(1.0 - off, 0.0) * smoothstep(0.0, -2.0 * pitch, bd));
     }
   }
-  return vec4(bodyColor * bodyAlpha, bodyAlpha);
+  // Tint each surface before premultiplication to preserve the soft silhouette.
+  return vec4(partTint(bodyColor, partBody) * bodyAlpha, bodyAlpha);
 }
 
 void main() {
@@ -486,7 +489,7 @@ void main() {
     // One flat tone of the head's colour where it stands, paler towards its tip.
     vec3 at = turn * (vec3(ro.xy, 0.0) - pivot) + pivot;
     vec3 tone = mix(headColour(unstretch(at) / headHalf, 0.0), vec3(1.0), 0.25 * sprout.y);
-    paint = tone * sproutAlpha + paint * (1.0 - sproutAlpha);
+    paint = partTint(tone, partHair) * sproutAlpha + paint * (1.0 - sproutAlpha);
     alpha = sproutAlpha + alpha * (1.0 - sproutAlpha);
   }
   if (headAlpha > 0.0) {
@@ -511,12 +514,14 @@ void main() {
 
     // No lamp falls on the ball. A spike gives off more of its own light the higher it stands.
     headColor = mix(headColor, vec3(1.0), 0.6 * lifted);
+    vec3 tint = mix(partHead, partHair, smoothstep(0.12, 0.85, lifted));
     if (hit && (gSpin * normal).z > 0.0) {
       float aa = 1.5 * px / eyeScale;
       vec2 left = eye(spun.xy / eyeScale - eyeLeft, -1.0, uOpen.x, aa);
       vec2 right = eye(spun.xy / eyeScale - eyeRight, 1.0, uOpen.y, aa);
       float glow = max(left.y, right.y) * uGlow * facing;
       float core = max(left.x, right.x);
+      tint = mix(tint, partEyes, core);
       if (uMouth.x > 0.001) {
         // Place the stroke between the eyes and chin in the same rotating frame as the eyes.
         float chin = mix(uHead.z - (uHead.y + uHead.z) * uTall, -uBallR / eyeScale, gShape);
@@ -524,14 +529,16 @@ void main() {
         float scale = min(2.25 * uHead.x * uWide.x, 1.48 * room);
         vec2 center = vec2(0.35 * uGaze.x, eyeY - 0.55 * room + 0.32 * uGaze.y);
         float d = mouthShape((spun.xy / eyeScale - center) / scale) * scale;
-        core = max(core, (1.0 - smoothstep(-aa, aa, d)) * uMouth.x);
+        float lips = (1.0 - smoothstep(-aa, aa, d)) * uMouth.x;
+        core = max(core, lips);
+        tint = mix(tint, partMouth, lips);
         glow = max(glow, exp(-max(d, 0.0) / (0.038 * scale)) * uGlow * facing * uMouth.x);
       }
       headColor = mix(headColor, vec3(1.0), clamp(glow * 0.75, 0.0, 1.0));
       headColor = mix(headColor, vec3(1.0), core);
       headAlpha = max(headAlpha, core);
     }
-    paint = headColor * headAlpha + paint * (1.0 - cover);
+    paint = partTint(headColor, tint) * headAlpha + paint * (1.0 - cover);
     alpha = headAlpha + alpha * (1.0 - cover);
   }
 

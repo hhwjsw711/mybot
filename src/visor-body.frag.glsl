@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+// PARTS
 in vec3 vPos, vNor, vRest;
 uniform vec3 uCam;
 uniform vec4 uLook, uTint;
@@ -35,7 +36,8 @@ void main(){
   color*=1.-.63*stripe(line+.015,.008,aa);
   color=mix(color,uTint.rgb,uTint.a*(.08+.3*rim));
   float a=1.-smoothstep(1.3,1.92,y);
-  outColor=vec4(color*uDim*a,a);
+  vec3 part=mix(partTrim,partBody,smoothstep(-aa,aa,line));
+  outColor=vec4(partTint(color*uDim,part)*a,a);
   if(uMask>.5)outColor=vec4(0.,a,y<.80?a:0.,a);
   outEye=vec4(0.,0.,0.,1.);
 }

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { env, internalMutation } from "./_generated/server";
+import { dailyBudget, webReserve } from "./search";
 
 // 1.25.6 limits that protect the AI Gateway spend for POST /api/chat. Change them here.
 export const CHAT_LIMITS = {
@@ -11,6 +12,22 @@ export const CHAT_LIMITS = {
   maxTokens: 150,        // longest model answer (about 1 to 2 sentences, plus the 1.25.13 pad numbers)
 };
 const DAY = 24 * 60 * 60 * 1000;
+
+// Reserve the worst case before a web request. Never refund an ambiguous charge
+// on timeout. The ordinary chat counter and existing UTC rows remain compatible.
+export const reserveWeb = internalMutation({
+  args: { kind: v.union(v.literal("lookup"), v.literal("current")), lookupDay: v.optional(v.string()) },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { kind, lookupDay }) => {
+    const day = new Date().toISOString().slice(0, 10);
+    const row = await ctx.db.query("chatDaily").withIndex("by_day", q => q.eq("day", day)).unique();
+    const webMilliUsd = (row?.webMilliUsd ?? 0) + webReserve(kind, day, lookupDay);
+    if (webMilliUsd > dailyBudget(env.WEB_SEARCH_DAILY_CENTS)) return null;
+    if (row) await ctx.db.patch("chatDaily", row._id, { webMilliUsd });
+    else await ctx.db.insert("chatDaily", { day, calls: 0, webMilliUsd });
+    return day;
+  },
+});
 
 type Reserved = { ok: true; hitId: string; day: string } | { ok: false; reason: "rate" | "client_daily" | "daily"; retryAfter: number };
 

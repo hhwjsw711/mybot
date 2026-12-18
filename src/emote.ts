@@ -10,7 +10,7 @@ const MAX = 250;
 const DEBOUNCE_MS = 160, MAXWAIT_MS = 380, MIN_REFIRE_MS = 450;
 const IDLE_MS = 1500, IDLE_KEEP_MS = 450, TAIL_MS = 1500, CLIP_MAX_MS = 15000;
 const MAX_ENTRIES = 3000;
-const SITE = "https://secret-bass-765.convex.site";
+const SITE = location.origin;
 const SHARE_LINE = "I animated a line of text with Avatar. Try it here.";
 
 export interface Entry { t: number; text: string; mood: string; expression: Expression | null; fire: boolean }

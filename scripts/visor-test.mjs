@@ -146,7 +146,7 @@ async function suite(name, width, height) {
     await click("#lookbtn");
     await click("#lookedit");
     await check("Visor panel", `document.querySelector('#pane-look [data-style=visor][aria-checked=true]') &&
-      document.getElementById('visor-options').offsetWidth && !mouthtoggle.disabled && materials.hidden &&
+      document.getElementById('visor-options').offsetWidth && !mouthtoggle.disabled && !materials.hidden && document.getElementById("portrait-light").hidden &&
       document.getElementById('surface-controls').hidden && document.body.scrollWidth<=innerWidth`);
     await shot("panel");
     await check("active Visor fits inside the style rail", `(()=>{

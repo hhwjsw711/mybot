@@ -1,5 +1,6 @@
 import type { AssistState } from "./engine";
 import type { FaceWeights } from "./person-gl";
+import { PARTS_GLSL } from "./parts";
 import vertex from "./baymax.vert.glsl?raw";
 import fragment from "./baymax.frag.glsl?raw";
 
@@ -7,6 +8,7 @@ type V = [number, number, number];
 type Ring = [y: number, rx: number, rz: number, x?: number, z?: number];
 interface Program {
   use(): void;
+  f(name: string, value: number): void;
   m4(name: string, value: Float32Array): void;
   v3(name: string, value: ArrayLike<number>): void;
   v4(name: string, x: number, y: number, z: number, w: number): void;
@@ -17,7 +19,7 @@ interface Frame {
     blinkL: number; blinkR: number; smile: number; squint: number; eyeScale: number };
   face: FaceWeights;
   wave: number; swing: number; hug: number; bump: number; open: number; speech: number;
-  state: AssistState | null; mask: boolean;
+  state: AssistState | null; mask: boolean; parts?: number;
 }
 
 const sub = (a: V, b: V): V => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
@@ -134,7 +136,7 @@ function figure() {
 }
 
 export function createBaymax(gl: WebGL2RenderingContext, compile: (vs: string, fs: string) => Program) {
-  const shader = compile(vertex,fragment);
+  const shader = compile(vertex, fragment.replace("#include <parts>", PARTS_GLSL));
   const vao = gl.createVertexArray(), mesh = figure();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
@@ -155,6 +157,7 @@ export function createBaymax(gl: WebGL2RenderingContext, compile: (vs: string, f
       state === "thinking" || state === "loading" || state === "searching" ? .29 + .23*Math.sin(time*4) :
       state === "done" || state === "error" ? .8 : 0;
     shader.use();
+    shader.f("uParts", frame.parts ?? 0);
     shader.m4("uVP",vp);
     shader.m4("uBody",body);
     shader.v3("uEye",eye);

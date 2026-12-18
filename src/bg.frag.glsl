@@ -154,6 +154,10 @@ vec3 bgCyc(vec2 p,vec2 hc,vec2 uv){
   float E=uE; float hz=-.16;
   vec3 wall=pick3(vec3(.94,.92,.88),vec3(.88,.91,.95),vec3(.92,.92,.92));
   vec3 flo=pick3(vec3(.8,.78,.74),vec3(.74,.77,.82),vec3(.78,.78,.78));
+  if(uO[0]>2.5){
+    wall=vec3(.51,.395,.30);
+    flo=vec3(.39,.284,.213);
+  }
   wall=seedLum(wall,mix(vec3(1.),uSA,.16)); flo=seedLum(flo,mix(vec3(1.),uSA,.22));
   float cove=smoothstep(hz+.24,hz-.14,p.y);
   vec3 col=mix(wall,flo,cove);

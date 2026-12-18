@@ -1,11 +1,12 @@
 // Head-local coordinates keep the diffuser and the recessed frame attached
 // to the shell as the camera orbits and the expression moves.
 export const ALLOY_FACE = /* glsl */ `
-vec3 alloyFace(){
+vec3 alloyFace(out vec3 tint){
   vec3 p=vRest*1000.;
   vec3 n=normalize(vN), v=normalize(uCam-vP);
   float pixel=clamp(fwidth(p.y),.26,1.7);
   if(vZ2.w>0.){
+    tint=partMouth;
     float lower=smoothstep(.0,.036,uMouth.x-vP.y);
     return vec3(.018,.027,.039)+vec3(.06,.075,.09)*lower*(1.-smoothstep(.0,.38,vZ2.w));
   }
@@ -51,6 +52,7 @@ vec3 alloyFace(){
   float gap=p.y-1000.*uMouth.x-1.+.38*smoothstep(5.,24.,x);
   float lips=(1.-smoothstep(18.,22.,x))*front;
   float joint=lips*(1.-smoothstep(.77,1.1+pixel*.67,abs(gap)));
+  tint=mix(partHead,partMouth,joint);
   base*=1.-.32*lips*exp(-gap*gap*.066);
   float wrap=.21*uStudio.w;
   float key=max(0.,(dot(n,L0)+wrap)/(1.+wrap));

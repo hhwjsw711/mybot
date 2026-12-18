@@ -11,7 +11,6 @@ const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "ag
   encoding: "utf8", maxBuffer: 1e6, timeout: 90000,
 }).trim();
 const looks = Object.entries(portraits).map(([name,params]) => ({name,params:{...defaultPerson(),...params}}));
-assert.equal(looks.length, 20, "Update the 4×5 sprite layout before adding more previews");
 
 async function render(looks) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -32,7 +31,7 @@ async function render(looks) {
   const size = 192;
   const sheet = document.createElement("canvas");
   sheet.width = 4*size;
-  sheet.height = 5*size;
+  sheet.height = Math.ceil(looks.length/4)*size;
   const ctx = sheet.getContext("2d");
   ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = "#efeee7";

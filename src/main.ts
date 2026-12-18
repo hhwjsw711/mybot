@@ -17,6 +17,7 @@ import { initReplay } from "./replay";
 import { initMaterials, initPanelAvailability } from "./panel";
 import { initPortraitLight } from "./portrait-light";
 import { initPerson } from "./person-ui";
+import { applyLook, initShareLook, sharedStyle } from "./share-look";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -44,24 +45,18 @@ function applyFirstView(): void {
   if (!scene.mouthOn) document.getElementById("mouthtoggle")?.click();
 }
 // 'orb' remains a valid saved look and link, but is now a colour of Feelings.
-const isStyle = (v: unknown): v is StyleId => v === "orb" || STYLES.some((s) => s.id === v);
+const lookParams = new URLSearchParams(location.search);
 function saveStyle(): void {
   try { localStorage.setItem(STYLE_KEY, scene.styleId === "feelings" && scene.orbOn ? "orb" : scene.styleId); } catch { /* storage blocked */ }
 }
 function initialStyle(): StyleId {
-  const q = new URLSearchParams(location.search).get("style");
-  // Public links use the labels from Look. Saved styles and older links keep their IDs.
-  if (q === "gloss") return "broski";
-  if (q === "flat") return "joystick";
-  if (q === "people") return "person";
-  if (q === "glow") return "visi";
-  if (isStyle(q)) return q;
-  try { const saved = localStorage.getItem(STYLE_KEY); if (saved === "glow") return "visi"; if (isStyle(saved)) return saved; } catch { /* storage blocked */ }
+  const style = sharedStyle(lookParams.get("style"));
+  if (style) return style;
+  try { return sharedStyle(localStorage.getItem(STYLE_KEY)) ?? "feelings"; } catch { /* storage blocked */ }
   return "feelings";
 }
 const initial = initialStyle();
 if (scene.styleId !== initial) scene.setStyle(initial);
-if (new URLSearchParams(location.search).get("view") === "full") scene.showBody(true);
 const moodColour = $("mood-colour"), orbColour = $("orb-colour");
 moodColour.onclick = () => { scene.setOrb(false); saveStyle(); };
 orbColour.onclick = () => { scene.setOrb(!scene.orbOn); saveStyle(); };
@@ -149,6 +144,7 @@ const baymaxRows = ["blurb", "quickacts", "panelacts"].map(id => {
 });
 
 let visiLoading = false;
+let shareVisi: ((params: URLSearchParams) => void) | undefined;
 function syncControls(): void {
   const panel = $("visi-options");
   panel.hidden = scene.styleId !== "visi";
@@ -169,17 +165,22 @@ function syncControls(): void {
     for (const light of displayLights) light.setAttribute("aria-pressed", String(light.dataset.light === eye));
     polish.value = String(scene.getNum("gloss"));
   }
-  $("materials").hidden = !scene.isPortrait;
-  $("breakdown").hidden = !people;
+  $("portrait-light").hidden = !scene.isPortrait;
+  const materials = $("materials");
+  if (materials.dataset.style !== scene.styleId) {
+    if (!$("layers").hidden) $("breakdown").click();
+    materials.dataset.style = scene.styleId;
+  }
   $("camfit").hidden = !scene.isPortrait;
   const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
   edit.lastChild!.textContent = label;
   edit.setAttribute("aria-label", label);
   edit.classList.toggle("people", people);
-  if (!people && !$("layers").hidden) $("breakdown").click();
   if (!panel.hidden && !visiLoading) {
     visiLoading = true;
-    void import("./visi-ui").then(({ initVisi }) => initVisi(scene, panel)).catch(error => {
+    void import("./visi-ui").then(({ initVisi }) => {
+      shareVisi = initVisi(scene, panel);
+    }).catch(error => {
       console.warn(error); panel.textContent = "Visi could not load. Reload to retry.";
     });
   }
@@ -617,6 +618,8 @@ function syncMouth(): void {
   mouthBtn.title = fixed ? $("mouthnote").textContent! : "Show or hide the mouth";
   mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
 { let on = true; try { const v = localStorage.getItem(MOUTH_KEY); if (v === "off") on = false; } catch { /* storage blocked */ } scene.setMouth(on); }
+applyLook(scene, lookParams);
+syncControls();
 mouthBtn.addEventListener("click", () => { scene.setMouth(!scene.mouthOn); try { localStorage.setItem(MOUTH_KEY, scene.mouthOn ? "on" : "off"); } catch { /* storage blocked */ } });
 syncStates(); syncMouth();
 // 1.13.0 camera mimic + listen-and-reply
@@ -635,7 +638,8 @@ const scopeDbg = initScope(scene, live);
   scopeBusy: () => scopeDbg.phase() === "on" || scopeDbg.phase() === "starting",
 });
 
-initBackgrounds(scene);
+const background = initBackgrounds(scene);
+initShareLook(scene, background, params => shareVisi?.(params));
 // 1.22.8 Demo mode
 (window as unknown as { broskiClean: unknown }).broskiClean = initClean();   /* before the demo and tooltips so Esc restores the controls first */
 initPip(scene);   /* 1.25.4 */

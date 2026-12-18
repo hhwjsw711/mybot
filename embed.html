@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Avatar</title>
+  <style>
+    body { margin:0; background:#fbfbf6; color:#1b1c18; font:16px/1.4 system-ui,sans-serif }
+    canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; touch-action:auto!important }
+    p { padding:16px; text-align:center }
+  </style>
+</head>
+<body>
+  <canvas id="backdrop" aria-hidden="true" hidden></canvas>
+  <canvas id="view" role="img" aria-label="3D avatar"></canvas>
+  <p id="embed-error" role="status" hidden>Avatar couldn’t load. Check your connection and make sure WebGL 2 is available.</p>
+  <noscript><p>Enable JavaScript to view this avatar.</p></noscript>
+  <script type="module" src="/src/embed.ts"></script>
+</body>
+</html>

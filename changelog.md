@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release da95a17b] - 2026-12-18
+
+### Added
+
+- Choose Zuri in Edit People → Portraits. Try the Low bun on any People look and Umber in Studio Cove.
+- Choose Parts in Material breakdown to see how all nine styles fit together as they move. Use Mesh reveal on People to compare the face and its wireframe.
+- Ask a web question in Talk or Type. Open up to three sources below the spoken reply. The separate web search budget defaults to 10¢ per UTC day.
+- Copy an editable look or a view-only embed in Build your own. Check the cost chart for 1,000 visitors and see who pays for each option.
+
+### Changed
+
+- Refined hair highlights, brows, lashes, eye reflections, cheek movement and lip colour. Curious parts the lips, Startled rounds them into a gasp, and Broad smiles show more teeth. Speech and Copy face retain control of the mouth.
+
 ## [Release 9be7d7fa] - 2026-12-18
 
 ### Added

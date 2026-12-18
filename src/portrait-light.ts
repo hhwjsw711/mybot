@@ -108,12 +108,11 @@ export function initPortraitLight(scene: BroskiScene): void {
     options.querySelector(".note")!.textContent = reduced.matches
       ? "Drag to move the key light. Reduced motion disables Sweep."
       : "Drag to move the key light";
-    if (reduced.matches || group.disabled || el("materials").hidden) stop();
+    if (reduced.matches || group.disabled || group.hidden) stop();
   }
   const observer = new MutationObserver(sync);
   observer.observe(el("view"), { attributes: true, attributeFilter: ["data-loading-person"] });
-  observer.observe(el("breakdown"), { attributes: true, attributeFilter: ["hidden"] });
-  observer.observe(el("materials"), { attributes: true, attributeFilter: ["hidden"] });
+  observer.observe(el("materials"), { attributes: true, attributeFilter: ["data-style"] });
   reduced.addEventListener("change", sync);
   aim(azimuth, elevation);
   sync();

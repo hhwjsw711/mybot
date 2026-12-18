@@ -69,6 +69,34 @@ async function measure(look, tones) {
     scene.setCamera(yaw,0,3.3);
     await capture();
   }
+  // Compare settled shapes, then let a speech pause and a closed kiss
+  // take over with Startled still selected.
+  scene.debugStill = false;
+  scene.setCamera(0,0,3.3);
+  async function pose(mood) {
+    scene.setFeeling(mood);
+    scene.debugAdvance(1);
+    await capture();
+    return scene.faceWeights();
+  }
+  const curious = await pose("curious");
+  const surprised = await pose("startled");
+  if (!(curious.mouthFunnel > .1 && curious.jawOpen > .1 &&
+      surprised.mouthFunnel > .2 && surprised.jawOpen > curious.jawOpen + .08 &&
+      surprised.eyeWideLeft > curious.eyeWideLeft)) throw Error("Indistinct reactions");
+  scene.setVoiceLevel(0);
+  const pause = await pose("startled");
+  scene.setVoiceLevel(null);
+  scene.setTracking({yaw:0, pitch:0, roll:0, blinkL:0, blinkR:0, jaw:0});
+  scene.setRawFace({jawOpen:0, mouthPucker:.9});
+  const kiss = await pose("startled");
+  if (kiss.mouthPucker < .8) throw Error("Missed tracked pucker");
+  scene.setTracking(null);
+  scene.setRawFace(null);
+  const rest = await pose(null);
+  for (const frame of [pause, kiss, rest]) {
+    if (frame.jawOpen > .01 || frame.mouthFunnel > .01) throw Error("Mood held the lips open");
+  }
   return results;
 }
 
@@ -87,7 +115,7 @@ function controls(names) {
   });
   ui.tab("mouth");
   if (!gallery.hidden) throw Error("Gallery should close on feature selection");
-  // Changing how Emily smiles must leave live tracking and speech alone.
+  // Changing the smile must leave live tracking and speech alone.
   const scene = window.broski;
   scene.setTracking({yaw:0, pitch:0, roll:0, blinkL:0, blinkR:0, jaw:.3});
   click('[data-key=smile] [data-v="2"]');

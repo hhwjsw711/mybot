@@ -165,7 +165,8 @@ void main() {
   reflection*=uStudio.z*((plate ? .19 : bright ? .64 : .09)+.28*edge);
   vec3 color=(base*irradiance+reflection)*ao;
   vec3 lit=fxA(pow(aces(color),vec3(1./2.2)));
-  o=vec4(inspectLayer(vLocal.x*.001,lit,n,base,ao,reflection),1.);
+  lit=inspectLayer(vLocal.x*.001,lit,n,base,ao,reflection);
+  o=vec4(partTint(lit,plate ? partBody : partTrim),1.);
 }`;
 
 export function createAlloyBody(gl: WebGL2RenderingContext, program: (vs: string, fs: string) => Program) {
@@ -199,6 +200,7 @@ export function createAlloyBody(gl: WebGL2RenderingContext, program: (vs: string
       const studio = f.light?.enabled ? f.light : undefined;
       gl.uniform4f(u("uStudio"), studio?.fill ?? 1, studio?.warmth ?? 0, studio?.highlights ?? 1, 1);
       const layer = f.material;
+      gl.uniform1f(u("uParts"),layer?.parts ?? 0);
       const sweep = layer && layer.layer !== layer.previous ? Math.min(1, Math.max(0,(f.time-layer.start)/1.4)) : 1;
       gl.uniform3f(u("uLayers"), layer?.previous ?? 0, layer?.layer ?? 0, sweep < 1 ? sweep*.32-.16 : 1);
       gl.bindVertexArray(vao);

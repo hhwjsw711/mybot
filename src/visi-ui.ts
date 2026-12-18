@@ -1,6 +1,7 @@
 import type { Emotion } from "./pad";
 import type { BroskiScene, FeelingId } from "./engine";
 import { createVisi } from "./visi/state";
+import { sharedVisi, visiMood } from "./share-visi";
 import { nearestFeeling } from "./visi/pad";
 import { mount } from "./visi/render";
 import { FIGURES, FIGURE_NAMES, allowed } from "./visi/parts/figure";
@@ -10,10 +11,9 @@ import { FEELING_NAMES, type FeelingName } from "./visi/feelings";
 import { ACTIVITY_NAMES, type Activity } from "./visi/activities";
 import { ACCENT_NAMES } from "./visi/accents";
 
-const mood = (f: FeelingId): FeelingName => f === "thinking" ? "curious" : f === "listening" ? "warm" : f;
-
-export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
-  let store = createVisi({ figure: "visitor" });
+export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSearchParams) => void {
+  const initial = sharedVisi(new URLSearchParams(location.search), true, scene.selectedMood);
+  let store = initial.store;
   let renderer = mount(scene.canvas, store);
   function section(name: string) {
     const title = document.createElement("h2");
@@ -63,14 +63,14 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     BODY_NAMES.forEach((b,i) => body.options[i].disabled = !allowed(s.head,b));
   }
   syncParts();
-  const form = choice("Form", ["figure","ball"] as const, "figure", v => store.form(v));
-  const frame = choice("Framing", ["bust","face"] as const, "bust", () => {});
+  const form = choice("Form", ["figure","ball"] as const, store.state.form, v => store.form(v));
+  const frame = choice("Framing", ["bust","face"] as const, initial.framing, () => {});
   const spikes = range("Spikes", store.state.spikiness, 0, 1, v => store.setSpikiness(v));
   const follow = toggle("Follow pointer", true);
   const still = toggle("Still", matchMedia("(prefers-reduced-motion: reduce)").matches);
   const ball = toggle("Ball while working", true, recolour);
   section("Expression");
-  let lastFeeling: FeelingId | null | undefined;
+  let lastFeeling: FeelingId | null = scene.selectedMood;
   // Visi owns the colour and timing. Keep the shared jaw and head pose in
   // sync when the user picks a feeling here or a timed hold ends.
   function syncPose(value: FeelingName | "rest") {
@@ -78,24 +78,24 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     lastFeeling = current === "docile" || current === "disdainful" || current === "neutral" ? null : current;
     if (scene.selectedMood !== lastFeeling) scene.setFeeling(lastFeeling);
   }
-  const resting = choice("Resting mood", FEELING_NAMES, "neutral", v => {
+  const resting = choice("Resting mood", FEELING_NAMES, initial.restingMood, v => {
     store.setRestingMood(v);
     if (!store.state.feeling) syncPose("rest");
   });
-  const feeling = choice("Feeling", ["rest", ...FEELING_NAMES] as const, mood(scene.feeling), v => {
+  const feeling = choice("Feeling", ["rest", ...FEELING_NAMES] as const, initial.feeling, v => {
     syncPose(v);
     store.feel(v === "rest" ? null : v, { hold: hold.valueAsNumber || undefined, over: fade.valueAsNumber });
   });
   const hold = range("Hold (0 keeps)", 0, 0, 10);
   const fade = range("Transition", 0.6, 0.1, 3);
   const activity = choice("Activity", ACTIVITY_NAMES, "idle", v => store.load({activity:v}));
-  const turn = range("Hue", 0, -180, 180);
+  const turn = range("Hue", initial.colours.turn, -180, 180);
   turn.onchange = recolour;
   const tint = document.createElement("input");
-  tint.type = "color"; tint.value = "#ff9955"; tint.onchange = recolour;
-  const tinted = toggle("Apply tint", false, recolour);
+  tint.type = "color"; tint.value = initial.colours.tint ?? "#ff9955"; tint.onchange = recolour;
+  const tinted = toggle("Apply tint", !!initial.colours.tint, recolour);
   row("Tint", tint);
-  const palettes: Partial<Record<FeelingName, string[]>> = {};
+  const palettes = initial.colours.feelings;
   const palette = choice("Edit colours", FEELING_NAMES, "calm", syncPalette);
   const own = toggle("Custom colours", false, changePalette);
   const stops = ["Crown", "Chin", "Body"].map((name, i) => {
@@ -195,8 +195,9 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     if (current !== lastActivity) { store.load({ activity: current }); lastActivity = current; }
     if (scene.selectedMood !== lastFeeling) {
       lastFeeling = scene.selectedMood;
-      feeling.value = lastFeeling ? mood(lastFeeling) : "rest";
-      store.feel(lastFeeling ? mood(lastFeeling) : null);
+      const next = visiMood(lastFeeling);
+      feeling.value = next;
+      store.feel(next === "rest" ? null : next);
     }
     if (!store.state.feeling && feeling.value !== "rest") {
       feeling.value = "rest";
@@ -209,7 +210,26 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     const gaze = scene.visiGaze();
     const target = gaze ? {x:gaze[0], y:gaze[1]} : !follow.checked || Math.abs(cam.yaw)+Math.abs(cam.pitch-0.06)>0.03
       ? {x: Math.sin(cam.yaw), y: Math.sin(cam.pitch-0.06)} : null;
-    renderer.update({ mouth, pose, framing: frame.value === "face" ? "face" : "bust", still: still.checked, target });
+    renderer.update({ mouth, pose, parts: scene.material.parts, framing: frame.value === "face" ? "face" : "bust", still: still.checked, target });
     renderer.draw(width, height, 5.2/cam.dist * projection[0], projection[12], projection[13]);
+  };
+  return params => {
+    const { head, body, form, spikiness } = store.state;
+    params.set("head", head);
+    params.set("body", body);
+    params.set("spikes", String(spikiness));
+    if (form === "ball") params.set("form", form);
+    if (frame.value === "face") params.set("frame", frame.value);
+    if (turn.valueAsNumber) params.set("hue", turn.value);
+    if (tinted.checked) params.set("tint", tint.value.slice(1));
+    // Share named expressions only. Never include camera or voice measurements.
+    const rest = nearestFeeling(store.state.restingMood);
+    const active = store.state.feeling ? nearestFeeling(store.state.feeling) : "rest";
+    if (rest !== "neutral") params.set("vrest", rest);
+    if (scene.selectedMood === lastFeeling && active !== visiMood(lastFeeling)) params.set("vfeel", active);
+    for (const name of FEELING_NAMES) {
+      const list = palettes[name];
+      if (list) params.set("v_" + name, list.map(hex => hex.slice(1)).join(""));
+    }
   };
 }

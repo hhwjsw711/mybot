@@ -11,5 +11,5 @@ export default defineSchema({
   ttsDaily: defineTable({ day: v.string(), chars: v.number(), calls: v.number() }).index("by_day", ["day"]),
   // 1.25.6: counters for POST /api/chat (Convex AI Gateway). Counts and timestamps only, never text.
   chatHits: defineTable({ client: v.string(), ts: v.number() }).index("by_client_ts", ["client", "ts"]).index("by_ts", ["ts"]),
-  chatDaily: defineTable({ day: v.string(), calls: v.number() }).index("by_day", ["day"]),
+  chatDaily: defineTable({ day: v.string(), calls: v.number(), webMilliUsd: v.optional(v.number()) }).index("by_day", ["day"]),
 });

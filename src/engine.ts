@@ -1,3 +1,4 @@
+import { PARTS_GLSL } from "./parts";
 import { neckBase, neckPose, skullBase } from "./neck";
 import { createBaymax } from "./baymax";
 import VISOR_FS from "./visor.frag.glsl?raw";
@@ -374,6 +375,7 @@ vec3 ditherShade(vec3 c, float amt){
 `;
 const HEAD_FS = `#version 300 es
 precision highp float;
+${PARTS_GLSL}
 in vec3 vObj; in vec3 vNor; in vec3 vWorld; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
 uniform mat4 uModel;
 uniform vec3 uCam; uniform vec3 uStops[5]; uniform vec3 uEyeC; uniform vec3 uGlowC;
@@ -450,11 +452,13 @@ void main(){
   float core = (1.0 - smoothstep(-aa, aa, de)) * onFace * uFx2.x;
   float width = 0.006 + uP3.w * 0.045;
   float halo = uBlink.w * exp(-max(de, 0.0) / width) * onFace * uFx2.x;
+  vec3 part = mix(partHead, partEyes, core);
   if (uMouth.x > 0.001) {
     float dm = mouthDist(p);
     float aam = max(fwidth(dm), 1e-4) * 0.9;
     float mc = (1.0 - smoothstep(-aam, aam, dm)) * onFace * uMouth.x;
     halo = max(halo, 1.35 * uBlink.w * exp(-max(dm, 0.0) / (width * 1.6)) * onFace * uMouth.x);
+    part = mix(part, partMouth, mc);
     core = max(core, mc);
   }
   vec3 haloC = mix(uGlowC, tintC, clamp(uTint.w * 1.2, 0.0, 1.0));
@@ -479,7 +483,7 @@ void main(){
     color += haloC * m * 0.9;
     color = mix(color, vec3(1.0), clamp(m * 0.8, 0.0, 1.0));
   }
-  color *= uFx2.z;
+  color = partTint(color * uFx2.z, part);
   float alpha = smoothstep(0.0, 0.1, facing) * cA;
   outColor = vec4(color * alpha, alpha);
   if (uMask > 0.5) outColor = vec4(alpha, 0.0, 0.0, alpha);
@@ -517,6 +521,7 @@ void main(){
 }`;
 const BODY_FS = `#version 300 es
 precision highp float;
+${PARTS_GLSL}
 in vec3 vPos; in vec3 vNor; in vec3 vRest; in vec3 vHN; layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
 uniform vec3 uStops[5]; uniform vec4 uFx; uniform float uSwirlT;
 uniform vec3 uCam; uniform vec3 uNeckC; uniform vec3 uThroatC; uniform vec3 uBodyC; uniform vec3 uHazeC; uniform vec3 uGlowC; uniform vec4 uLook; uniform float uGlowAmt; uniform vec4 uTint; uniform float uDim; uniform float uMask;
@@ -570,7 +575,7 @@ void main(){
   c *= uDim;
   float cA = 1.0;
   float a = (1.0 - smoothstep(1.30, 1.92, yy)) * cA;
-  outColor = vec4(c * a, a);
+  outColor = vec4(partTint(c, partBody) * a, a);
   if (uMask > 0.5) outColor = vec4(0.0, a, q.y > -0.80 ? a : 0.0, a);
   outEye = vec4(0.0);
 }`;
@@ -580,6 +585,7 @@ void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)
 // Port of bodyFragment (Shaders.metal): the original 2D SDF body, painted behind the 3D head.
 const FLAT_FS = `#version 300 es
 precision highp float;
+${PARTS_GLSL}
 layout(location = 0) out vec4 outColor; layout(location = 1) out vec4 outEye;
 uniform vec2 uRes; uniform vec2 uCenter; uniform float uUnit; uniform vec2 uNeck; uniform float uShift; uniform float uBreath; uniform float uDark; uniform float uGlowAmt; uniform vec3 uRigid; // bx (block units), lean (rad)
 uniform vec3 uNeckC; uniform vec3 uThroatC; uniform vec3 uBodyC; uniform vec3 uHazeC;
@@ -620,7 +626,7 @@ void main(){
   darkC = mix(darkC, min(uBodyC * 2.2, vec3(1.0)), (1.0 - ss(0.05, 0.30, side)) * 0.8);
   darkC = mix(darkC, uThroatC, clamp(throat * (0.85 + 0.4 * uGlowAmt), 0.0, 1.0));
   darkC *= mix(1.0, 0.35, lower);
-  vec3 color = mix(light, darkC, dark);
+  vec3 color = partTint(mix(light, darkC, dark), partBody);
   outEye = vec4(0.0);
   outColor = vec4(color * alpha, alpha);
 }`;
@@ -709,14 +715,14 @@ function gestureDelta(g: GestureId, time: number): Delta {
 export type Axis = "joy" | "warm" | "anger" | "sad" | "surprise" | "curious" | "think" | "unsure" | "playful" | "agree" | "calm" | "listen" | "neutral"
   | "stern" | "furious" | "scream" | "skeptical" | "afraid";
 interface FacePose {
-  w: number; jaw: number; squeeze: number; snarl: number; doubt: number; worry: number;
+  w: number; jaw: number; round: number; squeeze: number; snarl: number; doubt: number; worry: number;
   smile: number; squint: number; slant: number; halfMoon: number; lidTop: number; brow: number;
   elw: number; elh: number; erw: number; erh: number; eyeScale: number;
   lookX: number; lookY: number; lookW: number; pitch: number; roll: number; slowBlink: number; droop: number; lean: number; lift: number; bounce: number; yaw: number;
 }
 const FEELING_FACE: Record<FeelingId, Axis> = { calm: "calm", warm: "warm", listening: "listen", curious: "curious", thinking: "think", unsure: "unsure", delighted: "joy", startled: "surprise", angry: "anger", deflated: "sad",
   stern: "stern", furious: "furious", scream: "scream", skeptical: "skeptical", afraid: "afraid" };
-const NEUTRAL_FACE: FacePose = { w: 0, jaw: 0, squeeze: 0, snarl: 0, doubt: 0, worry: 0, smile: 0, squint: 0, slant: 0, halfMoon: 0, lidTop: 0, brow: 0, elw: 1, elh: 1, erw: 1, erh: 1, eyeScale: 1, lookX: 0, lookY: 0, lookW: 0, pitch: 0, roll: 0, slowBlink: 0, droop: 0, lean: 0, lift: 0, bounce: 0, yaw: 0 };
+const NEUTRAL_FACE: FacePose = { w: 0, jaw: 0, round: 0, squeeze: 0, snarl: 0, doubt: 0, worry: 0, smile: 0, squint: 0, slant: 0, halfMoon: 0, lidTop: 0, brow: 0, elw: 1, elh: 1, erw: 1, erh: 1, eyeScale: 1, lookX: 0, lookY: 0, lookW: 0, pitch: 0, roll: 0, slowBlink: 0, droop: 0, lean: 0, lift: 0, bounce: 0, yaw: 0 };
 const deg2 = Math.PI / 180;
 const face = (o: Partial<FacePose>): FacePose => ({ ...NEUTRAL_FACE, w: 1, ...o });
 const FACES: Record<Axis, FacePose> = {
@@ -758,6 +764,14 @@ const PORTRAIT_FACES: Record<Axis, FacePose> = {
   afraid: { ...FACES.afraid, worry: 1, elh: 1.45, erh: 1.45, jaw: .16, droop: .49, lean: -.052 },
   sad: face({ droop: .65, lidTop: .53, pitch: -7 * deg2, lift: -.019, lookY: -.28, lookW: .52 }),
   surprise: face({ elh: 1.16, erh: 1.16, eyeScale: 1.115, lean: -.045, pitch: 2.1 * deg2 }),
+};
+
+// Blend the lip shape with the rest of the expression. The Alloy plate
+// keeps its smaller range of motion.
+const PEOPLE_FACES: Record<Axis, FacePose> = {
+  ...PORTRAIT_FACES,
+  curious: { ...PORTRAIT_FACES.curious, jaw: .2, round: .27, erh: 1.47 },
+  surprise: { ...PORTRAIT_FACES.surprise, jaw: .33, round: .3, elh: 1.26, erh: 1.26, eyeScale: 1.14 },
 };
 
 class Prog {
@@ -850,10 +864,10 @@ export class BroskiScene {
   private mouthPreference = false;
   get mouthOn(): boolean { return this.styleId !== "baymax" && (this.isPortrait || this.mouthPreference); }
   get fixedMouth(): boolean { return this.isPortrait || this.styleId === "baymax"; }
-  material = { layer: 0, previous: 0, start: 0 };
+  material = { layer: 0, previous: 0, start: 0, parts: 0, meshReveal: 1 };
   portraitLight?: import("./portrait-light").PortraitLight;
-  setMaterial(layer: number, sweep = false): void {
-    this.material = { layer, previous: sweep ? this.material.layer : layer, start: this.time };
+  setMaterial(layer: number, sweep = false, parts = 0): void {
+    this.material = { layer, parts, meshReveal: 1, previous: sweep ? this.material.layer : layer, start: this.time };
   }
   assist: AssistState | null = null; bgOn = false;
   private stateStart = 0; private talkUntil = 0; private voiceLevel: number | null = null;
@@ -952,6 +966,7 @@ export class BroskiScene {
 
   // ----- public API -----
   get isPortrait(): boolean { return this.styleId === "person" || this.styleId === "alloy"; }
+  private get facePoses() { return this.styleId === "person" ? PEOPLE_FACES : this.styleId === "alloy" ? PORTRAIT_FACES : FACES; }
   private get portrait(): PersonParams { return this.styleId === "alloy" ? ALLOY_PARAMS : this.personP; }
   private palette: "mood" | "orb" | "custom" = "mood";
   get moodColoursOn(): boolean { return this.styleId === "feelings" && this.palette === "mood"; }
@@ -974,7 +989,7 @@ export class BroskiScene {
       else this.syncView();
     }
     this.canvas.removeAttribute("data-loading-person");
-    if (id !== "person") this.setMaterial(0);
+    if (id !== this.styleId) this.setMaterial(0);
     if ((id === "alloy") !== (this.styleId === "alloy")) this.realDirty = this.personDirty = true;
     const wasPortrait = this.isPortrait;
     const entering = id === "baymax" && this.styleId !== id;
@@ -1033,7 +1048,7 @@ export class BroskiScene {
     if (total > 1) for (const f of Object.keys(m) as FeelingId[]) m[f] = (m[f] ?? 0) / total;
     this.mix = m;
     const w = Math.min(1, total), calmW = 1 - w;
-    const faces = this.isPortrait ? PORTRAIT_FACES : FACES;
+    const faces = this.facePoses;
     const mf = { ...NEUTRAL_FACE }; for (const key of FACE_KEYS) mf[key] = faces.calm[key] * calmW;
     for (const [f, v] of Object.entries(m) as [FeelingId, number][]) { const fp = faces[FEELING_FACE[f]]; for (const key of FACE_KEYS) mf[key] += fp[key] * v; }
     this.mixFace = mf;
@@ -1387,8 +1402,10 @@ export class BroskiScene {
       const part = peak * peak * (3 - 2 * peak);
       this.fw.mouthSmileRight *= .97 - .055 * (1 - peak);
       if (!this.isTalking() && this.voiceLevel === null && !lips) {
-        const jaw = this.portrait.smile === 0 ? 0 : this.portrait.smile === 2 ? .185 : .122;
+        const jaw = this.portrait.smile === 0 ? 0 : this.portrait.smile === 2 ? .21 : .122;
         this.fw.jawOpen = Math.max(this.fw.jawOpen, part * jaw);
+        if (fc.round > .001) this.fw.mouthFunnel = fc.round;
+        if (this.portrait.smile === 2) this.fw.mouthStretch = .16 * part;
         if (fc.snarl > .001) this.fw.mouthStretch = .49 * fc.snarl;
         this.fw.eyeSquintLeft = Math.max(this.fw.eyeSquintLeft, .14 * part);
         this.fw.eyeSquintRight = Math.max(this.fw.eyeSquintRight, .13 * part);
@@ -1564,7 +1581,7 @@ export class BroskiScene {
       this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
     }
     if (!still && time >= this.nextSaccade) { this.saccade = [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.36]; this.nextSaccade = time + 0.6 + Math.random() * 1.8; }
-    const faces = this.isPortrait ? PORTRAIT_FACES : FACES;
+    const faces = this.facePoses;
     const fT = this.angryActive ? faces.anger : this.mixFace ?? faces[this.faceId];
     const fc = this.faceCur; const fk = 1 - Math.exp(-dt * 14);
     for (const key of FACE_KEYS) fc[key] += (fT[key] - fc[key]) * fk;
@@ -1847,7 +1864,7 @@ export class BroskiScene {
     const melt = p.melt;
 
     if (this.bodyMode() === "2d") {
-      gl.disable(gl.DEPTH_TEST); const f = this.flat; f.use();
+      gl.disable(gl.DEPTH_TEST); const f = this.flat; f.use(); f.f("uParts", this.material.parts);
       const bc = [a0[0], a0[1] + 0.19 * unit];
       const neckPx = proj2px(neckW[0], neckW[1], neckW[2]);
       f.v2("uRes", W, H); f.v2("uCenter", bc[0], bc[1]); f.f("uUnit", unit);
@@ -1859,7 +1876,7 @@ export class BroskiScene {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
     if (baymax) {
       const draw = this.baymax ??= createBaymax(gl,(vs,fs) => new Prog(gl,vs,fs));
-      draw({ vp, body: bodyM, eye: eyePos, time: this.time, pose: p, face: this.fw, mask: this.debugMask,
+      draw({ vp, body: bodyM, eye: eyePos, time: this.time, pose: p, face: this.fw, mask: this.debugMask, parts: this.material.parts,
         wave: this.arms.wave.value, swing: this.arms.swing.value, hug: this.arms.hug.value,
         bump: this.arms.bump.value, open: this.arms.open.value,
         speech: this.voiceLevel ?? (this.isTalking() ? this.fx.mouthOpen : this.track?.jaw ?? 0), state: this.assist });
@@ -1889,12 +1906,12 @@ export class BroskiScene {
     } else {
     // Compile the extra materials only when this look is first requested.
     const visor = this.styleId === "visor" ? (this.visor ??= {
-      head: new Prog(gl, HEAD_VS, VISOR_FS),
-      body: new Prog(gl, BODY_VS, VISOR_BODY_FS),
+      head: new Prog(gl, HEAD_VS, VISOR_FS.replace("// PARTS", PARTS_GLSL)),
+      body: new Prog(gl, BODY_VS, VISOR_BODY_FS.replace("// PARTS", PARTS_GLSL)),
       mesh: this.upload(gridMesh(104, 144, visorSurface, true, true, true)),
     }) : null;
     if (this.bodyMode() === "3d") {
-      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); const b = visor?.body ?? this.body; b.use();
+      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); const b = visor?.body ?? this.body; b.use(); b.f("uParts", this.material.parts);
       b.m4("uVP", vp); b.v3("uCam", eyePos); b.m4("uBodyM", bodyM);
       b.v4("uMotion", neckW[0], neckW[2] - 0.02, p.bodyShift, p.breath); b.f("uMelt", melt);
       b.v3("uHeadRot", [p.yaw, p.pitch, p.roll]); b.v3("uHeadT", [0, p.lift, p.lean]); b.v3("uPivot", pivot);
@@ -1905,7 +1922,7 @@ export class BroskiScene {
       gl.bindVertexArray(this.bodyMesh.vao); gl.drawElements(gl.TRIANGLES, this.bodyMesh.count, gl.UNSIGNED_INT, 0);
     }
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
-    const h = visor?.head ?? this.head; h.use();
+    const h = visor?.head ?? this.head; h.use(); h.f("uParts", this.material.parts);
     h.m4("uVP", vp); h.m4("uModel", model); h.v3("uCam", eyePos); h.f("uTime", this.debugPose ? 7.3 : this.time);
     gl.uniform3fv(h.l("uStops"), this.stopsArr());
     h.v3("uEyeC", L.c.eye); h.v3("uGlowC", L.c.glow);

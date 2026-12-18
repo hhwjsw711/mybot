@@ -27,6 +27,24 @@ interface SpeechRec {
 }
 type SRCtor = new () => SpeechRec;
 
+interface ReplySource { title: string; url: URL }
+
+// Keep a malformed citation from breaking the spoken reply.
+function replySources(value: unknown): ReplySource[] {
+  const sources: ReplySource[] = [];
+  if (!Array.isArray(value)) return sources;
+  for (const item of value) {
+    if (typeof item?.url !== "string" || typeof item.title !== "string" || !item.title.trim()) continue;
+    let url: URL;
+    try { url = new URL(item.url); } catch { continue; }
+    if (url.protocol !== "https:" || url.username || url.password) continue;
+    if (sources.some(source => source.url.href === url.href)) continue;
+    sources.push({ title: item.title.trim(), url });
+    if (sources.length === 3) break;
+  }
+  return sources;
+}
+
 export interface LiveDebug { hub: CamHub; setMimic: (on: boolean) => void; mimicState: () => "off" | "starting" | "on"; voice: Voice; earOn: () => boolean; recalibrate: () => void; metrics: () => MimicMetrics; camera: () => string; ear: () => string; lastReply: () => string; phase: () => string; source: () => string; voiceState: () => string; voiceLog: () => string[]; recStats: () => { made: number; recycles: number; running: boolean; alive: boolean; unstuck: number }; timings: () => Record<string, number>; reply: (t: string) => string; feelingFor: (t: string) => FeelingId;
   setDirectFit: (enabled: boolean) => void; setSmoothing: (value: number) => void;
   /** 1.25.13: the user's expression from Copy face (labels and numbers only), and what was last sent to Chat */
@@ -48,6 +66,25 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   let capTimer = 0, fadeTimer = 0, revealTimer = 0, lastYou = "";
   let words: { el: HTMLElement; end: number }[] = [], revealIdx = 0, revealOn = false;
   const youEl = $("liveyou");
+  const sourceRow = $("livesources");
+  // The links outlive the caption fade, but only for the current answer.
+  function setSources(sources: ReplySource[] = []): void {
+    if (!sources.length && sourceRow.hidden) return;
+    sourceRow.replaceChildren(...sources.map(({ title, url }) => {
+      const link = document.createElement("a");
+      const domain = url.hostname.replace(/^www\./, "");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.referrerPolicy = "no-referrer";
+      link.textContent = domain;
+      link.title = title;
+      link.setAttribute("aria-label", `${domain}, ${title} (opens in a new tab)`);
+      return link;
+    }));
+    sourceRow.hidden = !sources.length;
+  }
+
   function paintText(text: string, kind: string): void {
     words = []; revealIdx = 0; revealOn = false;
     if (kind === "bot") {
@@ -64,6 +101,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   function caption(text: string, kind: "info" | "you" | "bot" | "warn" = "info", ms = 0): void {
     clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer);
+    setSources();
     paintText(text, kind);
     bar.dataset.kind = kind; bar.dataset.faded = "0"; bar.hidden = false;
     bar.classList.remove("in"); void bar.offsetWidth; bar.classList.add("in");
@@ -71,7 +109,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (ms > 0) capTimer = window.setTimeout(() => { if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }, ms);
   }
   function fadeCaption(): void { bar.dataset.faded = "1"; }
-  function hideCaption(): void { clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
+  function hideCaption(): void { setSources(); clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
   /** Light up the words up to character index n (the last line stays in view; older lines roll up). */
   function revealTo(n: number): void {
     if (!words.length) return;
@@ -526,6 +564,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   /** Keep a live mic open through the press, or interrupt playback and start listening. */
   function pttStart(from: "touch" | "pointer" | "space"): void {
     if (pttHold || pttConcluding || !SR || !earOn || phase === "off" || say.classList.contains("on")) return;
+    setSources();
     failCount = 0; deniedCount = 0; deadRecycles = 0; startFails = 0; quickEnds = 0; audioWaits = 0; pttRestarts = 0;
     if (speaking || phase === "thinking" || voice.playing || (synth && (synth.speaking || synth.pending))) {
       pending?.abort(); pending = null;
@@ -675,6 +714,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       waiting: () => phase === "thinking",
       hearing() {
         if (current !== mic) return;
+        setSources();
         if (phase !== "listening") stopSpeaking();
         micStatus = "Hearing you"; refreshMic();
       },
@@ -788,7 +828,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     const prefix = held ? lastInterim : "";
     r.lang = navigator.language || "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
     r.onstart = r.onaudiostart = () => { if (mine()) { recAlive = true; deadRecycles = 0; startFails = 0; } };
-    r.onspeechstart = () => { if (!mine()) return; recAlive = true; deadRecycles = 0; if (phase === "listening") { heard = true; setState("listening"); } };
+    r.onspeechstart = () => { if (!mine()) return; recAlive = true; deadRecycles = 0; if (phase === "listening") { setSources(); heard = true; setState("listening"); } };
     r.onresult = (e) => {
       if (!mine()) return;               // an old recogniser
       recAlive = true; failCount = 0; deniedCount = 0; deadRecycles = 0; quickEnds = 0;
@@ -921,6 +961,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   /** Barge-in: stop Broski mid-reply (or while he is still thinking) and listen again right away. */
   function stopSpeaking(gesture = false): void {
     if (!speaking && phase !== "thinking") return;
+    setSources();
     pending?.abort(); pending = null;
     if (speaking) stamp("replyDone");
     turn++; voice.stop(); devStop(); if (synth) synth.cancel(); scene.setVoiceSource(null);
@@ -952,9 +993,10 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (has(/ (you're|you are|you look|ur) (so |really |very )?(cute|cool|awesome|great|amazing|smart|nice|adorable|funny|the best)|love you|good (job|bot)|well done/)) return as("warm", "smile", pick(["Aww, thank you! That made my glow brighter.", "You're making me blush. Thank you!"]));
     if (has(/ (i'm|i am|i feel|feeling) (so |really |very |kind of |a bit )?(sad|down|tired|lonely|upset|depressed|bad|awful|stressed|anxious)/)) return as("warm", "tilt", pick(["I'm sorry you're feeling that way. Want to tell me about it?", "That sounds hard. I'm right here with you."]));
     if (has(/ (i'm|i am|i feel|feeling) (so |really |very )?(happy|great|good|excited|awesome|amazing|fantastic|wonderful)/)) return as("delighted", "smile", pick(["Yay, that's wonderful to hear!", "That's awesome! Your good mood is contagious."]));
+    if (has(/ (weather|forecast|news|stocks?|scores?|price of|search|google|look up|latest)\b/)) return as("unsure", "tilt", "Web search is unavailable right now. Please try again in a moment.");
     if (has(/ how are (you|u)|how's it going|how is it going|how do you feel|what's up|whats up|sup /)) return as("delighted", "nod", pick(["I'm feeling bright and bouncy, thanks for asking! How about you?", "Pretty great, my glow is fully charged. How are you?"]));
     if (has(/ (what's|what is) your name|who are you|what are you /)) return as("warm", "smile", "I'm Avatar, a 3D assistant in your browser.");
-    if (has(/ what can you do|what do you do| help | how does this work/)) return as("curious", "nod", "I can mirror your face with the camera, chat about feelings, tell jokes, and follow face commands like \"smile\", \"look up\" or \"be mad\". I can't look things up yet. Try asking for a joke, or tell me how you feel!");
+    if (has(/ what can you do|what do you do| help | how does this work/)) return as("curious", "nod", "I can mirror your face with the camera, chat about feelings, tell jokes, and follow face commands like \"smile\" or \"look up\". Web search is unavailable right now.");
     if (has(/ joke|make me laugh|something funny/)) return as("delighted", "winkRight", pick(["Why did the robot go on vacation? It needed to recharge its batteries!", "I told my computer a joke about UDP. I'm not sure it got it.", "Why don't skeletons fight each other? They don't have the guts."]));
     if (has(/ thank/)) return as("warm", "nod", pick(["You're welcome!", "Anytime!"]));
     if (has(/ (bye|goodbye|see you|good night|goodnight) /)) return as("warm", "smile", "Bye for now! I'll be right here.");
@@ -962,7 +1004,6 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (has(/ (hi|hello|hey|heya|hiya|yo|howdy|good (morning|afternoon|evening)) /)) return as("delighted", "smile", pick(["Hey! Good to see you.", "Hi there! What's up?", "Hello! I'm all ears."]));
     if (has(/ (who|what) (made|built|created|programmed) you|who's your (maker|creator)|where are you from/)) return as("warm", "smile", "I was built by Wayne Sutton as a little 3D playground on Convex. I live right here in your browser.");
     if (has(/ how old are you|when were you (born|made)| your age /)) return as("curious", "tilt", "I'm brand new, just a few days old, but I feel pretty bright for my age!");
-    if (has(/ (weather|forecast|news|stock|score|price of|search for|google|look up the|latest) /)) return as("unsure", "tilt", pick(["I can't look things up yet, so I'd only be guessing. I can tell a joke or chat about how you feel, though.", "I don't have the internet in my head yet, sorry! Ask me for a joke or tell me about your day."]));
     const m = analyze(text);
     if (m.axis === "sad") return as("warm", "tilt", "That sounds rough. I'm listening.");
     if (m.axis === "anger" || m.axis === "furious") return as("unsure", "tilt", "I can tell that's frustrating. Want to talk it through?");
@@ -1006,7 +1047,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   // ---------------- the brain (1.25.6): POST /api/chat -> Convex AI Gateway (a cheap Gemini model); the built-in responder answers when it is unavailable ----------------
   const hist: { role: "user" | "assistant"; text: string }[] = [];   // this Chat session's turns, newest last (the last 6 go to the model)
   let chatCoolUntil = 0, replySource = "none";
-  interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null }
+  interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null; sources: ReplySource[] }
   const FEEL_IDS = FEELINGS.map((f) => f.id as string);
   async function askBrain(text: string): Promise<Brain | null> {
     if (performance.now() < chatCoolUntil) return null;
@@ -1027,14 +1068,14 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
         logV("model http " + res.status);
         return null;
       }
-      const j = (await res.json()) as { reply?: unknown; feeling?: unknown; gesture?: unknown; pad?: unknown };
+      const j = (await res.json()) as { reply?: unknown; feeling?: unknown; gesture?: unknown; pad?: unknown; sources?: unknown };
       if (typeof j.reply !== "string" || !j.reply.trim()) return null;
       let feeling = typeof j.feeling === "string" && FEEL_IDS.includes(j.feeling) ? (j.feeling as FeelingId) : null;
       // 1.25.13: the model may also give its feeling as a PAD point; with no named feeling, the nearest one is used
       const pv = Array.isArray(j.pad) && j.pad.length === 3 && j.pad.every((x) => typeof x === "number" && Number.isFinite(x)) ? (j.pad as number[]) : null;
       const pad: Pad | null = pv ? { p: Math.max(-1, Math.min(1, pv[0])), a: Math.max(-1, Math.min(1, pv[1])), d: Math.max(-1, Math.min(1, pv[2])) } : null;
       if (!feeling && pad) feeling = nearestFeeling(pad);
-      return { reply: j.reply.trim().slice(0, 300), feeling, gesture: typeof j.gesture === "string" ? (j.gesture as GestureId) : null, pad };
+      return { reply: j.reply.trim().slice(0, 300), feeling, gesture: typeof j.gesture === "string" ? (j.gesture as GestureId) : null, pad, sources: replySources(j.sources) };
     } catch { logV("model " + (ctl.signal.aborted ? "timed out" : "network error")); return null; }
     finally { clearTimeout(timer); }
   }
@@ -1082,7 +1123,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const f = it ? it.feeling : rm.axis !== "neutral" ? rm.feeling : heardMood.feeling;
       scene.setFeeling(f); const g = it ? it.gesture : rm.gesture; if (g) scene.perform(g);
     }
-    await speak(reply, pre, my, capText);
+    await speak(reply, pre, my, capText, brain?.sources);
     if (my !== turn) return;            // stopped or replaced while speaking
     endReveal();
     replyBusy = false; domCur = null; domCaption = false;
@@ -1092,10 +1133,17 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   /** Speak with ElevenLabs when it is on and works; otherwise (or on any failure) use the browser's own voice.
    *  Broski stays in "thinking" until sound really starts; only then the caption, the speaking state and the mouth begin together. */
-  async function speak(text: string, pre?: Promise<ArrayBuffer | null> | null, my = turn, capText?: string): Promise<void> {
+  async function speak(text: string, pre?: Promise<ArrayBuffer | null> | null, my = turn, capText?: string, sources?: ReplySource[]): Promise<void> {
     speaking = true; pauseRec(); setEarUi(); setState("thinking"); if (phase !== "off") setPhase("thinking"); else if (stopBtn) stopBtn.hidden = false;
-    const onStart = (): void => { stamp("audioStart"); if (earOn) setPhase("speaking"); setState("speaking"); const shown = capText ?? text; caption(shown, "bot"); startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi(); };
     const stale = (): boolean => my !== turn;
+    const onStart = (): void => {
+      if (stale()) return;
+      stamp("audioStart"); if (earOn) setPhase("speaking"); setState("speaking");
+      const shown = capText ?? text;
+      caption(shown, "bot");
+      setSources(sources);
+      startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi();
+    };
     if (pre || voice.wants()) {
       const data = await (pre ?? voice.fetchAudio(text.slice(0, 300)));
       logV("TTS " + (voice.timings.fetch ?? 0) + " ms");

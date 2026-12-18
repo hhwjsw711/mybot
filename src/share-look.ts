@@ -1,0 +1,115 @@
+import { COLOR_KEYS, FEELINGS, STYLES, SWATCHES, type AvatarScene, type StyleId } from "./engine";
+import { encodePerson } from "./person-params";
+import type { BgLayer } from "./backgrounds";
+
+// Keep existing links and saved style IDs working alongside the public names.
+export function sharedStyle(name: string | null): StyleId | undefined {
+  if (name === "gloss") return "broski";
+  if (name === "flat") return "joystick";
+  if (name === "people") return "person";
+  if (name === "glow") return "visi";
+  if (name === "orb") return "orb";
+  return STYLES.find(style => style.id === name)?.id;
+}
+
+const surface = ["gloss", "shading", "glowAmt"] as const;
+type ShareVisi = (params: URLSearchParams) => void;
+
+// Apply only known visual controls. A shared look never starts a live mode.
+export function applyLook(scene: AvatarScene, params: URLSearchParams): void {
+  const mood = params.get("mood");
+  const feeling = FEELINGS.find(f => f.id === mood);
+  if (feeling || mood === "none") scene.setFeeling(feeling?.id ?? null);
+  if (params.get("view") === "full") scene.showBody(true);
+  const mouth = params.get("mouth");
+  if (!scene.fixedMouth && (mouth === "on" || mouth === "off")) scene.setMouth(mouth === "on");
+
+  const swatch = SWATCHES.find(s => s.name === params.get("swatch"));
+  if (swatch && !scene.orbOn) scene.applySwatch(swatch);
+  for (const { key } of COLOR_KEYS) {
+    const hex = params.get("c_" + key);
+    if (hex && /^[0-9a-f]{6}$/i.test(hex) && (!scene.orbOn || key === "bg")) scene.setColor(key, "#" + hex);
+  }
+  for (const key of surface) {
+    const raw = params.get(key);
+    if (!raw || !/^\d(\.\d{1,2})?$/.test(raw)) continue;
+    const value = Number(raw);
+    if (value <= (key === "glowAmt" ? 1.4 : 1)) scene.setNum(key, value);
+  }
+}
+
+function lookUrl(scene: AvatarScene, bg: BgLayer, embed: boolean, shareVisi: ShareVisi): URL {
+  // Start fresh so the host page's URL, debug flags, chat and free text never carry over.
+  const url = new URL(embed ? "/embed.html" : "/", location.origin);
+  const def = STYLES.find(s => s.id === scene.styleId)!;
+  const params = url.searchParams;
+  params.set("style", scene.orbOn ? "orb" : scene.styleId === "person" ? "people" : def.name.toLowerCase());
+  params.set("mood", scene.selectedMood ?? "none");
+  params.set("bg", bg.on ? bg.def.id : "off");
+  if (bg.on) bg.shareOptions(params);
+  if (!scene.fixedMouth) params.set("mouth", scene.mouthOn ? "on" : "off");
+  if (scene.showingBody) params.set("view", "full");
+  if (scene.styleId === "person") url.hash = "p=" + encodePerson(scene.getPerson()) + "&l=r";
+  if (scene.styleId === "visi") shareVisi(params);
+
+  const colors = scene.getColors();
+  const defaults = { ...def.colors, headStart: def.colors.s0, headMid: def.colors.s2, headEnd: def.colors.s4 };
+  // Applying a swatch also recalculates gradient stops, so leave the original finish intact.
+  const custom = scene.styleId === "feelings" && !scene.moodColoursOn && !scene.orbOn;
+  const changed = custom || COLOR_KEYS.some(({ key }) => colors[key] !== defaults[key]);
+  const swatch = changed && SWATCHES.find(s => COLOR_KEYS.every(({ key }) => s.colors[key] === colors[key]));
+  if (swatch && !scene.moodColoursOn && !scene.orbOn) {
+    params.set("swatch", swatch.name);
+  } else {
+    for (const { key } of COLOR_KEYS) {
+      if (scene.orbOn && key !== "bg") continue;
+      if (scene.moodColoursOn && key.startsWith("head")) continue;
+      if (custom || colors[key] !== defaults[key]) params.set("c_" + key, colors[key].slice(1));
+    }
+  }
+  for (const key of surface) {
+    const value = scene.getNum(key);
+    if (scene.orbOn || value !== (def.nums[key] ?? 0)) params.set(key, String(value));
+  }
+  return url;
+}
+
+function embedCode(url: URL): string {
+  const frame = document.createElement("iframe");
+  frame.title = "Avatar";
+  frame.src = url.href;
+  frame.loading = "lazy";
+  frame.referrerPolicy = "no-referrer";
+  frame.allow = "camera 'none'; microphone 'none'";
+  frame.style.cssText = "border:0;width:100%;height:400px";
+  return frame.outerHTML;
+}
+
+export function initShareLook(scene: AvatarScene, bg: BgLayer, shareVisi: ShareVisi): void {
+  if (location.hash === "#share" || location.hash === "#costs") {
+    document.querySelector<HTMLDetailsElement>("#guide")!.open = true;
+    if (location.hash === "#costs") document.querySelector<HTMLDetailsElement>("#costs")!.open = true;
+    const target = document.getElementById(location.hash.slice(1))!;
+    requestAnimationFrame(() => target.scrollIntoView());
+  }
+  const status = document.getElementById("share-status")!;
+  const output = document.querySelector<HTMLTextAreaElement>("#share-output")!;
+  async function copy(embed: boolean) {
+    const url = lookUrl(scene, bg, embed, shareVisi);
+    const text = embed ? embedCode(url) : url.href;
+    output.hidden = true;
+    status.textContent = "";
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = embed ? "Embed code copied." : "Look link copied.";
+    } catch {
+      status.textContent = "Select and copy the text below.";
+      output.value = text;
+      output.hidden = false;
+      output.focus();
+      output.select();
+    }
+  }
+  document.getElementById("copy-look")!.onclick = () => copy(false);
+  document.getElementById("copy-embed")!.onclick = () => copy(true);
+}

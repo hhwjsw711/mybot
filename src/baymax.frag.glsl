@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+#include <parts>
 uniform vec3 uEye;
 uniform vec4 uLife, uAction, uEyes, uLids, uLamp;
 in vec3 vLocal, vPosition, vWorld, vNormal, vHead;
@@ -14,7 +15,7 @@ float ink(float d) {
 
 // The line and both dots are printed on the curved face. Keep the bridge
 // attached through a wink, and turn a smile into two small happy arcs.
-float expression(vec2 p) {
+vec2 expression(vec2 p) {
   float bridgeBlink=mix(uLids.x,uLids.y,smoothstep(-.29,.29,p.x));
   float blink=p.x<0. ? uLids.x : uLids.y;
   float wide=p.x<0. ? uEyes.x : uEyes.y;
@@ -33,7 +34,7 @@ float expression(vec2 p) {
   float dotEye=ink((length(q)-r)*height);
   float bridgeDrop=.013*(1.-max(bridgeBlink,smile*.87));
   float bridge=ink(max(abs(p.y+bridgeDrop)-.0068,p.x-.294));
-  return max(dotEye,bridge);
+  return vec2(dotEye,bridge);
 }
 
 float contact() {
@@ -87,21 +88,25 @@ void main() {
   c+=vec3(.165,.156,.136)*rim;
   c+=vec3(.083,.042,.024)*pow(max(0.,-n.y),3.);
   c*=contact();
+  // Use the mesh's part IDs and the actual printed marks, including during a wink.
+  vec3 tint=part==0. ? partBody : part==1. ? partHead : part==2. ? partTrim : partHair;
   if(part==1. && vLocal.z>0.) {
-    float mask=expression(vLocal.xy);
-    c=mix(c,vec3(.015,.014,.021)+.016*soft,mask);
+    vec2 marks=expression(vLocal.xy);
+    c=mix(c,vec3(.015,.014,.021)+.016*soft,max(marks.x,marks.y));
+    tint=mix(mix(tint,partTrim,marks.y),partEyes,marks.x);
   } else if(part==2.) {
     vec2 p=(vLocal.xy-vec2(.55,-1.112))/vec2(.89,.943);
     float notch=.033-.061*smoothstep(.055,.119,abs(p.x));
     float line=p.y-notch;
     float edge=length(p);
     c*=.985-.11*ink(abs(line)-.0055)+.058*ink(abs(line+.011)-.004);
-    c=mix(c, mix(vec3(.14,.8,.98),vec3(1.,.28,.15),uLamp.y),
-      uLamp.x*(.26+.67*max(ink(abs(line)-.011),ink(abs(edge-.169)-.009))));
+    float lamp=max(ink(abs(line)-.011),ink(abs(edge-.169)-.009));
+    c=mix(c, mix(vec3(.14,.8,.98),vec3(1.,.28,.15),uLamp.y),uLamp.x*(.26+.67*lamp));
+    tint=mix(tint,partMouth,lamp);
   } else if(part==5.) {
     // The thin welded seam wraps all the way around each foot.
     float seam=vLocal.y+6.29-.043*vLocal.z;
     c*=1.-.064*ink(abs(seam)-.006)+.044*ink(abs(seam-.015)-.008);
   }
-  color=vec4(c,1.);
+  color=vec4(partTint(c,tint),1.);
 }

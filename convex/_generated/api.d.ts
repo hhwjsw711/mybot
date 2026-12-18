@@ -10,6 +10,7 @@
 
 import type * as chat from "../chat.js";
 import type * as http from "../http.js";
+import type * as search from "../search.js";
 import type * as tts from "../tts.js";
 
 import type {
@@ -21,6 +22,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   chat: typeof chat;
   http: typeof http;
+  search: typeof search;
   tts: typeof tts;
 }>;
 

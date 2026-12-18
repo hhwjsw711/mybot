@@ -53,9 +53,16 @@ function setup() {
     if(url==="/api/chat"){
       chats.push(JSON.parse(opt.body).messages.at(-1).text);
       await new Promise(r=>setTimeout(r,window.think||260));
-      return Response.json({reply:"I can hear you.",feeling:"warm"});
+      const sources=chats.length===1 ? [
+        {url:"javascript:alert(1)",title:"Invalid"},
+        {url:"https://science.nasa.gov/mars/moons/",title:"Mars moons"},
+        {url:"https://science.nasa.gov/mars/moons/",title:"Duplicate"},
+        {url:"https://en.wikipedia.org/wiki/Mars",title:"Mars"},
+        {url:"https://www.planetary.org/worlds/mars",title:"Mars facts"},
+      ] : [];
+      return Response.json({reply:"I can hear you.",feeling:"warm",sources});
     }
-    if(url==="/api/tts") replies++;
+    if(url==="/api/tts") { replies++; window.spoken=JSON.parse(opt.body).text; }
     return original(url,opt);
   };
   addEventListener("DOMContentLoaded",()=>{
@@ -167,11 +174,16 @@ async function suite(phone){
         await shot("thinking");
         await act("releaseSTT()");
         await state("speaking");
+        await check("safe citations",`livesources.childElementCount===3 && [...livesources.children].every(a=>
+          a.protocol==='https:' && a.rel.includes('noopener') && a.referrerPolicy==='no-referrer'
+          && a.getBoundingClientRect().height>=44 && a.getBoundingClientRect().right<=innerWidth)`);
+        await check("only the reply is spoken","spoken==='I can hear you.'");
         await shot("speaking");
         await act("window.freezeSpeech=false;broskiLive.voice.resume()");
       }
       await until("replies>="+i);
       await state("listening");
+      await check("links follow the current answer "+i,"livesources.hidden==="+(i!==1));
       await check("spoken turn "+i,"streams.length===1&&sr===0&&chats.length==="+i+"&&replies==="+i+"&&clips.at(-1).join()==='16000,32044,audio/wav'");
     }
     await check("three automatic responses","broskiLive.voiceLog().filter(x=>x.includes('speaking > listening')).length===3");
@@ -290,7 +302,7 @@ async function suite(phone){
       await act("document.querySelector('#styles [data-style="+style+"]').click()",150);
       const portrait = style === "person" || style === "alloy";
       await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax"} &&
-        el('materials').hidden===${!portrait} && el('breakdown').hidden===${style!=="person"} &&
+        !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
         document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
         [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&

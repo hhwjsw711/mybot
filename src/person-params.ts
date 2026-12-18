@@ -6,7 +6,7 @@ export const P_DEFS = [
   ["eyeColor", 9, 0], ["eyeSize", 100, 50], ["eyeSpacing", 100, 50], ["iris", 100, 50], ["eyeShape", 2, 0],
   ["brow", 5, 1], ["browColor", 10, 0], ["browThick", 100, 50], ["browHeight", 100, 50],
   ["noseSize", 100, 45], ["noseWidth", 100, 50], ["mouthWidth", 100, 50], ["lips", 100, 50], ["lipColor", 10, 0],
-  ["hair", 16, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
+  ["hair", 17, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
   ["glasses", 5, 0], ["frame", 7, 0], ["tint", 5, 0],
   ["hat", 4, 0], ["hatColor", 7, 0],
   ["age", 100, 35],
@@ -80,7 +80,7 @@ export const HATC = ["#23314f", "#b83a32", "#d49a2a", "#2f5a3c", "#1c1c1e", "#ee
 export const HATC_NAMES = ["Navy", "Red", "Mustard", "Forest", "Black", "Cream", "Leather", "Sky"];
 export const SHIRT = ["#f1efe9", "#9a9ca1", "#2a2a2d", "#26324f", "#c43d34", "#d6a032", "#3a6b4a", "#79aee0", "#a896d8", "#f08b6e"];
 export const SHIRT_NAMES = ["White", "Grey", "Black", "Navy", "Red", "Mustard", "Forest", "Sky", "Lavender", "Coral"];
-export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part", "Cascade", "Pixie", "Tucked", "Low pony"];
+export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part", "Cascade", "Pixie", "Tucked", "Low pony", "Low bun"];
 export const FACIAL_HAIR = ["None", "Mustache", "Trimmed", "Full beard"];
 export const BROW_STYLES = ["Straight", "Arched", "Soft", "Bold", "Angled", "Thin"];
 export const EYE_SHAPES = ["Round", "Almond", "Soft"];
@@ -89,6 +89,13 @@ export const HATS = ["None", "Baseball cap", "Beanie", "Flight cap", "Sun hat"];
 
 // Keep preset values independent of saved slots, and create a fresh editable copy on selection.
 export const portraits: Record<string, Partial<PersonParams>> = {
+  Zuri: {
+    age: 31, skin: 10, under: 55, blush: 31, complexion: 86, stylize: 27,
+    hair: 17, hairColor: 0, brow: 1, browHeight: 51, browThick: 29,
+    width: 56, length: 50, jaw: 42, jawAngle: 39, chin: 46, cheeks: 54, ridge: 32, bridge: 39,
+    eyeColor: 1, eyeSize: 54, eyeShape: 1, eyeSpacing: 50, iris: 48, liner: 71,
+    noseSize: 42, noseWidth: 71, lips: 79, mouthWidth: 67, lipGloss: 30, enamel: 48, shirt: 2, smile: 2,
+  },
   Vera: {
     age: 37, skin: 2, under: 42, blush: 45, complexion: 73, freckles: 6, stylize: 27,
     hair: 15, hairColor: 7, highlight: 3, browColor: 3, brow: 4, browHeight: 56, browThick: 40,

@@ -64,7 +64,7 @@ async function verify(width, height) {
     b = await open("?style=alloy");
     for (let i = 0; i < 200 && !b.realActive(); i++) await wait(65);
     check(b.styleId === "alloy" && b.realActive(), "Alloy ready");
-    check(get("#breakdown").hidden && get("#feelings-colour").hidden && get("#mouthtoggle").disabled &&
+    check(!get("#breakdown").hidden && !get("#portrait-light").hidden && get("#feelings-colour").hidden && get("#mouthtoggle").disabled &&
       get("#portrait-light > label").hidden && !get("#materials").hidden, "Alloy controls");
     b.setMouth(false);
     check(b.mouthOn, "permanent faceplate");

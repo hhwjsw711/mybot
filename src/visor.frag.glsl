@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+// PARTS
 in vec3 vObj, vNor, vWorld;
 uniform vec3 uCam, uEyeC;
 uniform vec4 uLook, uBlink, uGaze, uP1, uP2, uP3, uFace, uFx2, uMouth, uTint, uOrb, uRing;
@@ -108,6 +109,7 @@ void main(){
   color=mix(shell,color,smoothstep(-edgeAA,edgeAA,seam));
   color=mix(color,vec3(.008),cover(abs(seam)-.009,edgeAA));
   color+=vec3(.52,.58,.68)*(.25+.75*lit)*cover(abs(seam-.013)-.0028,edgeAA);
+  vec3 part=mix(partTrim,partHead,smoothstep(-edgeAA,edgeAA,seam));
   float emission=0.;
   if(vObj.z>.14) {
     // Both lenses sit directly in the shell, even when seen edge-on.
@@ -116,6 +118,7 @@ void main(){
     vec2 uv=(p-vec2(0.,upper?.188:-.436))/radius;
     float d=length(uv);
     if(d<1.14) {
+      part=mix(part,partEyes,cover(d-1.,aa/radius));
       vec3 lens=optic(uv,view,aa/radius,upper?1.:.68);
       color=mix(color,lens,cover(d-1.,aa/radius));
     }
@@ -124,6 +127,7 @@ void main(){
       float eyes=tile(face,-1.,aa)+tile(face,1.,aa);
       float voice=meter(face+vec2(0.,.147),aa);
       emission=eyes*uFx2.x+voice;
+      part=mix(mix(part,partEyes,clamp(eyes*uFx2.x,0.,1.)),partMouth,clamp(voice,0.,1.));
       color+=uEyeC*emission;
       // Status activity stays within the glass.
       float phase=atan(face.y,face.x+.000001);
@@ -138,7 +142,7 @@ void main(){
     color+=vec3(.84,.91,1.)*cover(line,aa)*(.52+.35*lit);
   }
   color=mix(color,uTint.rgb,clamp(uTint.a*(.08+.44*rim),0.,1.));
-  outColor=vec4(color*uFx2.z,1.);
+  outColor=vec4(partTint(color*uFx2.z,part),1.);
   if(uMask>.5)outColor=vec4(1.,0.,0.,1.);
   outEye=vec4(min(emission,1.),0.,0.,1.);
 }

@@ -30,7 +30,7 @@ export const BGS: BgDef[] = [
       { k: "size", l: "Dot size", t: "range", min: 0.6, max: 1.6, step: 0.05, def: 1 }, SPEED, REACT] },
   { id: "cyc", name: "Studio Cove", dark: false, line: "Soft infinity cove with a key-light pool and accent backlight.", react: "Backlight breathes with speech; lights dim on Thinking; red and green gels for error and done.",
     sw: "radial-gradient(ellipse at 50% 38%,#ffffff 0%,#e8e6e2 50%,#bdbab5 100%)",
-    ctl: [{ k: "tone", l: "Tone", t: "choice", o: ["Warm", "Cool", "Neutral"], def: 0 }, { k: "bl", l: "Backlight", t: "choice", o: ["Feeling", "Custom"], def: 0 },
+    ctl: [{ k: "tone", l: "Tone", t: "choice", o: ["Warm", "Cool", "Neutral", "Umber"], def: 0 }, { k: "bl", l: "Backlight", t: "choice", o: ["Feeling", "Custom"], def: 0 },
       { k: "blc", l: "Color", t: "color", def: "#4f9bff", show: ["bl", 1] }, { k: "glow", l: "Glow", t: "range", min: 0, max: 1.6, step: 0.05, def: 1 }, { k: "window", l: "Window light", t: "toggle", def: true }] },
   { id: "contour", name: "Contour Field", dark: true, line: "Topographic isolines drifting over deep green.", react: "Rings spread from the head while it talks.",
     sw: "repeating-radial-gradient(circle at 40% 60%,#0f3a30 0 5px,#d6e6c0 5px 6px),#06130f",
@@ -149,6 +149,30 @@ export class BgLayer {
   private u(n: string): WebGLUniformLocation | null { if (!this.loc.has(n)) this.loc.set(n, this.gl.getUniformLocation(this.prog, n)); return this.loc.get(n)!; }
   get def(): BgDef { return BGS[this.mode]; }
   val(c: Ctl, id = this.def.id): Val { const v = this.opts[id]?.[c.k]; return v === undefined ? c.def : v; }
+  // Shared looks override only the current backdrop for this session.
+  // Never export a free-text seed or write incoming parameters to storage.
+  shareOptions(params: URLSearchParams): void {
+    params.set("backdrop", "1");
+    for (const ctl of this.def.ctl) {
+      const value = this.val(ctl);
+      if (value !== ctl.def) params.set("b_" + ctl.k, String(value));
+    }
+  }
+  readOptions(params: URLSearchParams, mode: number): void {
+    if (params.get("backdrop") !== "1") return;
+    const def = BGS[mode];
+    const opts: Record<string, Val> = {};
+    for (const ctl of def.ctl) {
+      const raw = params.get("b_" + ctl.k);
+      if (!raw) continue;
+      const n = Number(raw);
+      if (ctl.t === "toggle" && (raw === "true" || raw === "false")) opts[ctl.k] = raw === "true";
+      if (ctl.t === "color" && /^#[0-9a-f]{6}$/i.test(raw)) opts[ctl.k] = raw;
+      if (ctl.t === "choice" && Number.isInteger(n) && n >= 0 && n < ctl.o.length) opts[ctl.k] = n;
+      if (ctl.t === "range" && n >= ctl.min && n <= ctl.max) opts[ctl.k] = n;
+    }
+    this.opts[def.id] = opts;
+  }
   num(k: string, fallback: number): number { const c = this.def.ctl.find((x) => x.k === k); return c ? Number(this.val(c)) : fallback; }
   setOpt(k: string, v: Val): void { const id = this.def.id; (this.opts[id] ??= {})[k] = v; this.saveOpts(); }
   resetOpts(): void { delete this.opts[this.def.id]; this.saveOpts(); }
@@ -351,8 +375,10 @@ export function initBackgrounds(scene: BroskiScene): BgLayer {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { setPanel(false); (btns[layer.mode] as HTMLElement | undefined)?.focus(); } });
   sw.addEventListener("click", () => apply(!layer.on));
   let saved: string | null = null; try { saved = localStorage.getItem(KEY); } catch { /* storage blocked */ }
-  const q = new URLSearchParams(location.search).get("bg"); if (q) saved = q;
+  const params = new URLSearchParams(location.search);
+  const q = params.get("bg"); if (q) saved = q;
   const si = BGS.findIndex((b) => b.id === saved);
+  if (q && si >= 0) layer.readOptions(params, si);
   if (si >= 0) { layer.set(true, si); } else { layer.mode = 0; layer.set(false); }
   setPanel(false); sync();
   // named palette tooltips

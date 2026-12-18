@@ -318,8 +318,9 @@ function tiedHair(card: CardFn, R: () => number, ey: number, clumps: Clumps, und
     card(pts, side, wid, rnd, layer);
   };
   const ellZ = (y: number, out: number): number => HC[2] - HR[2] * Math.sqrt(Math.max(0, 1 - ((y - HC[1]) / HR[1]) ** 2)) - out;
-  const tieY = st === "bun" ? crown-0.015 : ey+0.025;
-  const tie: V3 = [0, tieY, ellZ(tieY,st === "bun" ? 0.016 : 0.004)];
+  const lowBun = st === "lowbun";
+  const tieY = lowBun ? ey-0.023 : st === "bun" ? crown-0.015 : ey+0.025;
+  const tie: V3 = [0, tieY, ellZ(tieY,st === "ponytail" ? 0.004 : 0.016)];
   const layers = [0.0009, 0.0047], density = 15400*rootDensity();
   for (let f = 0; f < m; f++) {
     const vs = [Q[f * 4], Q[f * 4 + 1], Q[f * 4 + 2], Q[f * 4 + 3]]; const c = scl(vs.reduce((s, v) => add(s, fp3(v)), [0, 0, 0]), 0.25);
@@ -335,9 +336,23 @@ function tiedHair(card: CardFn, R: () => number, ey: number, clumps: Clumps, und
         if (li > 0 && R() < 0.25) continue;
         const lift = layers[li]*(0.83+0.38*R()); const pts: V3[] = [];
         const S = 14; const toT = sub(tie, p0); const projT = sub(toT, scl(nn, dot(toT, nn))); const flowT = clumps.direction(guide, p0, nn);
-        const field = dot(projT, projT) > 1e-8 ? tang(add(scl(norm(projT), 0.75), scl(flowT, 0.25)), nn) : flowT;   /* review: bias the arc toward the tie */
+        // Guide forehead locks over the crown and temple locks around it.
+        // A straight chord to the nape would cut through the skull.
+        const front = lowBun ? sstep(-.04,.05,p0[2]) : 0;
+        const toTie = .75-.3*front;
+        const field = dot(projT, projT) > 1e-8 ? tang(add(scl(norm(projT), toTie), scl(flowT, 1-toTie)), nn) : flowT;
         const target = add(tie, [(R() - 0.5) * 0.004, (R() - 0.5) * 0.004, 0]);
-        for (let k = 0; k < S; k++) { const t = k / (S - 1); const e = t * t * (3 - 2 * t); const q = add(add(scl(p0, 1 - e), scl(target, e)), scl(field, 0.012 * 4 * t * (1 - t) * (1 - t))); pts.push(pushOut(add(q, scl(nn, 0.0008 * (1 - t))), lift * (1 - 0.6 * t) + 0.0006)); }   // flow-biased arc to the tie, lifted off the scalp over the under-layer
+        const arch = front ? .055*(1-.64*sstep(.022,.064,Math.abs(p0[0])))*(1-.55*sstep(.09,.145,p0[1])) : 0;
+        for (let k = 0; k < S; k++) {
+          const t = k / (S - 1), e = t*t*(3-2*t);
+          const q = add(add(scl(p0,1-e),scl(target,e)),scl(field,.012*4*t*(1-t)*(1-t)));
+          if (front) {
+            const bend = 4*e*(1-e)*front;
+            q[0] += bend*.45*p0[0];
+            q[1] += bend*arch;
+          }
+          pts.push(pushOut(add(q,scl(nn,.0008*(1-t))),lift*(1-.6*t)+.0006));
+        }
         clumps.converge(guide, li, pts, (q, t) => pushOut(q, lift * (1 - 0.6 * t) + 0.0006));
         // Meet the real scalp before transitioning onto the collision surface.
         for (let k=0; k<4; k++) {
@@ -350,30 +365,44 @@ function tiedHair(card: CardFn, R: () => number, ey: number, clumps: Clumps, und
           const arch = sstep(0.76,0.96,Math.abs(p[0])/temple)*sstep(-0.052,-0.016,p[2])*sstep(0.024,0.001,p[2]);
           p[1] += Math.max(0,ey+0.017-p[1])*arch;
         }
+        // Smooth the turn where the roots join the swept sections.
+        if (lowBun) {
+          for (let k=1; k<S-1; k++) {
+            const mid = scl(add(pts[k-1], pts[k+1]), .5);
+            pts[k] = add(pts[k], scl(sub(mid, pts[k]), .38));
+          }
+        }
         strand(pts, 0.009*(0.28+0.72*sstep(0,0.012,hl)), R(), 2 + li);
         // Fine lifted hairs along the temple and crown soften the pulled-back contour.
         if (li === 1 && (hl < 0.013 || R()<0.16)) {
-          const height = 0.003+0.004*R(), drift = scl(norm(cross(field,nn)), (R()-0.5)*0.016);
+          const height = (0.003+0.004*R())*(lowBun ? .54 : 1), drift = scl(norm(cross(field,nn)), (R()-0.5)*0.016);
           const fly = pts.map((p,i) => {
             const t = i/(S-1);
             return add(p, scl(add(scl(outN(p),height),drift),Math.sin(Math.PI*2*t)*(1-t)));
           });
-          strand(fly,0.0012,R(),3);
+          strand(fly,lowBun ? .0007 : .0012,R(),3);
         }
       } } }
   // Wispy sideburns are shorter than the swept-back crown hair.
   const wisps = rng(527);
   for (const sign of [-1,1]) {
     for (let i=0; i<29; i++) {
-      const z = 0.013+0.014*wisps(), l = 0.035+0.017*wisps(), bend = 0.006*wisps();
+      const curl = lowBun && i<4;
+      const z = .013+.014*wisps(), l = lowBun ? (curl ? .054 : .031)+.015*wisps() : .035+.017*wisps();
+      const bend = .006*wisps();
       const pts: V3[] = [];
       for (let k=0; k<=7; k++) {
         const t=k/7;
         const y=ey+0.033-t*l;
-        pts.push(pushOut([sign*temple*0.91,y,z+bend*Math.sin(5*t)-0.003*t],t*0.0006));
+        const p = pushOut([sign*temple*.91,y,z+bend*Math.sin(5*t)-.003*t],t*.0006);
+        if (curl) {
+          p[0] += sign*.005*t*(1+Math.sin(7*t+.5*i));
+          p[2] += .007*t*Math.cos(7*t+.5*i);
+        }
+        pts.push(p);
       }
       const sides = pts.map(()=>[0,0,1]);
-      card(pts,sides,pts.map((_,k)=>0.0012*(1-k/8)),wisps(),2.94);
+      card(pts,sides,pts.map((_,k)=>(curl ? .00084 : .0012)*(1-k/8)),wisps(),curl ? 1.17 : 2.94);
     }
   }
   if (st === "ponytail") {
@@ -417,14 +446,14 @@ function tiedHair(card: CardFn, R: () => number, ey: number, clumps: Clumps, und
   } else {
     // Wrap a bun in the direction of the twist. The inner turns fill the
     // centre and the outer ones overlap in a slightly uneven spiral.
-    const axis = norm([0,0.62,-0.78]), across = [1,0,0], up = cross(across,axis);
+    const axis = norm(lowBun ? [0,.12,-1] : [0,.62,-.78]), across = [1,0,0], up = cross(across,axis);
     for (let c=0; c<255; c++) {
       const radius = Math.sqrt((c+1)/255), start = R()*6.28, phase = Math.floor(c/8)*2.4;
       const pts: V3[] = [], side: V3[] = [];
       for (let k=0; k<=17; k++) {
         const t = k/17, th = start+4.7*t, turn = phase+th*2.2;
         const depth = Math.sin(turn)*0.014 + (1-radius)*0.021;
-        const r = (0.028+0.008*Math.cos(turn))*radius+0.004;
+        const r = ((lowBun ? .034 : .028)+.008*Math.cos(turn))*radius+.004;
         const radial = add(scl(across,Math.cos(th)),scl(up,Math.sin(th)*0.88));
         pts.push(add(tie,add(scl(radial,r),scl(axis,depth))));
         side.push(norm(add(scl(radial,0.87),scl(axis,0.5*Math.cos(turn)))));
@@ -439,10 +468,11 @@ function pushOut(p: V3, minLift: number) { const d = [(p[0]-HC[0])/HR[0], (p[1]-
 // ---- 1.25.15 hair realism pass (Wayne pt91u). Ideas from mesh-2-hair (MIT, three.js WebGPU; no code taken) and a gpt-6.3-astra draft
 // (research/astra-hair-notes.md), rewritten here: a scalp flow field, clump guides that strands converge to, a fine dark under-layer, and a
 // head-turn sway spring. All CPU work runs only on rebuild; motion is applied to the guides on the GPU.
-const LONGS = ["bob", "long", "waves", "ponytail", "bun", "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
+const TIED = ["ponytail", "bun", "lowbun"];
+const LONGS = ["bob", "long", "waves", ...TIED, "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
 function flowDir(p: V3, nn: V3, style: string): V3 {
   const x = p[0], y = p[1], z = p[2];
-  const tied = style === "ponytail" || style === "bun", long = tied || LONGS.includes(style);
+  const tied = TIED.includes(style), long = LONGS.includes(style);
   const dx = x - 0.009, dz = z + 0.043; const r2 = dx * dx + dz * dz; const ir = 1 / Math.sqrt(r2 + 0.000036);   // crown, slightly off centre
   const top = sstep(0.25, 0.85, nn[1]), front = sstep(0.005, 0.065, z), whorl = Math.exp(-r2 / 0.0018) * top;
   const partX = -0.018 + 0.009 * Math.sin(24 * z + 0.4); const partSide = Math.tanh((x - partX) / 0.008); const part = top * sstep(-0.055, 0.015, z);   // a soft side part
@@ -480,7 +510,7 @@ function makeClumps(style: string, R: () => number) {
 type Clumps = ReturnType<typeof makeClumps>;
 // fine, thin, darker short cards close to the scalp that fill the gaps between locks (layer -1 marks them for the shader); capped at +24% triangles
 function makeUnder(style: string, R: () => number) {
-  const roots: { p: V3; n: V3; d: V3 }[] = []; const buzz = style === "buzz", long = LONGS.includes(style), tied = style === "ponytail" || style === "bun"; let tris = 0;
+  const roots: { p: V3; n: V3; d: V3 }[] = []; const buzz = style === "buzz", long = LONGS.includes(style), tied = TIED.includes(style); let tris = 0;
   const addRoot = (p: V3, n: V3, d: V3): void => { roots.push({ p, n, d }); };
   const emit = (card: CardFn, baseTris: number): void => {
     if (!roots.length || style === "bald") return;
@@ -500,7 +530,7 @@ function makeUnder(style: string, R: () => number) {
 }
 type Under = ReturnType<typeof makeUnder>;
 // Short fibres flex slightly. The tie, bun, buzz cut and roots stay fixed.
-const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87 };
+const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .13 };
 const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
@@ -632,7 +662,7 @@ function buildCards(hat: number) {
     P.cheeks = sgn(p.cheeks); P.ears = sgn(p.ears); P.noseWidth = sgn(p.noseWidth); P.eyeSpacing = sgn(p.eyeSpacing);
     P.eyeRound = p.eyeShape === 0 ? 0.7 : 0; P.eyeAlmond = p.eyeShape === 1 ? 0.8 : 0; P.eyeSoft = p.eyeShape === 2 ? 0.8 : 0;
     // The accessory pass draws hats.
-    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony"][p.hair] ?? "short";
+    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony", "lowbun"][p.hair] ?? "short";
     pos.set(base);
     for (const mm of morphs) { if (EXPR.includes(mm.name)) continue; const w = P[mm.name] ?? 0; if (mm.sign === "+" ? w <= 0 : w >= 0) continue; const a = Math.abs(w) * mm.max / 32767;
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
@@ -727,7 +757,7 @@ function buildCards(hat: number) {
     for (const lid of [lidL, lidR]) {
       const rest = (1 - ex2[0]) * (1 - lid.wide) * (1 - lid.closed);
       if (p.eyeShape === 0) lid.closed = Math.max(lid.closed, .125 * rest);
-      else lid.wide += .23 * rest;
+      else lid.wide += (F.alloy ? .23 : p.eyeShape === 1 ? .09 : .055) * rest;
     }
     expr[1] = lidL.closed * BLINK_K; expr[2] = lidR.closed * BLINK_K;
     ex2[1] = lidL.wide; ex2[2] = lidR.wide;
@@ -743,11 +773,16 @@ function buildCards(hat: number) {
     const pass = F.material;
     const sweep = pass && pass.layer !== pass.previous ? Math.min(1, Math.max(0,(F.time-pass.start)/1.4)) : 1;
     const target = pass?.layer ?? 0, from = sweep < 1 ? pass!.previous : target;
+    // Pin the comparison to the head so the divider turns with the face.
+    const reveal = pass?.meshReveal ?? 1;
+    const split = target === 1 && reveal < 1;
+    const edge = split ? (reveal === 0 ? -1 : (reveal - .5) * .18) : sweep < 1 ? sweep * .32 - .16 : 1;
     const studio = F.light?.enabled ? F.light : undefined;
     const common = (pr: { u: (n: string) => WebGLUniformLocation | null }): void => {
       gl.uniform1f(pr.u("uAlloy"), F.alloy ? 1 : 0);
+      gl.uniform1f(pr.u("uParts"), pass?.parts ?? 0);
       gl.uniform4f(pr.u("uStudio"), studio?.fill ?? 1, studio?.warmth ?? 0, studio?.highlights ?? 1, studio?.scattering ?? 1);
-      gl.uniform3f(pr.u("uLayers"), from, target, sweep < 1 ? sweep * .32 - .16 : 1);
+      gl.uniform3f(pr.u("uLayers"), split ? 0 : from, target, edge);
       gl.uniformMatrix4fv(pr.u("uVP"), false, F.vp); gl.uniformMatrix4fv(pr.u("uM"), false, Mh); gl.uniform3fv(pr.u("uCam"), camO);
       gl.uniform3fv(pr.u("L0"), Ls[0]); gl.uniform3fv(pr.u("L1"), Ls[1]); gl.uniform3fv(pr.u("L2"), Ls[2]); gl.uniform3fv(pr.u("uUp"), up);
       gl.uniform4f(pr.u("uTint"), F.tint[0], F.tint[1], F.tint[2], F.tint[3]); gl.uniform1f(pr.u("uDim"), F.dim);
@@ -836,7 +871,9 @@ function buildCards(hat: number) {
     }
     gl.useProgram(pHair.p); common(pHair); gl.uniformMatrix4fv(pHair.u("uMb"), false, Mb);
     gl.uniformMatrix4fv(pHair.u("uHeadToBody"), false, mul(inv4(Mb),Mh));
-    gl.uniform2f(pHair.u("uBlink2"), expr[1], expr[2]); gl.uniform1f(pHair.u("uSq"), ex2[0]);
+    gl.uniform2f(pHair.u("uBlink2"), expr[1], expr[2]);
+    // Each lash follows its own lid during a one-sided squint or wink.
+    gl.uniform2f(pHair.u("uSq"), ex2[0]*side2[leftX > 0 ? 2 : 3], ex2[0]*side2[leftX > 0 ? 3 : 2]);
     gl.uniform1f(pHair.u("uLong"), LONGS.includes(hairStyle) ? 1 : 0);
     gl.uniform1f(pHair.u("uBuzz"), hairStyle === "buzz" || hairStyle === "fade" ? 1 : 0);
     gl.uniform1f(pHair.u("uCurl"), hairStyle === "curly" || hairStyle === "coils" ? 1 : 0);

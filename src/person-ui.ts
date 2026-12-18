@@ -32,9 +32,12 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
     { t: "swatch", k: "browColor", label: "Color", colors: ["", ...P.HAIR], names: ["Match hair", ...P.HAIR_NAMES], none: "Match hair" },
     { t: "slider", k: "browThick", label: "Thickness" }, { t: "slider", k: "browHeight", label: "Height" }] },
   { id: "mouth", label: "Mouth", ctl: [
-    { t: "slider", k: "noseSize", label: "Nose size" }, { t: "slider", k: "noseWidth", label: "Nose width" },
+    { t: "choice", k: "speech", label: "Speaking style", names: ["Soft", "Natural", "Expressive"] },
+    { t: "slider", k: "enamel", label: "Teeth brightness" },
     { t: "slider", k: "mouthWidth", label: "Mouth width" }, { t: "slider", k: "lips", label: "Lips" },
-    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" }] },
+    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
+    { t: "slider", k: "lipGloss", label: "Lip gloss" },
+    { t: "slider", k: "noseSize", label: "Nose size" }, { t: "slider", k: "noseWidth", label: "Nose width" }] },
   { id: "hair", label: "Hair", ctl: [
     { t: "choice", k: "hair", label: "Style", names: P.HAIR_STYLES },
     { t: "choice", k: "beard", label: "Facial hair", names: P.FACIAL_HAIR },
@@ -74,10 +77,12 @@ export function initPerson(scene: BroskiScene): PersonDebug {
 
   const hud = document.getElementById("hud") ?? document.body;
   const el = document.createElement("aside"); el.id = "person"; el.hidden = true; el.setAttribute("aria-label", "Person creator");
-  el.innerHTML = '<div class="pc-top"><h2>People</h2><div class="pc-acts">' +
+  el.innerHTML = '<div class="pc-top"><h2>People</h2>' +
+    '<button type="button" class="pc-gallery" aria-expanded="false" aria-controls="portraits">Portraits</button><div class="pc-acts">' +
     '<button type="button" data-act="random">Randomize</button><button type="button" data-act="undo" hidden>Undo</button>' +
     '<button type="button" data-act="reset">Reset</button><button type="button" data-act="share">Share</button>' +
     '<button type="button" data-act="done" class="pc-done">Done</button></div></div>' +
+    '<div class="pc-ch pc-portraits" id="portraits" role="group" aria-label="Starting looks" hidden></div>' +
     '<div class="pc-lab">Camera view</div><div class="pc-focus" role="radiogroup" aria-label="Camera focus"></div>' +
     '<div class="pc-lab">Edit features</div><div class="pc-tabs" role="tablist" aria-label="Categories"></div><div class="pc-pane" role="tabpanel"></div>' +
     '<div class="pc-slots" role="group" aria-label="Saved looks"></div><input class="pc-link" type="text" readonly hidden aria-label="Share link">';
@@ -90,6 +95,41 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const tabsEl = $<HTMLElement>(".pc-tabs"), pane = $<HTMLElement>(".pc-pane"), focusEl = $<HTMLElement>(".pc-focus"), slotsEl = $<HTMLElement>(".pc-slots");
   const linkEl = $<HTMLInputElement>(".pc-link");
 
+
+  // A single static sheet of the actual 3D portraits avoids twenty extra
+  // WebGL scenes. The full renderer only changes when a portrait is chosen.
+  const gallery = $<HTMLElement>("#portraits");
+  const browse = $<HTMLButtonElement>(".pc-gallery");
+  const looks = Object.entries(P.portraits);
+  const sheets = Math.ceil(looks.length / 4);
+  const buttons = looks.map(([name, changes], i) => {
+    const preset = { ...P.defaultPerson(), ...changes };
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.dataset.portrait = name;
+    button.style.backgroundPosition = ((i % 4) / 3 * 100) + "% " + (Math.floor(i / 4) / (sheets - 1) * 100) + "%";
+    button.onclick = () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      undo = { ...cur };
+      apply(preset, null, false);
+      $<HTMLButtonElement>('[data-act="undo"]').hidden = false;
+      syncAll();
+    };
+    gallery.append(button);
+    return { button, preset };
+  });
+  function toggleGallery(show: boolean) {
+    gallery.hidden = !show;
+    browse.setAttribute("aria-expanded", String(show));
+    if (show) syncPortraits();
+  }
+  function syncPortraits() {
+    if (gallery.hidden) return;
+    for (const { button, preset } of buttons)
+      button.setAttribute("aria-pressed", String(P.P_KEYS.every(key => preset[key] === cur[key])));
+  }
+  browse.onclick = () => toggleGallery(gallery.hidden);
 
   // the rail chip: a blank head and shoulders with eyes
   const chipSw = document.querySelector('#styles button[data-style="person"] .swatch'); if (chipSw) chipSw.innerHTML = FACE_ICON;
@@ -104,17 +144,26 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const focusBtns = new Map<string, HTMLButtonElement>();
   for (const [id, label] of FOCUS) {
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.textContent = label; b.dataset.focus = id;
-    b.addEventListener("click", () => { scene.focus(id); syncFocus(); }); focusEl.appendChild(b); focusBtns.set(id, b);
+    b.addEventListener("click", () => { scene.focus(scene.focusId === id ? "full" : id); syncFocus(); }); focusEl.appendChild(b); focusBtns.set(id, b);
   }
   function syncFocus(): void { for (const [id, b] of focusBtns) { const on = scene.focusId === id; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } }
   document.getElementById("view")?.addEventListener("broski-viewreset", () => { syncFocus(); });
 
   function selectTab(id: string): void {
+    toggleGallery(false);
     tab = id;
-    scene.focus(["hat", "hair", "body"].includes(id) ? "full" :
-      ["eyes", "brows"].includes(id) ? "eyes" : id === "mouth" ? "mouth" : "face");
+    // On phones a feature tab should never pull the camera into the face.
+    // The explicit Camera view controls still let people inspect any detail.
+    if (["hat", "hair", "body"].includes(id)) scene.focus("full");
+    else if (!matchMedia("(max-width: 899px)").matches)
+      scene.focus(["eyes", "brows"].includes(id) ? "eyes" : id === "mouth" ? "mouth" : "face");
     syncFocus();
     renderPane();
+    const scroll = el.closest<HTMLElement>(".panel-scroll");
+    if (scroll && matchMedia("(max-width:899px)").matches) {
+      // Keep the feature tabs and the first controls visible above the dock.
+      scroll.scrollTop += tabsEl.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 4;
+    }
   }
   tabsEl.addEventListener("keydown", e => {
     const step = ({ArrowLeft:-1, ArrowRight:1, ArrowUp:-5, ArrowDown:5} as Record<string,number>)[e.key];
@@ -137,33 +186,13 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   let saveT = 0;
   function apply(next: PersonParams, k: PKey | null, live: boolean): void {
     cur = P.clampPerson(next); scene.setPerson(cur, live && k !== null && SHAPE.has(k));
+    syncPortraits();
     clearTimeout(saveT); saveT = window.setTimeout(() => ls.set(K_CUR, P.encodePerson(cur)), 250);
     if (k) { undo = null; ($<HTMLButtonElement>('[data-act="undo"]')).hidden = true; }
   }
   function renderPane(): void {
     for (const [id, b] of tabBtns) { const on = id === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
     const t = TABS.find((x) => x.id === tab)!; const keep = pane.dataset.tab === tab ? pane.scrollTop : 0; pane.innerHTML = ""; pane.dataset.tab = tab;
-    if (tab === "skin") {
-      const group = document.createElement("div");
-      group.className = "pc-row";
-      group.innerHTML = '<div class="pc-lab">Starting looks</div>';
-      const choices = document.createElement("div");
-      choices.className = "pc-ch pc-portraits";
-      for (const [name, changes] of Object.entries(P.portraits)) {
-        const button = document.createElement("button");
-        button.type = "button"; button.textContent = name;
-        button.onclick = () => {
-          undo = { ...cur };
-          apply({ ...P.defaultPerson(), ...changes }, null, false);
-          $<HTMLButtonElement>('[data-act="undo"]').hidden = false;
-          syncAll();
-          el.querySelector<HTMLButtonElement>('[data-portrait="' + name + '"]')?.focus({preventScroll:true});
-        };
-        button.dataset.portrait = name;
-        choices.append(button);
-      }
-      group.append(choices); pane.append(group);
-    }
     for (const c of t.ctl) {
       const row = document.createElement("div"); row.className = "pc-row pc-" + c.t; row.dataset.key = c.k;
       const lab = document.createElement("div"); lab.className = "pc-lab"; lab.textContent = c.label; row.appendChild(lab);
@@ -197,11 +226,25 @@ export function initPerson(scene: BroskiScene): PersonDebug {
             const next = { ...cur, [c.k]: i } as PersonParams;
             if (c.k === "hat" && i === 3 && cur.hat !== 3) next.hatColor = 6;      // the flight cap starts in leather
             if (c.k === "glasses" && i === 4 && cur.tint === 0) next.tint = 1;      // sunglasses start tinted
+            if (c.k === "glasses" && i !== 4 && cur.glasses === 4 && cur.tint === 1) next.tint = 0;
             apply(next, c.k, false); syncAll();
+            if (c.k === "speech") {
+              el.querySelector<HTMLButtonElement>('[data-key="speech"] [data-v="'+i+'"]')?.focus({preventScroll:true});
+            }
           });
           g.appendChild(b);
         });
         row.appendChild(g);
+      }
+      if (c.k === "speech") {
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "pc-preview";
+        preview.textContent = "Preview speech · silent";
+        preview.onclick = () => {
+          if (!scene.previewSpeech()) toast("Pause Talk or Copy face to preview speech.");
+        };
+        row.appendChild(preview);
       }
       pane.appendChild(row); syncRow(row, c.k);
     }
@@ -269,6 +312,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     el.dispatchEvent(new Event("editoropen"));
   }
   function close(): void {
+    toggleGallery(false);
     el.hidden = true; document.body.classList.remove("person-edit"); linkEl.hidden = true;
     edit.hidden = scene.styleId !== "person";
     if (scene.focusId !== "full") scene.focus("full");

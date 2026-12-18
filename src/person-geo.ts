@@ -489,6 +489,17 @@ export function hatMesh(s: Shape, rt: RadiusTable, kind: number, hairT: number, 
 
 // ---------- glasses ----------
 function lensOutline(kind: number, n: number, sc: number): [number, number][] {
+  // Trace each acetate frame from the high hinge, over the brow and
+  // around the cheek. Repeat neighbours across the seam for a smooth join.
+  if (kind === 4 || kind === 5) {
+    const anchors = kind === 4
+      ? [[135, 42], [119, 84], [32, 95], [-80, 86], [-123, 37], [-103, -65], [-14, -99], [93, -79]]
+      : [[138, 52], [136, 78], [36, 71], [-66, 64], [-116, 27], [-90, -52], [-8, -69], [86, -39]];
+    const points: V3[] = anchors.map(([x, y]) => [x * sc / 1000, y * sc / 1000, 0]);
+    const step = n / points.length;
+    return catmull([points[points.length - 1], ...points, points[0], points[1]], n + 3 * step + 1)
+      .slice(step, n + step).map(([x, y]) => [x, y]);
+  }
   const out: [number, number][] = [];
   for (let k = 0; k < n; k++) {
     const a = (k / n) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a); let x = 0, y = 0;
@@ -496,8 +507,6 @@ function lensOutline(kind: number, n: number, sc: number): [number, number][] {
       case 1: x = 0.1 * ca; y = 0.1 * sa; break;
       case 2: { const p = 5; x = 0.118 * Math.sign(ca) * Math.abs(ca) ** (2 / p); y = 0.066 * Math.sign(sa) * Math.abs(sa) ** (2 / p); break; }
       case 3: { const p = 2.6; x = 0.112 * Math.sign(ca) * Math.abs(ca) ** (2 / p); y = 0.088 * Math.sign(sa) * Math.abs(sa) ** (2 / p); if (sa < 0) { y *= 1.18; x -= 0.03 * (-sa) * (ca < 0 ? 1 : 0.2); } y += 0.008; break; }
-      case 4: { const p = 3.4; x = 0.128 * Math.sign(ca) * Math.abs(ca) ** (2 / p); y = 0.082 * Math.sign(sa) * Math.abs(sa) ** (2 / p); x *= sa > 0 ? 1.04 : 0.93 + 0.07 * (1 + sa); break; }
-      case 5: { const p = 3; x = 0.12 * Math.sign(ca) * Math.abs(ca) ** (2 / p); y = 0.07 * Math.sign(sa) * Math.abs(sa) ** (2 / p); const up = Math.max(0, ca) * Math.max(0, sa); y += 0.045 * up * up * 2; x += 0.015 * up; break; }
     }
     out.push([x * sc, y * sc]);
   }
@@ -509,7 +518,8 @@ export const lensFront = (s: Pick<Shape, "ez" | "R">) => s.ez + s.R + 0.065;
 export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
   if (kind < 1 || kind > 5) return null;
   const sc = Math.max(0.85, Math.min(1.25, s.R / 0.088)) * (kind === 4 ? 1.03 : 1), N = 72;
-  const rf = kind === 2 ? 0.0075 : kind === 4 ? 0.014 : kind === 5 ? 0.014 : 0.011;
+  const acetate = kind === 4 || kind === 5;
+  const rf = kind === 2 ? 0.0075 : kind === 4 ? 0.015 : 0.011;
   const zL = lensFront(s), y0 = s.ey + 0.005;
   const frames: PMesh[] = [], lenses: PMesh[] = [];
   const ol = lensOutline(kind, N, sc);
@@ -517,12 +527,26 @@ export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
   // disagree. Keep the outer hinges in place and narrow the lenses evenly.
   const inner = Math.max(...ol.map(([x]) => -x));
   const shift = Math.max(0, inner + 0.034 + rf - s.ex) / 2;
-  const by = y0 + (kind === 3 ? 0.035 : 0.025);
+  const by = y0 + (kind === 3 ? 0.035 : acetate ? 0.04 : 0.025);
   let bx = 0, bz = 0, outerPt: V3 = [0, 0, 0];
   for (const side of [-1, 1]) {
     const cx = side * (s.ex + shift);
-    const pts: V3[] = ol.map(([x, y]) => { const X = cx + side * x * (1 - shift / inner); return [X, y0 + y, zL - 0.55 * (X - cx * 0.4) ** 2 * 0.6 - 0.05 * Math.abs(X)]; });
-    frames.push(tube(pts, true, () => rf, 10, 0));
+    const curvature = acetate ? 0.48 : 0.33;
+    const wrap = (x: number) => zL - curvature * (x - cx * 0.4) ** 2 - 0.05 * Math.abs(x);
+    const pts: V3[] = ol.map(([x, y]) => { const X = cx + side * x * (1 - shift / inner); return [X, y0 + y, wrap(X)]; });
+    // A tapered brow and a reinforced hinge, thinning below the eye.
+    const rim = (i: number) => acetate ? rf * (0.68 + 0.55 * sstep(-0.05, 0.065, ol[i][1]) + 0.35 * sstep(0.1, 0.16, ol[i][0])) : rf;
+    frames.push(tube(pts, true, rim, 12, 0));
+    if (acetate) {
+      const stud = sphereMesh(6, 12), [x, y, z] = pts[0];
+      for (let i = 0; i < stud.pos.length / 3; i++) {
+        stud.pos[i*3] = x + .009 * stud.nor[i*3];
+        stud.pos[i*3+1] = y + .004 * stud.nor[i*3+1];
+        stud.pos[i*3+2] = z + rim(0) * .94 + .004 * stud.nor[i*3+2];
+        stud.aux[i*4+2] = 1;
+      }
+      frames.push(stud);
+    }
     if (side === 1) {
       outerPt = pts[0];
       for (let i = 1; i < N; i++) {
@@ -537,8 +561,11 @@ export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
     const lg = newGrid(8, N);
     for (let r = 0; r <= 8; r++) for (let q = 0; q <= N; q++) {
       const p = pts[q % N], t = r / 8, i = r * (N + 1) + q;
-      lg.pos[i * 3] = cx + (p[0] - cx) * t; lg.pos[i * 3 + 1] = y0 + (p[1] - y0) * t; lg.pos[i * 3 + 2] = zL + (p[2] - zL) * t + 0.006 * (1 - t * t) - 0.002;
-      lg.nor[i * 3] = (p[0] - cx) * t * 1.2; lg.nor[i * 3 + 1] = (p[1] - y0) * t * 1.2; lg.nor[i * 3 + 2] = 1; lg.aux[i * 4] = 1; lg.aux[i * 4 + 1] = t;
+      const dx = (p[0] - cx) * t, dy = (p[1] - y0) * t, x = cx + dx;
+      lg.pos[i * 3] = x; lg.pos[i * 3 + 1] = y0 + dy; lg.pos[i * 3 + 2] = wrap(x) + 0.006 * (1 - t * t) - 0.002;
+      lg.nor[i * 3] = 2 * curvature * (x - cx * .4) + .05 * side + .6 * dx;
+      lg.nor[i * 3 + 1] = dy * 1.2; lg.nor[i * 3 + 2] = 1;
+      lg.aux[i * 4] = 1; lg.aux[i * 4 + 1] = t; lg.aux[i * 4 + 2] = dy;
     }
     lenses.push(gridMesh(lg, side < 0));
   }
@@ -549,7 +576,7 @@ export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
   for (const side of [-1, 1]) {
     const ox = side * (outerPt[0] + 0.004), oy = outerPt[1], ex = side * (s.sideX + 0.012), eary = s.earPos[1] + 0.07 * s.ear;
     const pts = catmull([[ox, oy, outerPt[2] - 0.002], [side * (Math.abs(ox) + 0.03), oy + 0.005, outerPt[2] - 0.06], [ex * 0.99, oy + 0.004, 0.18], [ex, eary, s.earPos[2] + 0.01], [ex * 0.97, eary - 0.06, s.earPos[2] - 0.07]], 30);
-    frames.push(tube(pts, false, () => rf * 0.8, 8, 0));
+    frames.push(tube(pts, false, i => rf * (acetate ? .69 + .47 * (1 - sstep(2, 16, i)) : .8), 10, 0));
   }
   return { frame: merge(frames), lens: merge(lenses) };
 }

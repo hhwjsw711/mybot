@@ -58,7 +58,33 @@ async function verify(looks){
     previewPeak=Math.max(previewPeak,jaw);
     previewMin=Math.min(previewMin,jaw);
   }
-  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,gl:scene.canvas.getContext("webgl2").getError()};
+  scene.setAssist(null);
+  scene.setFeeling("delighted");
+  const smile=await frame(1.4);
+  scene.setFeeling("warm");
+  const warm=await frame(1.4);
+  scene.setFeeling(null);
+  const articulation=[];
+  for (const speech of [0,1,2]) {
+    scene.setPerson({...looks.Nola,speech});
+    sample.lips={jaw:.74,round:.75,stretch:0,press:0,bite:0,tongue:0};
+    amplitude=1;
+    scene.setVoiceSource(sample);
+    const vowel=await frame(.25);
+    const round=scene.faceWeights().mouthFunnel;
+    sample.lips={jaw:.8,round:0,stretch:0,press:1,bite:0,tongue:0};
+    const closed=await frame(.05);
+    articulation.push({vowel,round,closed});
+  }
+  scene.setVoiceSource(null);
+  scene.setTracking({yaw:0,pitch:0,roll:0,blinkL:0,blinkR:0,jaw:0});
+  const lipShapes=[];
+  for (const [jawOpen,mouthPucker,mouthFunnel] of [[0,1,0],[.27,0,1],[0,0,0]]) {
+    scene.setRawFace({jawOpen,mouthPucker,mouthFunnel});
+    const jaw=await frame(1.5);
+    lipShapes.push({jaw,round:window.__realExpr[10]});
+  }
+  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,smile,warm,articulation,lipShapes,gl:scene.canvas.getContext("webgl2").getError()};
 }
 const id=bear("open",base+"/?style=person","--id");
 try{
@@ -68,6 +94,12 @@ try{
   assert.equal(result.views,4*Object.keys(looks).length);
   assert.ok(result.minVowel>.45 && result.maxJaw<.6 && result.maxSeal<.03);
   assert.ok(result.previewPeak>.16 && result.previewPeak<.6 && result.previewMin<.03);
+  assert.ok(result.smile>.09 && result.smile<.22 && result.warm<.01);
+  const [soft,normal,strong]=result.articulation;
+  assert.ok(soft.vowel<normal.vowel && normal.vowel<strong.vowel && strong.vowel<.6);
+  assert.ok(soft.round<normal.round && normal.round<strong.round && result.articulation.every(p=>p.closed<.005));
+  const [kiss,open,rest]=result.lipShapes;
+  assert.ok(kiss.jaw<.01 && kiss.round>.85 && open.jaw>.25 && open.round>.7 && rest.jaw<.01 && rest.round<.01);
   assert.equal(result.gl,0);
   console.log("All starting looks and crops passed the jaw, lip closure and quiet gap checks");
 }finally{bear("close",id);}

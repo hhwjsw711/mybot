@@ -240,7 +240,7 @@ async function suite(phone){
       if(group==="quickacts"){
         if(phone){
           await click("morebtn");
-          await check("More","[...moremenu.children].filter(b=>b.offsetWidth).length===7");
+          await check("More","[...moremenu.children].filter(b=>b.offsetWidth).length===8 && vis('tiltbtn')");
           await shot("m2-more");
         }
         await click("gear");

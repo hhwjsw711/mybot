@@ -79,6 +79,22 @@ body {
   font-size:15px; font-weight:500;
 }
 #hud #dockshow svg {width:18px; height:18px}
+#hud #fitview {
+  position:absolute; z-index:7; pointer-events:auto; touch-action:manipulation;
+  left:calc(14px + var(--safe-l)); top:calc(10px + var(--safe-t));
+  height:44px; padding:0 13px; border-radius:22px; font-size:13px; font-weight:500;
+  background:rgb(252 252 248 / .9); box-shadow:var(--float); backdrop-filter:blur(16px);
+}
+#hud #fitview svg {width:18px;height:18px}
+body.page-zoom #view {touch-action:pinch-zoom!important}
+body.page-zoom:not(.fit-page) #hud #fitview {
+  position:fixed; left:var(--zoom-left); top:var(--zoom-top);
+  transform-origin:top left; transform:scale(var(--zoom-fit)) translate(12px,12px);
+}
+body.fit-page:not(.typing) {
+  height:100dvh; transform-origin:top left;
+  transform:translate(var(--zoom-left),var(--zoom-top)) scale(var(--zoom-fit));
+}
 #hud #dock #livemic {
   padding:0 14px; margin:0 4px; flex-direction:row; gap:6px; font-size:15px; font-weight:500;
   background:rgba(127,174,44,.1); box-shadow:inset 0 0 0 1px rgb(95 138 23 / .22),inset 0 1px 0 #fffe;
@@ -142,7 +158,13 @@ body {
 #hud .action-grid button,#panel :is(.action-grid,#morestates,#staterow,.utility,.row,details) button,
 #panel #personedit,#livebar button {height:46px; background:var(--fill); padding:0 10px}
 #hud .action-grid button {height:44px}
-#hud #moremenu {width:230px;left:auto;right:calc(10px + var(--safe-r));z-index:7;transform:none;background:rgba(253,253,250,.94);padding:10px}
+#hud #moremenu {width:230px;left:auto;right:calc(10px + var(--safe-r));z-index:7;transform:none;background:rgba(253,253,250,.94);padding:10px;overflow-y:auto}
+#panel #tiltbtn {display:none}
+@media (any-pointer:coarse) {
+  #panel #tiltbtn {display:flex;width:100%;min-height:44px;gap:10px;justify-content:flex-start}
+}
+:is(#hud,#panel) #tiltbtn::after {content:"Off";margin-left:auto;color:var(--mut)}
+:is(#hud,#panel) #tiltbtn[aria-pressed=true]::after {content:"On";color:#395719;font-weight:600}
 #hud #moremenu button {height:46px; width:100%; flex-direction:row; justify-content:flex-start; gap:12px; padding-inline:12px}
 #moremenu .tb-l,#panel .tb-l {display:inline;font:inherit}
 #moremenu #gear::after {content:"Look, State, Settings"; font-size:13px; color:var(--mut)}
@@ -249,6 +271,7 @@ body {
 #person :is(.pc-focus,.pc-tabs,.pc-slot),#visi-options {background:transparent}
 #person button:not(.pc-sw button),#person .pc-sw .none,#panel #visi-options button {background-color:var(--fill);color:var(--ink); font-weight:400; font-size:13px}
 #person .pc-acts .pc-done {background:var(--sage)}
+#person button.pc-preview {display:flex;justify-content:center;align-items:center;background:var(--sage);min-height:44px;width:100%;margin-top:6px;font-weight:600}
 #person input[type=range]::-webkit-slider-runnable-track {background:#d7dbce}
 #person input[type=range]::-moz-range-track {background:#d7dbce}
 #panel .pc-sw button.on,#panel #bgpick button[aria-checked=true],#panel #swatches button[aria-pressed=true],#pickers input:focus-visible {
@@ -298,7 +321,7 @@ body:not(.chat-on) #liverow,#campreview .cp-dot,#liveicon,#statecap,#livephase::
   .scope-on #campreview {bottom:calc(var(--lower) + 188px)}
   .scope-on:has(#scope.open) #campreview {visibility:hidden}
 }
-#toast,#rpcue,#em-caption {bottom:var(--lower)}
+#rpcue,#em-caption {bottom:var(--lower)}
 body[data-pop] :is(#livebar,#demobar,#campreview),body.panel-open :is(#scope,#reports),
 body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 #hud #dock button[aria-pressed=true]:not(#livemic),#hud :is(#tray,#acttray) button:is(.sel,.on,.hot,.lit,.playing,[aria-pressed=true]),
@@ -372,17 +395,29 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #panel .panel-head h2,#panel .panel-head #panelclose {display:none}
   #panel #handle {display:flex; height:44px; width:55%; touch-action:none; cursor:ns-resize}
   #panel #handle::before {content:"";border-radius:6px; background:#afb3a6; width:56px; height:7px}
-  #tabs {margin:0}
+  #tabs {margin:0 0 6px;flex-shrink:0}
+  #panel button {touch-action:manipulation}
   #panel[data-snap="0"] #peek {display:flex; min-height:42px; gap:10px}
   #panel #peek::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(-45deg)}
   #panel[data-snap="0"] .panel-scroll {visibility:hidden}
-  .panel-scroll {margin-bottom:calc(var(--offset) + 100px + var(--safe-b));padding-bottom:10px}
+  .panel-scroll {margin-bottom:calc(var(--offset) + 100px + var(--safe-b));padding-bottom:10px;overflow-anchor:none}
   .panel-open :is(#campreview,#livebar) {display:none}
   #panel h2 {margin-top:14px}
-  #styles,#feelbtns {display:flex; overflow-x:auto; padding-bottom:3px;scrollbar-width:none}
-  #panel #styles button {flex:none;width:74px}
-  #panel #feelbtns button {flex:none;width:64px}
-  #styles .swatch {width:32px;height:32px}
+  #panel #styles,#panel #feelbtns,#person .pc-tabs {
+    display:grid; gap:5px; margin:0; padding:0; overflow:visible; -webkit-mask-image:none;
+  }
+  #panel #styles {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #panel #feelbtns,#person .pc-tabs {grid-template-columns:repeat(5,minmax(0,1fr))}
+  #panel #pane-look {position:relative}
+  #panel #pane-look>h2:first-child {display:flex;align-items:center;height:44px;margin:0 0 5px}
+  #panel #pane-look #personedit {position:absolute;top:0;right:0;width:auto;height:44px;margin:0;padding:0 12px;font-size:13px}
+  #panel #pane-look>h2:not(:first-child) {margin:7px 0 5px}
+  #panel #styles button,#panel #feelbtns button {min-height:46px;font-size:clamp(11px,3vw,13px);gap:2px}
+  #panel #styles button {flex-direction:row;min-height:44px;gap:4px}
+  #panel #styles .swatch {width:clamp(16px,5vw,23px);height:clamp(16px,5vw,23px)}
+  #panel #feelbtns svg {height:21px;width:21px}
+  #person .pc-tabs button,#person .pc-focus button {min-height:44px; padding:0 1px}
+  #person .pc-tabs button {font-size:clamp(11px,3vw,13px)!important}
 }
 @media (min-width:710px) and (max-width:899px) and (max-height:500px) {
   .panel-open {--shift:-167px}
@@ -438,6 +473,26 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 #panel #personedit svg:last-child {margin-left:auto;width:18px}
 #panel #personedit:focus-visible,#hud #lookedit.people:focus-visible {outline-color:var(--sage)}
 #person>.pc-lab {margin:14px 0 4px}
+#person .pc-top h2 {margin:0}
+#person .pc-gallery {height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:12px}
+#person .pc-gallery::after {content:"";width:6px;height:6px;border:solid;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translateY(-2px)}
+#person .pc-gallery[aria-expanded=true] {background:#395719;color:#fff}
+#person .pc-gallery[aria-expanded=true]::after {transform:rotate(225deg)}
+#person .pc-portraits:not([hidden]) {gap:8px;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px}
+#person #portraits button {
+  display:flex;align-items:flex-end;justify-content:center;aspect-ratio:1;height:auto;
+  background-image:url(/person-real/portraits.webp);background-size:400% 500%;
+  padding:0 0 3px;color:white;font-size:12px;box-shadow:inset 0 -25px 14px -10px #0f120fe0;
+}
+#person #portraits button[aria-pressed=true] {outline:2px solid var(--green);outline-offset:1px}
+@media(max-width:899px) {
+  #panel #person {padding-top:0;gap:5px}
+  #person .pc-top {gap:3px 6px}
+  #person .pc-acts button {height:40px;padding:0 4px}
+  #person .pc-acts .pc-done {min-width:60px;height:44px}
+  #person>.pc-lab {margin:0}
+  #person .pc-focus {padding:0}
+}
 #person .pc-inactive small {font-weight:400;font-size:12px;color:#59624e;margin-left:auto}
 #person .pc-inactive :is(.pc-ends,output) {display:none}
 #person .pc-inactive input,#pickers input:disabled {opacity:.38;cursor:default}

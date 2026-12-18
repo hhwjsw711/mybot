@@ -77,10 +77,27 @@ function controls(names) {
   ui.open();
   ui.tab("skin");
   const click = selector => document.querySelector("#person "+selector).click();
+  click(".pc-gallery");
+  const gallery = document.querySelector("#portraits");
+  if (!gallery.offsetHeight || gallery.children.length !== names.length) throw Error("Portrait gallery");
   const links = names.map(name => {
     click('[data-portrait="'+name+'"]');
+    if (gallery.querySelector('[aria-pressed=true]')?.dataset.portrait !== name) throw Error("Portrait selection");
     return ui.link();
   });
+  ui.tab("mouth");
+  if (!gallery.hidden) throw Error("Gallery should close on feature selection");
+  for (const speech of [0,1,2]) {
+    click('[data-key=speech] [data-v="'+speech+'"]');
+    if (ui.get().speech !== speech) throw Error("Speaking style");
+  }
+  for (const key of ["enamel","lipGloss"]) {
+    const slider = document.querySelector('#person [data-key="'+key+'"] input');
+    slider.value = "84";
+    slider.dispatchEvent(new Event("input"));
+    if (ui.get()[key] !== 84) throw Error(key);
+  }
+  click(".pc-preview");
   ui.tab("hair");
   for (const beard of [0,1,2,3]) {
     click('[data-key=beard] [data-v="'+beard+'"]');

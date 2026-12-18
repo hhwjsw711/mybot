@@ -5,8 +5,8 @@ export const P_DEFS = [
   ["head", 100, 50], ["width", 100, 50], ["length", 100, 50], ["jaw", 100, 45], ["chin", 100, 50], ["cheeks", 100, 55], ["ears", 100, 50], ["stylize", 100, 60],
   ["eyeColor", 9, 0], ["eyeSize", 100, 50], ["eyeSpacing", 100, 50], ["iris", 100, 50], ["eyeShape", 2, 0],
   ["brow", 5, 1], ["browColor", 10, 0], ["browThick", 100, 50], ["browHeight", 100, 50],
-  ["noseSize", 100, 45], ["noseWidth", 100, 50], ["mouthWidth", 100, 50], ["lips", 100, 50], ["lipColor", 7, 0],
-  ["hair", 12, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
+  ["noseSize", 100, 45], ["noseWidth", 100, 50], ["mouthWidth", 100, 50], ["lips", 100, 50], ["lipColor", 10, 0],
+  ["hair", 16, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
   ["glasses", 5, 0], ["frame", 7, 0], ["tint", 5, 0],
   ["hat", 4, 0], ["hatColor", 7, 0],
   ["age", 100, 35],
@@ -14,6 +14,7 @@ export const P_DEFS = [
   ["hatTurn", 1, 0],   // 1.25.1: Baseball cap worn Forward (0) or Backward (1). Appended last, so older share links still decode.
   ["stubble", 100, 0], ["liner", 100, 0], ["complexion", 100, 38],
   ["beard", 3, 0], ["beardLength", 100, 50], ["ridge", 100, 50], ["bridge", 100, 50], ["jawAngle", 100, 50],
+  ["lipGloss", 100, 40], ["enamel", 100, 50], ["speech", 2, 1],
 ] as const;
 export type PKey = (typeof P_DEFS)[number][0];
 export type PersonParams = Record<PKey, number>;
@@ -68,8 +69,8 @@ export const HAIR = ["#1d1714", "#3b2619", "#5e3a22", "#8a5a34", "#8e3b1f", "#c0
 export const HAIR_NAMES = ["Black", "Dark brown", "Brown", "Light brown", "Auburn", "Ginger", "Strawberry", "Blonde", "Platinum", "Silver"];
 export const HIGHLIGHT = ["", "#f0c878", "#d0703a", "#f2ead8", "#ff7aa8", "#b48cff", "#5c9cff", "#3cc8b4", "#e0403a", "#d8d8dc", "#c08850"];
 export const HIGHLIGHT_NAMES = ["None", "Honey", "Copper", "Platinum", "Pink", "Lilac", "Blue", "Teal", "Red", "Silver", "Caramel"];
-export const LIPS = ["", "#c4566a", "#8e2f4a", "#e46a5a", "#b98270", "#c0282f", "#6e2c44", "#e89a84"];
-export const LIP_NAMES = ["Natural", "Rose", "Berry", "Coral", "Nude", "Red", "Plum", "Peach"];
+export const LIPS = ["", "#c4566a", "#8e2f4a", "#e46a5a", "#b98270", "#c0282f", "#6e2c44", "#e89a84", "#aa6256", "#c11431", "#985755"];
+export const LIP_NAMES = ["Natural", "Rose", "Berry", "Coral", "Nude", "Red", "Plum", "Peach", "Cinnamon", "Ruby", "Rosewood"];
 export const FRAMES = ["#1b1b1d", "#6b3a1c", "#c9a23a", "#b9bcc2", "#c4372f", "#d8d0c6", "#22325a", "#f2f0ea"];
 export const FRAME_NAMES = ["Black", "Tortoise", "Gold", "Silver", "Red", "Clear", "Navy", "White"];
 export const TINTS = ["#ffffff", "#4a4d52", "#6b4a2a", "#3f5a3c", "#3a5f8f", "#c87a8a"];
@@ -78,7 +79,7 @@ export const HATC = ["#23314f", "#b83a32", "#d49a2a", "#2f5a3c", "#1c1c1e", "#ee
 export const HATC_NAMES = ["Navy", "Red", "Mustard", "Forest", "Black", "Cream", "Leather", "Sky"];
 export const SHIRT = ["#f1efe9", "#9a9ca1", "#2a2a2d", "#26324f", "#c43d34", "#d6a032", "#3a6b4a", "#79aee0", "#a896d8", "#f08b6e"];
 export const SHIRT_NAMES = ["White", "Grey", "Black", "Navy", "Red", "Mustard", "Forest", "Sky", "Lavender", "Coral"];
-export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part"];
+export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part", "Cascade", "Pixie", "Tucked", "Low pony"];
 export const FACIAL_HAIR = ["None", "Mustache", "Trimmed", "Full beard"];
 export const BROW_STYLES = ["Straight", "Arched", "Soft", "Bold", "Angled", "Thin"];
 export const EYE_SHAPES = ["Round", "Almond", "Soft"];
@@ -87,6 +88,68 @@ export const HATS = ["None", "Baseball cap", "Beanie", "Flight cap", "Sun hat"];
 
 // Keep preset values independent of saved slots, and create a fresh editable copy on selection.
 export const portraits: Record<string, Partial<PersonParams>> = {
+  Vera: {
+    age: 37, skin: 2, under: 42, blush: 45, complexion: 73, freckles: 6, stylize: 27,
+    hair: 15, hairColor: 7, highlight: 3, browColor: 3, brow: 4, browHeight: 56, browThick: 40,
+    width: 43, length: 59, jaw: 28, jawAngle: 32, chin: 51, cheeks: 62, ridge: 44, bridge: 63,
+    eyeColor: 4, eyeShape: 1, eyeSize: 48, iris: 38, liner: 62, noseWidth: 30,
+    lips: 43, mouthWidth: 57, lipColor: 10, lipGloss: 63, shirt: 4,
+  },
+  Cora: {
+    age: 36, skin: 3, under: 35, blush: 52, complexion: 81, stylize: 34,
+    hair: 13, hairColor: 1, highlight: 10, browColor: 2, brow: 1, browThick: 50, browHeight: 66,
+    width: 57, length: 42, jaw: 30, jawAngle: 37, chin: 41, cheeks: 82, ridge: 36,
+    eyeColor: 8, eyeShape: 2, eyeSize: 62, iris: 44, liner: 69, noseSize: 42, noseWidth: 44,
+    lips: 35, mouthWidth: 78, lipColor: 1, lipGloss: 51, shirt: 2,
+  },
+  Sylvie: {
+    age: 69, skin: 1, under: 50, blush: 26, complexion: 84, stylize: 20,
+    hair: 14, hairColor: 9, highlight: 3, browColor: 4, brow: 1, browThick: 38, browHeight: 67,
+    width: 48, length: 62, jaw: 39, jawAngle: 41, cheeks: 61, bridge: 67, ridge: 58,
+    eyeColor: 6, eyeShape: 1, eyeSpacing: 54, iris: 38, liner: 52, noseSize: 57, noseWidth: 38,
+    glasses: 5, frame: 0, tint: 0, lips: 25, mouthWidth: 62, lipColor: 2, lipGloss: 24, shirt: 1,
+  },
+  Nola: {
+    age: 33, skin: 5, under: 63, blush: 41, complexion: 88, stylize: 29,
+    hair: 16, hairColor: 3, highlight: 1, browColor: 2, brow: 4, browHeight: 62, browThick: 56,
+    width: 59, length: 43, jaw: 29, jawAngle: 23, chin: 39, cheeks: 71, bridge: 40, ridge: 37,
+    eyeShape: 1, eyeSize: 52, eyeSpacing: 57, iris: 43, liner: 78, noseSize: 38, noseWidth: 60,
+    mouthWidth: 71, lips: 55, lipColor: 9, lipGloss: 73, enamel: 69, shirt: 2,
+  },
+  Inez: {
+    age: 40, skin: 6, under: 54, blush: 43, complexion: 77, stylize: 28,
+    hair: 13, hairColor: 3, highlight: 1, brow: 1, browColor: 2, browThick: 57, browHeight: 60,
+    width: 51, length: 55, chin: 52, jaw: 31, jawAngle: 46, cheeks: 78, bridge: 38, ridge: 28,
+    eyeColor: 2, eyeShape: 2, eyeSize: 60, iris: 50, liner: 77, noseWidth: 61, noseSize: 43,
+    lips: 65, lipColor: 8, lipGloss: 82, mouthWidth: 65, shirt: 2,
+  },
+  June: {
+    age: 62, skin: 2, under: 58, complexion: 92, blush: 28, stylize: 19,
+    hair: 14, hairColor: 8, highlight: 9, glasses: 4, frame: 0, tint: 1, brow: 4, browColor: 3,
+    width: 52, length: 56, jaw: 49, jawAngle: 53, chin: 46, cheeks: 47, bridge: 71,
+    eyeShape: 1, eyeColor: 8, noseWidth: 39, lips: 32, mouthWidth: 54, lipColor: 10, shirt: 2,
+  },
+  Darius: {
+    age: 51, skin: 9, under: 43, blush: 21, complexion: 95, stylize: 21,
+    hair: 9, hairColor: 0, highlight: 9, beard: 3, beardLength: 7, stubble: 31,
+    width: 61, length: 65, jaw: 73, chin: 64, jawAngle: 67, cheeks: 43, ridge: 83, bridge: 48,
+    brow: 2, browThick: 81, browHeight: 27, eyeColor: 1, eyeShape: 1, eyeSize: 44, iris: 42,
+    noseWidth: 74, noseSize: 58, lips: 52, mouthWidth: 69, lipGloss: 18, shoulders: 81, shirt: 2,
+  },
+  Leon: {
+    age: 63, skin: 8, under: 64, blush: 28, complexion: 87, stylize: 28,
+    hair: 1, hairColor: 0, highlight: 9, beard: 2, beardLength: 19, stubble: 18,
+    width: 62, length: 44, jaw: 48, chin: 48, jawAngle: 39, cheeks: 68, ridge: 67, bridge: 28,
+    brow: 2, browThick: 73, browHeight: 30, eyeColor: 1, eyeShape: 2, eyeSize: 38, iris: 43,
+    noseSize: 51, noseWidth: 82, mouthWidth: 74, lips: 64, lipGloss: 28, enamel: 64, shoulders: 76, shirt: 3,
+  },
+  Ezra: {
+    age: 32, skin: 10, under: 51, blush: 17, complexion: 78, stylize: 26,
+    hair: 9, hairColor: 0, beard: 1, beardLength: 68, stubble: 66,
+    width: 53, length: 53, jaw: 68, jawAngle: 61, cheeks: 40, chin: 71, ridge: 71, bridge: 43,
+    brow: 0, browThick: 83, browHeight: 35, eyeShape: 1, eyeColor: 1, iris: 46, eyeSpacing: 55,
+    noseSize: 45, noseWidth: 76, mouthWidth: 58, lips: 66, lipGloss: 15, shoulders: 88, shirt: 0,
+  },
   Andre: {
     age: 35, skin: 8, under: 58, complexion: 84, stylize: 36, hair: 9, hairColor: 0,
     beard: 3, beardLength: 68, jawAngle: 83, ridge: 81, bridge: 46, jaw: 72, chin: 65,

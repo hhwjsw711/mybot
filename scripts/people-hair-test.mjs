@@ -7,6 +7,7 @@ function measure(cut, width) {
   let seed = 17;
   const random = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
   let maxX = 0, minY = 1, triangles = 0;
+  let faceClearance = Infinity, chest = 0, tail = 0;
   const front = [], nape = [];
   const shade = hairShade();
   looseHair(cut, skull, random, (points, sides, widths, _seed, layer) => {
@@ -26,21 +27,34 @@ function measure(cut, width) {
       assert.ok(Math.abs(Math.hypot(...sides[i])-1) < .001);
       maxX = Math.max(maxX, Math.abs(x));
       minY = Math.min(minY, y);
+      if (z>.067 && y<.029 && y>-.068) faceClearance=Math.min(faceClearance,Math.abs(x));
+      if (y<-.14 && z>.035) chest++;
+      if (y<-.14 && z<-.075) tail++;
     });
   });
   assert.ok(triangles > 0 && triangles < 80000);
-  // Keep the cut full at the back without square ends beside the face.
-  assert.ok(front.length && nape.length);
-  assert.ok(Math.max(...front) < Math.min(...nape));
-  assert.ok(Math.max(...nape) < .3);
-  if (["bob","shag","swept"].includes(cut)) assert.ok(minY > -.13 && minY < -.07);
-  else assert.ok(minY < -.23);
+  if (["cascade","pixie","tucked","lowpony"].includes(cut)) {
+    // No free lock should cross the mouth. Only Cascade falls in front
+    // of the shoulders. The pixie ends just below the nape.
+    assert.ok(faceClearance > .49*width, cut+" mouth clearance");
+    assert.equal(chest>0, cut==="cascade");
+    assert.equal(tail>0, cut!=="pixie");
+    if (cut==="pixie") assert.ok(minY>-.1 && minY<-.035);
+    else assert.ok(minY<-.19);
+  } else {
+    // Keep the cut full at the back without square ends beside the face.
+    assert.ok(front.length && nape.length);
+    assert.ok(Math.max(...front) < Math.min(...nape));
+    assert.ok(Math.max(...nape) < .3);
+    if (["bob","shag","swept"].includes(cut)) assert.ok(minY > -.13 && minY < -.07);
+    else assert.ok(minY < -.23);
+  }
   const zones = new Float32Array(24);
   shade.bake(new Float32Array([0,.147,0, 0,-.045,.097]),new Float32Array([0,1,0, 0,0,1]),zones);
   assert.ok(zones[10] > zones[22] && zones[10] <= 1);
   return { minY, maxX, triangles };
 }
-for (const cut of ["bob","long","waves","shag","swept"]) {
+for (const cut of ["bob","long","waves","shag","swept","cascade","pixie","tucked","lowpony"]) {
   const fit = measure(cut,.075);
   assert.deepEqual(measure(cut,.075), fit);
   assert.ok(measure(cut,.08).maxX > fit.maxX);
@@ -85,6 +99,33 @@ assert.deepEqual(update(yaw(1.2),.06),zero);
 update(yaw(1),.08);
 assert.deepEqual(update(yaw(1),1),zero);
 console.log("Hair inertia, orbit, duplicate frames, settling and reset passed at 24–120 fps");
+
+// A touch orbit turns the whole portrait around a stationary head. The
+// ends lag on release, swing just past neutral and settle in under a second.
+for (const fps of [20,24,30,60,120]) {
+  for (const sign of [-1,1]) {
+    const spin = hairMotion();
+    let peak = 0, lag = 0, rebound = 0;
+    for (let i=0; i<=1.5*fps; i++) {
+      const t = i/fps;
+      const {bend,trail} = spin(yaw(0),t,{yaw:sign*Math.min(.5,t)*2.5,pitch:0});
+      peak = Math.max(peak,-sign*bend[1]);
+      if (t>.5) {
+        lag = Math.max(lag,sign*(bend[1]-trail[1]));
+        rebound = Math.max(rebound,sign*trail[1]);
+      }
+      if (t===1.5) assert.ok(Math.abs(trail[1])<.00001);
+    }
+    assert.ok(peak>.085 && peak<.10);
+    assert.ok(lag>.02 && rebound>.003 && rebound<.009);
+  }
+}
+const profile = hairMotion();
+profile(yaw(0),0,{yaw:Math.PI/2,pitch:0});
+const tilt = profile(yaw(0),.05,{yaw:Math.PI/2,pitch:.1});
+assert.ok(Math.abs(tilt.bend[0])<1e-6 && tilt.bend[2]<-.02);
+assert.deepEqual(profile(yaw(0),.10,{yaw:0,pitch:0}),zero);
+console.log("Left and right spins, tip follow-through, profile tilt and reset passed at 20–120 fps");
 
 import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptProfile, strandRoots } from "../src/person-groom.ts";
 import { defaultPerson, portraits } from "../src/person-params.ts";

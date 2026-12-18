@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Static release 7a7851be] - 2026-12-18
+
+### Added
+
+- Edit People has a visual picker with 20 editable portraits, including nine new looks. Added four haircuts, new frame shapes, lip gloss and enamel brightness.
+- In Mouth, compare Soft, Natural and Expressive articulation with a silent preview.
+- On phones, turn on Tilt in More to move any avatar with the phone. Permission is requested only when enabled.
+
+### Changed
+
+- People expressions coordinate gaze, lids, cheeks and lips. Upper teeth stay anchored as the lower teeth follow the jaw. Hair tips swing and settle after turns and spins.
+- Copy face uses the lip opening and head angle to distinguish a closed pucker from a rounded vowel.
+
+### Fixed
+
+- Tap the selected mood again to clear it. Phone layouts keep the choices visible and feature tabs preserve the chosen camera crop.
+- Reset view or double-tap the avatar to recover from a close crop or spin. The reset button stays within reach when the page is zoomed.
+
 ## [Static release 7eee8075] - 2026-12-18
 
 ### Fixed

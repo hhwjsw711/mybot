@@ -244,8 +244,9 @@ async function suite(phone){
     await check("Edit People direct","box('personedit').height>=44&&el('lookedit').innerText.trim()==='Edit People'");
     await check("all state previews yield to a manual mood",`[...document.querySelectorAll('#pane-state [data-state]')].every(b=>{
       b.click();if((broski.assist??'idle')!==b.dataset.state)return false;
-      document.querySelector('#feelbtns [data-feeling=unsure]').click();
-      return !broski.assist&&broski.feeling==='unsure'&&el('staterow').firstElementChild.getAttribute('aria-pressed')==='true';
+      const mood=broski.selectedMood==="unsure"?"curious":"unsure";
+      document.querySelector('#feelbtns [data-feeling='+mood+']').click();
+      return !broski.assist&&broski.selectedMood===mood&&el('staterow').firstElementChild.getAttribute('aria-pressed')==='true';
     })`);
     await act("hit('tab-state');document.querySelector('#pane-state [data-state=speaking]').click();hit('tab-look');document.querySelector('#feelbtns [data-feeling=angry]').click()",560);
     await check("mood overrides preview","!broski.assist&&broski.feeling==='angry'");

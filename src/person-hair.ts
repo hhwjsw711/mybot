@@ -2,7 +2,8 @@
 // curves to each morphed skull. Every ribbon retains its own root and UVs.
 type Point = number[];
 export type HairCard = (points: Point[], sides: Point[], widths: number[], seed: number, layer: number) => void;
-type Cut = "bob" | "long" | "waves" | "shag" | "swept";
+type PortraitCut = "cascade" | "pixie" | "tucked" | "lowpony";
+type Cut = "bob" | "long" | "waves" | "shag" | "swept" | PortraitCut;
 const { sin, cos, PI } = Math;
 function ease(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -37,17 +38,18 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
   const sx = temple / 75, sy = top / 150, sz = brow / 98;
   const jitter = () => random() - 0.5;
   const shag = cut === "shag", swept = cut === "swept";
+  const portrait = cut === "cascade" || cut === "pixie" || cut === "tucked" || cut === "lowpony";
   const bob = cut === "bob" || shag || swept, wave = cut === "waves" || swept;
   // Neighbours share a bend, then separate slightly along the length.
   function ribbon(path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe = false) {
     const points = spline(path, wave && !fringe ? 4 : 3);
     const drift = random()*2*PI, wisp = width < 2;
     const sides: Point[] = [], widths: number[] = [];
-    const lateral = (swept ? 13.2 : wave ? 11.8 : shag ? 7 : bob ? 3.5 : 6.3)*(1+0.32*sin(phase*2));
+    const lateral = (portrait ? 1.1 : swept ? 13.2 : wave ? 11.8 : shag ? 7 : bob ? 3.5 : 6.3)*(1+0.32*sin(phase*2));
     // Two neighbouring ribbons share a smaller turn within the lock.
     // Keep their roots still and let the individual tips separate.
     const twist = phase*1.93 + pair*2.4;
-    const spread = (fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
+    const spread = (portrait ? 1.4 : fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
     for (let k = 0; k < points.length; k++) {
       const p = points[k], t = k / (points.length - 1);
       const fall = swept ? ease(.34, .65, t) : ease(0.17, 0.61, t);
@@ -55,7 +57,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
       const curl = fringe ? 0 : fall*lateral*(sin(turn)+0.11*sin(turn*2+phase));
       const arc = spread*fall*(.42+.58*t);
       const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8);
-      const depth = fringe ? 0 : fall*(wave ? 6 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
+      const depth = fringe ? 0 : fall*(portrait ? .75 : wave ? 6 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
       p[0] = (p[0] + (curl + bend)*cos(angle) + depth*sin(angle)) * sx;
       p[1] *= sy;
       p[2] = (p[2] - (curl + bend)*sin(angle) + depth*cos(angle)) * sz;
@@ -89,6 +91,8 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
     emit(points, sides, widths, random(), layer);
   }
 
+  if (portrait) return portraitGuides(cut, random, ribbon);
+
   for (const sign of [-1,1]) {
     // Overlapping foundations follow the skull. In the outer layers, a
     // family of narrower strands gathers and turns around each guide.
@@ -110,7 +114,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
           const angle = a + bundle + (layer ? 0.045 : 0.019)*sin(phase);
           const x = sin(angle)*sign, back = cos(angle);
           const lift = arch - f*f*8 + 1.7*jitter();
-          const temple = sign*(1-ease(base,1.15,a))*5.5;
+          const temple = sign*(1-ease(base,1.49,a))*8;
           const part = (swept ? 16 : -6) + 2*sin(2*a) + jitter()*3 - sign*2;
           const z = 79*v, rootY = 151 + lift*0.46 - z*z*0.0047 + jitter()*1.1;
           const path = [
@@ -141,7 +145,10 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
               [chest+flick, (h-143)*0.5, endZ+6*sin(phase)],
               [chest*0.98+flick*0.48, h, endZ-4+6*crest]);
           }
-          ribbon(path, [15.7,11.2,7.6,0.68][layer]*(1+0.28*jitter()), [0,0.45,0.87,1.2][layer], a*sign, phase, Math.floor(i/2));
+          // Keep the dense core. Split the surface into narrower, irregular
+          // locks so overlapping ends don't read as the edge of a sheet.
+          const width = [15.7,9.1,3.7,.72][layer]*(1+(.28+.11*layer)*jitter());
+          ribbon(path, width, [0,0.45,0.87,1.2][layer], a*sign, phase, Math.floor(i/2));
         }
       }
     }
@@ -176,25 +183,196 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
         } else if (bob) {
           // The underside of the fringe overlaps the temple. Let the
           // outer fibres split away without opening a stripe of bare skin.
-          const tuck = sign*ease(.71,1,mid)*(inner ? 13 : 4);
-          path.push([at(0.15),140+.69*h,65], [at(0.38)+.66*tuck,127+h,89-7*f],
+          const tuck = sign*(ease(.71,1,mid)*(inner ? 13 : 4) -
+            (1-ease(.01,.17,mid))*(inner ? 7 : 4));
+          const base = inner ? 5+2*sin(phase) : 0;
+          path.push([at(0.15),140+.69*h-base,65], [at(0.38)+.66*tuck,127+h-base,89-7*f-base*.65],
             [at(0.58)+tuck,100,101+h-0.004*x*x],
             [at(0.75)+tuck,78-17*length,105+h-0.005*x*x],
             [at(0.91)+.53*tuck,(end+74-16*length)*0.5,104+h-0.006*x*x],
             [x,end,99+h-0.007*x*x]);
         } else {
           const part = -6+sign*(f*5+2*jitter());
-          path.push([part+sign*4,142+h,68-f*19],
-            [part+sign*(6+f*12),110+h+f*15,94+h-12*f],
-            [part+sign*(20+f*20),83+f*24,100+h-22*f],
+          // Fan the inner roots across the gap between the swept fringe
+          // and the temple. Keep parting lines narrow in three-quarter view.
+          const bridge = ease(.09,.96,f)*(wisp ? .64 : 1);
+          path.push([part+sign*(4+11*bridge),142+.54*h,68-f*19],
+            [part+sign*(6+f*12+23*bridge),110+.58*h+f*11,94+.64*h-25*f],
+            [part+sign*(20+f*20+14*bridge),83+f*24,100+h-22*f],
             [at(0.89),61+f*15,90+h-34*f],
             [x+sign*6,27,84+h-36*f],
             [x+sign*(3+drift),end,79+h-23*f]);
         }
-        const width = shag ? (inner ? 5.6 : 3.1) : bob ? (inner ? 8.4 : 4.8) : 9;
+        const width = shag ? (inner ? 5.6 : 3.1) : bob ? (inner ? 7.6 : 3.25) : 9;
         ribbon(path,wisp ? 0.72 : width,wisp ? 1.15 : (inner ? 0.32 : 0.85),sign*mid*0.6,phase,Math.floor(i/2),true);
       }
     }
+  }
+}
+
+// The part runs from the hairline to the crown. These sections comb the
+// hair on either side of that part, fanning over the temple then the nape.
+// Coordinates are distances in mm before fitting to the sculpt.
+function portraitGuides(cut: PortraitCut, random: () => number,
+  ribbon: (path: Point[], width: number, layer: number, angle: number, phase: number, pair: number) => void) {
+  const pixie = cut === "pixie", pony = cut === "lowpony", loose = cut === "cascade";
+  const jitter = () => random() - .5;
+  for (const sign of [-1,1]) {
+    const part = (pixie ? -30 : loose ? 5 : pony ? 0 : 23) * sign;
+    const rise = (pixie ? -8 : loose ? -5 : pony ? 0 : -4) * (part < 0 ? 1 : .32);
+    const edge = [[part,99,89],[part*.78+16,99+rise*.4,89],[part*.42+42,91+rise,79],
+      [57,74+rise*.69,68],[68,55+rise*.43,49],[74,34,27],[77,34,0],[73,24,-33]];
+    const crown = [[0,151,1],[21,149,0],[45,136,-4],[62,114,-13],
+      [71,89,-24],[76,68,-38],[72,43,-60],[59,21,-83]];
+    const back = [[0,137,-58],[0,128,-75],[0,112,-89],[0,91,-105],
+      [0,71,-111],[0,49,-113],[0,26,-111],[0,4,-103]];
+    for (let layer=0; layer<4; layer++) {
+      const groups = [24,22,21,30][layer], count = [5,6,6,1][layer];
+      const height = [0,4,8,11][layer]*(pony ? .43 : pixie ? 1.38 : 1);
+      for (let g=0; g<groups; g++) {
+        const u = (g+.5+.17*jitter())/groups;
+        const phase = sign*1.3+17*u+2*jitter()+.51*layer;
+        const wave = sin(phase), arc = height+2*wave+2*jitter();
+        const length = 20*jitter()+11*sin(phase*2);
+        for (let i=0; i<count; i++) {
+          const v = u+((i+random())/count-.5)/groups;
+          const s = Math.sin(v*PI), l = Math.max(0,cos(PI*v)), r = Math.max(0,-cos(PI*v));
+          const h = arc+2.4*jitter(), norm = s+l+r;
+          const hairline = 1-ease(0,.073,v);
+          const guide: Point[] = [];
+          for (let k=0; k<edge.length; k++) {
+            // Round the contour in depth as the comb passes over the scalp.
+            const crownLift = (h+(pixie ? 12 : loose ? 8 : 3))*ease(0,2,k);
+            const a = k/(edge.length-1);
+            const x = edge[k][0]*l+crown[k][0]*s - 2*r + crownLift*sin(1.5*a)*s;
+            const y = edge[k][1]*l+crown[k][1]*s+back[k][1]*r
+              + hairline*(2+4*jitter());
+            const z = edge[k][2]*l+crown[k][2]*s+back[k][2]*r;
+            const root = k===0 ? -2+1.8*jitter()+sign*sin(v*26)*1.25 : 0;
+            guide.push([sign*(x+jitter()+root), y/norm+crownLift*(1-a), z]);
+          }
+          // The two outer sections need to follow a rounded skull rather
+          // than pass along a chord between the hairline and the part.
+          guide.forEach((p,k)=>{
+            const X = p[0], Y = p[1]-46, Z = p[2]+5;
+            const d = Math.hypot(X/76,Y/107,Z/107);
+            const swell = loose ? 10+6*wave : pixie ? 10+3*wave : pony ? 1 : 5;
+            const rad = 1+.01*(2+(h+swell*(1-ease(2,6,k)))*ease(0,1.9,k)
+              * (1-hairline*.89) + (cut==="tucked" ? 5*s : 0));
+            const scale = rad/d;
+            p[0]=X*scale; p[1]=46+Y*scale; p[2]=Z*scale-5;
+          });
+          if (loose) {
+            // Most of the hair falls over the shoulders. Separate a few
+            // shorter face-framing layers to leave the cheeks visible.
+            const front = u<.39;
+            const angle = front ? .77+2*v : 1.58+2.61*(v-.39);
+            const x=sin(angle), z=cos(angle);
+            const end = -288 + 106*(1-ease(0,.19,u)) + length+11*jitter()+6*layer;
+            const width = 101+h;
+            guide.length=4;
+            guide.push([sign*(x*(89+h)+6*l),57+7*wave,z*(114+h)],
+              [sign*(x*width+6*l),10+5*wave,z*(110+h)]);
+            for (let j=1; j<=7; j++) {
+              const t=j/7, f=ease(.04,.6,t);
+              const turn=12.4*t+4*u+.83*wave+.95*sign;
+              const side=(x*width+6*l)*(1-f)+f*(front ? 52+158*u+h : x*(104+h));
+              const depth=z*(110+h)*(1-f)+f*(front ? 82+h-30*u : -111+17*x*x-h);
+              guide.push([sign*(side+(14+5*wave)*sin(turn)*ease(0,.41,t)),10+(end-10)*t,
+                depth+14*cos(turn)*t]);
+            }
+          } else if (pixie) {
+            const y=-23-18*s+8*wave+9*jitter();
+            // Comb back from the ear in layers with a feathered neckline.
+            guide[4][1]+=9*l+4*wave;
+            guide[5][1]+=9*l+4*wave;
+            guide[6][1]+=6*l+5*wave;
+            guide[6][0]+=sign*(3+4*wave);
+            guide[7][0]+=sign*(6+4*wave);
+            guide.push([sign*(66*l+47*s-2*r)/norm,y*.32,(-53*l-89*s-103*r)/norm],
+              [sign*(58*l+36*s-2*r)/norm,y,(-62*l-79*s-83*r)/norm],
+              [sign*(53*l+25*s-2*r)/norm,y-19,(-50*l-66*s-68*r)/norm]);
+          } else if (pony) {
+            guide.push([sign*(59*l+42*s-2*r)/norm,-6-12*l,(-69*l-92*s-99*r)/norm],
+              [sign*(35*l+23*s),-32-3*l,-93+h*.8],[sign*(7+6*wave),-44,-99],
+              [sign*(4+2*wave),-51,-107],[sign*5,-66,-113]);
+          } else {
+            // Follow the ear, then hang behind it in a loose S curve.
+            guide[5][0]+=sign*(7+3*wave)*l;
+            guide[6][0]+=sign*(6+2*wave)*l;
+            guide[7][0]+=sign*(7+3*wave)*l;
+            const x=(84+h)*cos(v*1.61), z=-34-70*sin(v*1.56)-h;
+            const y=-209+length+18*jitter()+5*layer;
+            for(let j=0;j<=5;j++) {
+              const t=j/5, turn=9.7*t+.63*wave+v*3;
+              guide.push([sign*(x*(1+.21*sin(t*PI))+(13+5*wave)*sin(turn)*ease(0,.32,t)),
+                -12+(y+12)*t,z-39*l*ease(.08,.75,t)+9*t*cos(turn)]);
+            }
+          }
+          const w = [15.6,9.2,4,.75][layer]*(1+.3*jitter())*(1-.88*hairline);
+          ribbon(guide,w,[0,.41,.85,1.15][layer],sign*(.72+2.46*v),phase,i>>1);
+        }
+      }
+    }
+    // Root short hairs separately along the forehead and temples. They
+    // leave the skin in small groups and curve into the longer guides.
+    const line=spline(edge,24);
+    for (let i=0;i<177;i++) {
+      const phase=i*1.38, guide: Point[]=[];
+      const start=Math.floor(107*random());
+      const spread=6*jitter(), lift=1.5+4.5*random();
+      for (let j=0;j<=4;j++) {
+        const [x,y,z]=line[start+j*7];
+        const t=j/4, Y=y-46+spread-3+15*t;
+        const Z=z+5-18*t*t;
+        const d=Math.hypot(x/76,Y/107,Z/107);
+        const scale=(.978+.05*t+.01*lift*sin(t*PI))/d;
+        guide.push([sign*x*scale,46+Y*scale,Z*scale-5]);
+      }
+      // Layer 1.3 marks fine translucent hairs, separate from silhouette wisps.
+      ribbon(guide,i%3 ? .99+.46*jitter() : .49,1.3,sign,phase,i);
+    }
+    if (pixie || loose) {
+      // A lifted, asymmetrical forelock folds back above the ear. The
+      // longest sweep tips across the forehead on the wide side of a part.
+      const high = part < 0;
+      for (let g=0; g<15; g++) {
+        const phase = g*1.75+sign, lift = 3*sin(phase);
+        for (let i=0;i<6;i++) {
+          const v = (g+(i+random())/6)/15;
+          const y = (pixie && high ? 8 : 2)+lift+jitter()*3;
+          const offset = high ? 1 : .48;
+          const sweep = (pixie ? 17 : 7)*offset*(1-v);
+          const x = (n:number) => sign*n;
+          const guide = [
+            [x(part+2),100+43*v,80-52*v],
+            [x(part+15),108+39*v+y*.58,89-43*v],
+            [x(41+part*.48),105+34*v+y,92-56*v+sweep*.25],
+            [x(61+part*.32),94+36*v+y*.46,90-50*v+sweep*.36],
+            [x(77+part*.2),67+38*v+y*.37,70-44*v+sweep],
+            [x(83+lift),43+37*v,47-37*v+sweep*.8],
+            [x(86+lift),35+25*v,18-42*v],
+            [x(81),23+12*v,-27-35*v],
+          ];
+          if(loose) guide.splice(5,3,[x(83+lift),39+17*v,70-18*v],
+            [x(77+lift),-3,67-18*v],[x(91+lift),-42-26*v,59-15*v],
+            [x(72+lift),-91-34*v,77-21*v],[x(82+lift),-123-29*v,82-23*v]);
+          ribbon(guide,i===5 ? .8 : 5.4+3*jitter(),i===5 ? 1.15 : .86,sign*.85,phase,i>>1);
+        }
+      }
+    }
+  }
+  if (!pony) return;
+  // Bound at the nape, with a fuller tail that separates toward the ends.
+  for (let i=0;i<188;i++) {
+    const phase=i*2.39996, x=cos(phase), z=sin(phase), radius=Math.sqrt(random());
+    const h=-226+31*jitter()+12*sin(phase*5);
+    const path: Point[]=[];
+    for (let k=0;k<8;k++) {
+      const t=k/7, width=radius*(9+23*ease(0,.46,t));
+      path.push([width*x+54*ease(.03,.82,t)+9*sin(t*6)*t,-34+t*(h+34),-97-35*ease(0,.43,t)+z*width*.72+t*8*cos(phase*3)]);
+    }
+    ribbon(path, i%6 ? 10 : .8, i%6 ? .33 : 1.18, PI,phase,i);
   }
 }
 
@@ -248,7 +426,7 @@ export function hairShade() {
 // Integrate once per frame, including when a recording draws a second view.
 export function hairMotion() {
   const state = { bend: [0,0,0], trail: [0,0,0], shift: [0,0,0] };
-  const speed = [0,0,0];
+  const speed = [0,0,0], tipSpeed = [0,0,0];
   let previous: Point[] | undefined, lastTime = -1, yaw = 0, pitch = 0;
   const dot = (a: Point,b: Point) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   return (matrix: ArrayLike<number>, time: number, view = { yaw: 0, pitch: 0 }) => {
@@ -265,24 +443,30 @@ export function hairMotion() {
     // Ignore teleports, time jumps and frame gaps after suspending a tab.
     if (!old || dt<=0 || dt>0.12 || Math.hypot(pan,tilt)>0.65 ||
         dot(old[0],x)+dot(old[1],y)+dot(old[2],z)<2.59) {
-      for (const a of [state.bend,state.trail,state.shift,speed]) a.fill(0);
+      for (const a of [state.bend,state.trail,state.shift,speed,tipSpeed]) a.fill(0);
       return state;
     }
+    // A finger drag rotates the view around the model. Treat this as a
+    // turntable spin, projecting its world axes into the tilted head frame.
+    const orbit = [tilt*cos(view.yaw), -pan, -tilt*sin(view.yaw)];
     const turn = [
-      0.5*(dot(old[2],y)-dot(old[1],z))+0.23*tilt,
-      0.5*(dot(old[0],z)-dot(old[2],x))-0.23*pan,
-      0.5*(dot(old[1],x)-dot(old[0],y))
+      0.5*(dot(old[2],y)-dot(old[1],z))+0.81*dot(x,orbit),
+      0.5*(dot(old[0],z)-dot(old[2],x))+0.81*dot(y,orbit),
+      0.5*(dot(old[1],x)-dot(old[0],y))+0.81*dot(z,orbit)
     ];
     const delta = old[3].map((v,i) => v-center[i]);
     const steps = Math.ceil(dt*120), h = dt/steps;
-    const rate = 0.036/Math.max(dt,0.30*Math.hypot(...turn));
+    const rate = 0.043/Math.max(dt,0.235*Math.hypot(...turn));
     for (let i=0; i<3; i++) {
       const target = turn[i]*rate;
       const pull = Math.max(-0.006, Math.min(0.006, dot(delta,previous[i])*0.031/dt));
       for (let j=0; j<steps; j++) {
-        speed[i] += (400*(target-state.bend[i])-26*speed[i])*h;
+        // Faster response near the scalp, independent lower-frequency
+        // swing at the ends. Both decay to zero after release.
+        speed[i] += (620*(target-state.bend[i])-28*speed[i])*h;
         state.bend[i] += speed[i]*h;
-        state.trail[i] += (state.bend[i]-state.trail[i])*h*15;
+        tipSpeed[i] += (238*(target-state.trail[i])-19.8*tipSpeed[i])*h;
+        state.trail[i] += tipSpeed[i]*h;
         state.shift[i] += (pull-state.shift[i])*h*16;
       }
     }

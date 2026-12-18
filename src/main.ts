@@ -90,7 +90,7 @@ for (const s of RAIL) {
 function chooseMood(id: FeelingId): void {
   // A manual State is a preview. A live call owns its status and speech.
   if (!document.body.classList.contains("chat-on")) scene.setAssist(null);
-  scene.setFeeling(id);
+  scene.setFeeling(scene.selectedMood === id ? null : id);
 }
 const feelBtns = new Map<FeelingId, HTMLButtonElement>();
 for (const f of FEELINGS) {
@@ -147,8 +147,8 @@ function syncControls(): void {
   for (const [id, b] of styleBtns) b.classList.toggle("on", id === scene.styleId);
   for (const [id, b] of styleBtns) { const on = id === scene.styleId; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; }
   for (const [id, b] of feelBtns) {
-    b.classList.toggle("on", id === scene.feeling);
-    b.setAttribute("aria-pressed", String(id === scene.feeling));
+    b.classList.toggle("on", id === scene.selectedMood);
+    b.setAttribute("aria-pressed", String(id === scene.selectedMood));
   }
   $("peek").querySelector("b")!.textContent = styleBtns.get(scene.styleId)!.textContent;
   $("melt").setAttribute("aria-pressed", String(scene.isMeltHeld()));
@@ -283,7 +283,7 @@ for (const item of WHEEL_GESTURES) {
 }
 for (const f of FEELINGS) {
   const b = document.createElement("button");
-  b.className = "wi feel"; b.dataset.feeling = f.id;
+  b.className = "wi feel"; b.dataset.feeling = f.id; b.setAttribute("aria-pressed", "false");
   b.innerHTML = FEEL_GLYPH[f.id] + "<span>" + f.label + "</span>";
   b.addEventListener("click", () => pick(b));
   $("wheelstrip").append(b); wheelItems.push(b);
@@ -302,22 +302,25 @@ function openWheel(): void {
   syncWheel();
 }
 function syncWheel(): void {
-  const cur = stripTokens().find(b => b.dataset.feeling === scene.feeling);
-  if (cur) markSelected(cur);
+  const cur = stripTokens().find(b => b.dataset.feeling === scene.selectedMood);
+  markSelected(cur ?? null);
 }
 function closeWheel(): void { studio.hidePop(); setHot(null); }
 
 // Feelings bar: selection state, edge fades, keyboard (arrows or [ ] move, Enter selects).
 let selTok: HTMLButtonElement | null = null;
 const strip = $("wheelstrip");
+syncWheel();
 // Voice and camera input can change the mood while the emote tray is open.
 scene.onChange = () => {
   syncControls();
-  if (!$("tray").hidden && selTok?.dataset.feeling !== scene.feeling) syncWheel();
+  if ((selTok?.dataset.feeling ?? null) !== scene.selectedMood) syncWheel();
 };
-function markSelected(b: HTMLButtonElement): void {
+function markSelected(b: HTMLButtonElement | null): void {
   if (selTok) { selTok.classList.remove("sel"); selTok.setAttribute("aria-pressed", "false"); }
-  selTok = b; b.classList.add("sel"); b.setAttribute("aria-pressed", "true");
+  selTok = b;
+  if (!b) return;
+  b.classList.add("sel"); b.setAttribute("aria-pressed", "true");
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
   // Only move the row. On mobile scrollIntoView can shift the whole stage.
   if (strip.scrollWidth > strip.clientWidth) {
@@ -339,9 +342,12 @@ window.addEventListener("keydown", (e) => {
   if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
   const k = e.key;
   const toks = stripTokens(); if (!toks.length) return;
-  const cur = selTok ? toks.indexOf(selTok) : -1;
-  if (k === "ArrowLeft" || k === "[") { e.preventDefault(); e.stopImmediatePropagation(); const n = toks[Math.max(0, (cur < 0 ? 0 : cur - 1))]; n.focus({ preventScroll: true }); markSelected(n); }
-  else if (k === "ArrowRight" || k === "]") { e.preventDefault(); e.stopImmediatePropagation(); const n = toks[Math.min(toks.length - 1, cur + 1)]; n.focus({ preventScroll: true }); markSelected(n); }
+  const cur = toks.indexOf(t instanceof HTMLButtonElement && strip.contains(t) ? t : selTok ?? toks[0]);
+  const step = k === "ArrowLeft" || k === "[" ? -1 : k === "ArrowRight" || k === "]" ? 1 : 0;
+  if (step) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    toks[Math.max(0, Math.min(toks.length - 1, cur + step))].focus({preventScroll:true});
+  }
 }, true);
 function setHot(b: HTMLButtonElement | null): void { if (hot) hot.classList.remove("hot"); hot = b; if (hot) hot.classList.add("hot"); }
 function pick(b: HTMLButtonElement, fromDrag = false): void {

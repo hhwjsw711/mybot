@@ -1,6 +1,6 @@
 // ElevenLabs returns letters and times. These English sound groups approximate lip poses.
 export interface Cue { start: number; end: number; sound: string }
-export interface LipPose { jaw: number; round: number; stretch: number; press: number }
+export interface LipPose { jaw: number; round: number; stretch: number; press: number; bite: number; tongue: number }
 export type VoiceSampler = (() => number) & { lips?: LipPose };
 
 export function timedCues(input: unknown): Cue[] {
@@ -13,7 +13,12 @@ export function timedCues(input: unknown): Cue[] {
     const start: unknown = starts[i], end: unknown = ends[i], sound: unknown = chars[i];
     if (typeof sound !== "string" || typeof start !== "number" || typeof end !== "number" ||
       !Number.isFinite(start + end) || start < (cues.at(-1)?.start ?? 0) || end < start) return [];
-    cues.push({ sound: sound.toLowerCase(), start, end });
+    const prev = cues.at(-1);
+    const pair = prev?.sound + sound.toLowerCase();
+    if (prev && start - prev.end < .04 && /^(oo|ee|sh|ch|th|ph|ou)$/.test(pair)) {
+      prev.sound = pair;
+      prev.end = Math.max(end, prev.end);
+    } else cues.push({ sound: sound.toLowerCase(), start, end });
   }
   return cues;
 }
@@ -31,14 +36,18 @@ export function estimateCues(text: string, duration: number): Cue[] {
   });
 }
 
+const channels = ["jaw","round","stretch","press","bite","tongue"] as const;
 function shape(s: string): LipPose {
-  if (/^[mbp]$/.test(s)) return { jaw: 0, round: 0, stretch: 0, press: 1 };
-  if (/^(f|v|ph)$/.test(s)) return { jaw: 0.14, round: 0, stretch: 0.35, press: 0.52 };
-  if (/^(o|oo|ou|u|w|sh|ch)$/.test(s)) return { jaw: 0.56, round: 0.88, stretch: 0, press: 0 };
-  if (/^(i|e|ee|y)$/.test(s)) return { jaw: 0.42, round: 0, stretch: 0.8, press: 0 };
-  if (s === "a") return { jaw: 0.94, round: 0, stretch: 0.25, press: 0 };
-  if (/^[sztdln]$/.test(s)) return { jaw: 0.24, round: 0, stretch: 0.32, press: 0 };
-  return { jaw: /\s|[,.!?]/.test(s) ? 0.08 : 0.52, round: 0, stretch: 0, press: 0 };
+  const pose = { jaw: 0, round: 0, stretch: 0, press: 0, bite: 0, tongue: 0 };
+  if (/^[mbp]$/.test(s)) return { ...pose, press: 1 };
+  if (/^(f|v|ph)$/.test(s)) return { ...pose, jaw: .23, stretch: .27, bite: .91 };
+  if (s === "th") return { ...pose, jaw: .34, stretch: .23, tongue: 1 };
+  if (/^[tdln]$/.test(s)) return { ...pose, jaw: .27, stretch: .27, tongue: .6 };
+  if (/^(o|oo|ou|u|w|sh|ch)$/.test(s)) return { ...pose, jaw: .56, round: .88 };
+  if (/^(i|e|ee|y)$/.test(s)) return { ...pose, jaw: .42, stretch: .8 };
+  if (s === "a") return { ...pose, jaw: .94, stretch: .25 };
+  if (/^[sz]$/.test(s)) return { ...pose, jaw: .21, stretch: .39 };
+  return { ...pose, jaw: /\s|[,.!?]/.test(s) ? 0 : .52 };
 }
 
 export function lipsAt(cues: Cue[], time: number, level: number): LipPose | undefined {
@@ -50,8 +59,10 @@ export function lipsAt(cues: Cue[], time: number, level: number): LipPose | unde
   if (next && next.start - c.end < 0.04) {
     const b = shape(next.sound);
     const f = Math.max(0, 1 - (c.end - t) / Math.min(0.045, (c.end - c.start) * 0.55));
-    for (const k of ["jaw","round","stretch","press"] as const) a[k] += (b[k] - a[k]) * f;
+    for (const k of channels) a[k] += (b[k] - a[k]) * f;
   }
+  a.bite *= Math.min(1, level * 4);
+  a.tongue *= Math.min(1, level * 4);
   a.jaw *= Math.min(1, level * 1.6) * (0.6 + level * 0.4);
   a.round *= Math.min(1, level * 4);
   a.stretch *= Math.min(1, level * 4);
@@ -60,13 +71,13 @@ export function lipsAt(cues: Cue[], time: number, level: number): LipPose | unde
 
 // Silent previews use a phrase with mixed vowels, lip closures and two pauses.
 // Real playback instead uses the voice's actual alignment and energy.
-const previewCues = estimateCues("Maybe we should go. How about tomorrow?  ", 3.85);
+const previewCues = estimateCues("Maybe Thursday. Five more minutes?  ", 3.85);
 export function exampleSpeech(seconds: number): LipPose {
   const t = Math.max(0, seconds) % 4.2;
-  const pose = { jaw: 0, round: 0, stretch: 0, press: 0 };
+  const pose = shape(" ");
   for (const dt of [-0.04, -0.02, 0, 0.02, 0.04]) {
     const sample = lipsAt(previewCues, t + dt, 0.73 + 0.18 * Math.sin(5.2 * t));
-    if (sample) for (const key of ["jaw","round","stretch","press"] as const) pose[key] += sample[key] / 5;
+    if (sample) for (const key of channels) pose[key] += sample[key] / 5;
   }
   return pose;
 }

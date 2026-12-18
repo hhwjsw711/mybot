@@ -365,10 +365,25 @@ void main(){
   } else if (uMat == 4) {
     col = shadeGeneric(lin(uFrame), N, V, 1.0, uMetal > 0.5 ? 0.28 : 0.22, uMetal > 0.5 ? 2.2 : 1.2, 0.2);
     if (uMetal > 0.5) col += lin(uFrame) * KEYC * 0.4 * pow(sat(dot(reflect(-V, N), uLk)), 8.0);
-  } else if (uMat == 5 || uMat == 8) {
-    // lenses: tint, fresnel reflection of a soft sky, a sharp key-light glint
-    vec3 tint = uMat == 8 ? vec3(0.85, 0.55, 0.18) : lin(uTintL.rgb);
-    float tA = uMat == 8 ? 0.45 : uTintL.a;
+    // A narrow overhead reflection follows the polished rim and hinge.
+    vec3 r = reflect(-V, N);
+    float strip = (1.-smoothstep(.055,.21,abs(r.y-.62))) * smoothstep(-.25,.7,r.z);
+    col += SKY * (.076 * strip + .005 * max(0.,r.y));
+    if (vAux.z > .5) col = vec3(.52,.46,.36) * (.4 + .6*max(0.,r.y) + strip);
+  } else if (uMat == 5) {
+    // Keep eyes visible through clear optics. The smoke gradient belongs to
+    // the lens while the softbox reflection moves independently of the frame.
+    vec3 r = reflect(-V,N);
+    float fresnel = pow(1.-sat(abs(dot(N,V))),5.);
+    float box = (1.-smoothstep(.04,.15,abs(r.y-.22+.08*r.x))) * (1.-smoothstep(.16,.44,abs(r.x+.45))) * max(0.,r.z);
+    float dark = smoothstep(.5,.85,uTintL.a);
+    float shade = smoothstep(-.1,.08,vAux.z);
+    vec3 tint = lin(uTintL.rgb) * mix(.28,.37-.24*shade,dark);
+    col = tint + SKY * (.009 + .014*r.y + .25*fresnel + mix(.76,.058,dark)*box);
+    alpha = sat(uTintL.a + dark*(shade-.5)*.10 + .6*fresnel + .145*box);
+  } else if (uMat == 8) {
+    vec3 tint = vec3(0.85, 0.55, 0.18);
+    float tA = 0.45;
     float fr = 0.04 + 0.96 * pow(1.0 - abs(dot(N, V)), 5.0);
     vec3 Rv = reflect(-V, N);
     vec3 env = mix(GROUND * 0.6, SKY * 1.2, Rv.y * 0.5 + 0.5);
@@ -480,7 +495,7 @@ export class PersonRenderer {
   private put(k: string, mesh: G.PMesh | null): void { this.drop(k); this.m[k] = mesh ? this.upload(mesh) : null; }
   /** coarse = a lighter head mesh while a slider is being dragged; the full mesh follows 250 ms after the last change. */
   setParams(p: PersonParams, coarse = false): void {
-    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
+    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
     this.p = { ...p };
     const shapeSig = SHAPE_KEYS.map((k) => p[k]).join(",");
     const t0 = performance.now();
@@ -542,8 +557,9 @@ export class PersonRenderer {
     const lip = LIPS[p.lipColor]; const lc = lip ? hexRgb(lip) : [0, 0, 0]; this.v4("uLip", lc[0], lc[1], lc[2], lip ? 1 : 0);
     this.v3("uEyeC", hexRgb(EYES[p.eyeColor]));
     this.v3("uShirt", hexRgb(SHIRT[p.shirt])); this.v3("uFrame", hexRgb(FRAMES[p.frame])); this.f("uMetal", p.frame === 2 || p.frame === 3 ? 1 : 0);
-    const tint = hexRgb(TINTS[p.tint]); const tA = p.tint === 0 ? (p.glasses === 4 ? 0.55 : 0.06) : p.glasses === 4 ? 0.78 : 0.42;
-    this.v4("uTintL", p.tint === 0 && p.glasses === 4 ? 0.2 : tint[0], p.tint === 0 && p.glasses === 4 ? 0.2 : tint[1], p.tint === 0 && p.glasses === 4 ? 0.22 : tint[2], tA);
+    const tint = hexRgb(TINTS[p.tint]);
+    const tA = p.tint === 0 ? 0.028 : p.glasses === 4 ? 0.94 : 0.42;
+    this.v4("uTintL", tint[0], tint[1], tint[2], tA);
     this.v3("uHatC", hexRgb(HATC[p.hatColor]));
     this.v4("uBrim", this.brim && p.hat === 1 ? 1 : 0, this.brim?.y ?? 0, this.brim?.z ?? 0, 0.3);
     // shared face state (ARKit-style weights) to the face features

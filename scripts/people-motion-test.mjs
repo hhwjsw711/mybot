@@ -53,10 +53,14 @@ for (const cues of [timedCues(timing), estimateCues("moe", .9)]) {
   assert.equal(lipsAt(cues, .35, 0).jaw, 0);
   assert.equal(lipsAt(cues, 1, 1), undefined);
 }
+const phrase = timedCues({ characters: ["p","h","o","t","h"], character_start_times_seconds:[0,.1,.2,.3,.4], character_end_times_seconds:[.1,.2,.3,.4,.5] });
+assert.deepEqual(phrase.map(c=>c.sound), ["ph","o","th"]);
+assert.ok(lipsAt(phrase,.04,1).bite>.85 && lipsAt(phrase,.35,1).tongue>.9);
+assert.equal(lipsAt(phrase,.35,0).tongue,0);
 for (const preset of Object.values(portraits)) {
   const person = { ...defaultPerson(), ...preset };
   assert.deepEqual(decodePerson(encodePerson(person)), person);
-  for (const firstMissing of ["stubble", "beard"]) {
+  for (const firstMissing of ["stubble", "beard", "lipGloss"]) {
     const offset = P_KEYS.indexOf(firstMissing);
     const old = Buffer.from(encodePerson(person), "base64url").subarray(0,offset+1);
     const known = Object.fromEntries(P_KEYS.slice(0,offset).map(k => [k,person[k]]));

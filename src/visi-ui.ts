@@ -163,7 +163,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     panel.append(line);
   }
 
-  let lastFeeling: FeelingId | undefined;
+  let lastFeeling: FeelingId | null | undefined;
   let lastActivity: Activity | undefined;
   // Use the continuous emotion point when Chat, Type or Copy face provides one.
   window.addEventListener("broski:emotion", event => {
@@ -179,10 +179,10 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     const current = scene.isTalking() ? "speaking" : a === "listening" || a === "thinking" ? a :
       a === "loading" || a === "typing" || a === "searching" || a === "reading" ? "working" : "idle";
     if (current !== lastActivity) { store.load({ activity: current }); lastActivity = current; }
-    if (scene.feeling !== lastFeeling) {
-      lastFeeling = scene.feeling;
-      feeling.value = mood(lastFeeling);
-      store.feel(mood(lastFeeling));
+    if (scene.selectedMood !== lastFeeling) {
+      lastFeeling = scene.selectedMood;
+      feeling.value = lastFeeling ? mood(lastFeeling) : "rest";
+      store.feel(lastFeeling ? mood(lastFeeling) : null);
     }
     if (!store.state.feeling && feeling.value !== "rest") feeling.value = "rest";
     if (activity.value !== store.state.activity) activity.value = store.state.activity;

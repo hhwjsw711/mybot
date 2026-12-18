@@ -431,7 +431,7 @@ function pushOut(p: V3, minLift: number) { const d = [(p[0]-HC[0])/HR[0], (p[1]-
 // ---- 1.25.15 hair realism pass (Wayne pt91u). Ideas from mesh-2-hair (MIT, three.js WebGPU; no code taken) and a gpt-6.3-astra draft
 // (research/astra-hair-notes.md), rewritten here: a scalp flow field, clump guides that strands converge to, a fine dark under-layer, and a
 // head-turn sway spring. All CPU work runs only on rebuild; motion is applied to the guides on the GPU.
-const LONGS = ["bob", "long", "waves", "ponytail", "bun", "shag", "swept"];
+const LONGS = ["bob", "long", "waves", "ponytail", "bun", "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
 function flowDir(p: V3, nn: V3, style: string): V3 {
   const x = p[0], y = p[1], z = p[2];
   const tied = style === "ponytail" || style === "bun", long = tied || LONGS.includes(style);
@@ -492,7 +492,7 @@ function makeUnder(style: string, R: () => number) {
 }
 type Under = ReturnType<typeof makeUnder>;
 // Short fibres flex slightly. The tie, bun, buzz cut and roots stay fixed.
-const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66 };
+const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87 };
 const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
@@ -520,7 +520,8 @@ function buildCards(hat: number) {
   const LONG = LONGS.includes(hairStyle);
   const baseStyle = hairStyle === "fade" ? "buzz" : hairStyle === "coils" ? "curly" : hairStyle;
   const clumps = makeClumps(baseStyle, rng(8173)), under = makeUnder(baseStyle, rng(5197));
-  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "swept" || hairStyle === "shag") {
+  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "swept" || hairStyle === "shag" ||
+      hairStyle === "cascade" || hairStyle === "pixie" || hairStyle === "tucked" || hairStyle === "lowpony") {
     looseHair(hairStyle, fpos, R, card);
   } else if (LONG) tiedHair(card, R, ey, clumps, under);
   if (hairStyle !== "bald" && !LONG) {
@@ -623,7 +624,7 @@ function buildCards(hat: number) {
     P.cheeks = sgn(p.cheeks); P.ears = sgn(p.ears); P.noseWidth = sgn(p.noseWidth); P.eyeSpacing = sgn(p.eyeSpacing);
     P.eyeRound = p.eyeShape === 0 ? 0.7 : 0; P.eyeAlmond = p.eyeShape === 1 ? 0.8 : 0; P.eyeSoft = p.eyeShape === 2 ? 0.8 : 0;
     // The accessory pass draws hats.
-    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept"][p.hair] ?? "short";
+    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony"][p.hair] ?? "short";
     pos.set(base);
     for (const mm of morphs) { if (EXPR.includes(mm.name)) continue; const w = P[mm.name] ?? 0; if (mm.sign === "+" ? w <= 0 : w >= 0) continue; const a = Math.abs(w) * mm.max / 32767;
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
@@ -696,19 +697,29 @@ function buildCards(hat: number) {
     const press = 0.72 * ang * Math.max(0, 1 - smile * 2) * Math.max(0, 1 - (W.jawOpen ?? 0) * 3);
     const bLa = Math.max(bL, ang * 0.04), bRa = Math.max(bR, ang * 0.04);
     const expr = [Math.min(1, (W.jawOpen ?? 0) * 1.1), bLa * BLINK_K, bRa * BLINK_K, Math.min(1, Math.max(smile * 0.9, curve * 0.75)), Math.min(1, Math.max(W.browInnerUp ?? 0, W.browRaise ?? 0))];
+    // The lip seal leads a kiss. An open vowel keeps a round aperture
+    // with less protrusion, even when both camera signals are present.
+    const purse = W.mouthPucker ?? 0, funnel = W.mouthFunnel ?? 0;
+    const closed = purse * Math.max(0, 1 - expr[0] * 6);
+    const narrow = Math.min(1, funnel + purse - closed);
+    const width = W.mouthWidth ?? .105;
+    const widthPose = width < .08 ? 0 : Math.max(0, (.105 - width) / .013) * .8 * (1 - ang);
     const ex2 = [
       Math.min(1, Math.max(Math.max(W.eyeSquintLeft ?? 0, W.eyeSquintRight ?? 0) * (0.8 - 0.37 * ang) + Math.max(W.cheekSquintLeft ?? 0, W.cheekSquintRight ?? 0) * 0.25, ang * 0.28)),
       Math.min(1, Math.max(W.eyeWideLeft ?? 0, (W.browOuterUpLeft ?? 0) * 0.8)), Math.min(1, Math.max(W.eyeWideRight ?? 0, (W.browOuterUpRight ?? 0) * 0.8)),
       Math.min(1, Math.max(W.browDownLeft ?? 0, W.browDownRight ?? 0)),
       Math.min(1, Math.max(W.mouthFrownLeft ?? 0, W.mouthFrownRight ?? 0, -curve * (0.9 - 0.25 * ang), ang * 0.34)),
-      Math.min(1, Math.max((W.mouthWidth ?? 0.105) < 0.08 ? 0 : Math.min(1, Math.max(0, (0.105 - (W.mouthWidth ?? 0.105)) / 0.013) * 0.8 * (1 - ang)), Math.max(W.mouthPucker ?? 0, W.mouthFunnel ?? 0) * 0.9))];   // < 0.08 is the frozen test pose; 1.25.13 Copy face pucker
+      Math.min(1, Math.max(widthPose, purse * .9 + funnel * .77))];
     const aim = (e: number[]) => eyeAim(camO, e, W.eyeLookX ?? 0, W.eyeLookY ?? 0, F.contact);
     const left = aim(eyes.L), right = aim(eyes.R);
     const lidL = followLid(left.pitch, bLa, ex2[1]), lidR = followLid(right.pitch, bRa, ex2[2]);
-    // Use the rig's own lid lift for a little clearance over the iris.
-    // Release it entirely on blinks, squints and widened eyes.
-    const clearance = (p.eyeShape === 0 ? 0.06 : 0.32) * (1 - ex2[0]);
-    for (const lid of [lidL, lidR]) lid.wide += clearance * (1 - lid.wide) * (1 - lid.closed);
+    // The upper lid overlaps the iris at rest. Release that weight for
+    // raised eyes, expressive squints, and blinks. Lashes share the morph.
+    for (const lid of [lidL, lidR]) {
+      const rest = (1 - ex2[0]) * (1 - lid.wide) * (1 - lid.closed);
+      if (p.eyeShape === 0) lid.closed = Math.max(lid.closed, .125 * rest);
+      else lid.wide += .23 * rest;
+    }
     expr[1] = lidL.closed * BLINK_K; expr[2] = lidR.closed * BLINK_K;
     ex2[1] = lidL.wide; ex2[2] = lidR.wide;
     // 1.25.13: per-side factors so Copy face can show a half smile, one frown corner, one lowered brow or one squint (1 = symmetric, as before)
@@ -743,8 +754,12 @@ function buildCards(hat: number) {
     gl.uniform3fv(pSkin.u("uSkin"), skin); gl.uniform3fv(pSkin.u("uBrow"), brow); gl.uniform3fv(pSkin.u("uShirt"), hexLin(SHIRT[p.shirt] ?? SHIRT[7]));
     gl.uniform1f(pSkin.u("uTempleScale"), P.templeScale);
     gl.uniform1f(pSkin.u("uAge"), Math.max(0, P.age ?? 0)); gl.uniform3fv(pSkin.u("uHair"), hc);
+    // The Silver highlight also reaches the short fibres of a fade and beard.
+    gl.uniform1f(pSkin.u("uSilver"), p.hair && p.highlight === 9 ? 1 : 0);
     gl.uniform1f(pSkin.u("uHairOn"), hairStyle === "fade" ? 3 : hairStyle === "coils" ? 4 : hairStyle === "bald" ? 0 : hairStyle === "buzz" ? 2 : 1);
     gl.uniform4f(pSkin.u("uLip"), lc[0], lc[1], lc[2], lip ? 1 : 0);
+    gl.uniform2f(pSkin.u("uRound"), closed, narrow);
+    gl.uniform4f(pSkin.u("uSpeech"), p.enamel / 100, p.lipGloss / 100, W.lowerLipBite ?? 0, W.tongueUp ?? 0);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, normalMap);
     gl.uniform1i(pSkin.u("uNormals"), 3);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, portrait ?? texD);

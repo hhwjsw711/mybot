@@ -35,6 +35,7 @@
   <canvas id="view"></canvas><span id="person-load" role="status">Loading Realistic…</span>
 </div>
 <div id="hud">
+  <button type="button" id="fitview" hidden title="Reset view or double-tap the avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/><circle cx="12" cy="12" r="4"/></svg>Reset view</button>
   <header id="topbar"><div id="status" data-state="idle" role="status" aria-live="polite" aria-atomic="true"><span id="statusicon"></span><span><span id="statusword">Idle</span><span id="statusnote"></span></span></div></header>
   <nav id="dock" aria-label="Playground">
     <button id="lookbtn" type="button" aria-controls="looktray" aria-pressed="false" aria-expanded="false">Look</button>
@@ -251,6 +252,7 @@
   <h2>Caption now</h2><p id="captionnow">Idle</p>
 </section>
   <section role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
+  <button type="button" id="tiltbtn" aria-pressed="false" title="Turn the avatar by tilting your phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g transform="rotate(24 12 12)"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></g><path d="M3 10a9 9 0 0 1 5-7M21 14a9 9 0 0 1-5 7"/></svg>Tilt</button>
   <button id="mouthtoggle" type="button" aria-pressed="true" aria-label="Mouth" title="Show or hide the mouth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 11.5c1.6 2.6 3.4 3.7 5.5 3.7s3.9-1.1 5.5-3.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mt-l">Mouth</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
   <p id="mouthnote" class="note" hidden>People always shows the mouth.</p>
   <div id="bgrow" class="off" role="group" aria-label="Background">

@@ -1,5 +1,6 @@
 import type { BroskiScene } from "./engine";
 import type { PersonDebug } from "./person-ui";
+import { initTilt } from "./tilt";
 
 const byId = (id: string) => document.getElementById(id)!;
 const mobile = matchMedia("(max-width: 899px)");
@@ -38,6 +39,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   const scroll = panel.querySelector<HTMLElement>(".panel-scroll")!;
   const tabs = [...panel.querySelectorAll<HTMLButtonElement>("#tabs button")];
   const person = byId("person"), gear = byId("gear");
+  const tilt = byId("tiltbtn");
   const groups = byId("emote-groups").querySelectorAll("button");
   function showGroup(group: HTMLButtonElement) {
     for (const tab of groups) tab.setAttribute("aria-pressed", String(tab === group));
@@ -61,23 +63,13 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   function layout() {
     if (pop !== "joywrap") hidePop();
     // Move the live buttons so long presses, camera status and focus stay intact.
-    if (mobile.matches) more.append(gear, byId("movebtn"),byId("scopebtn"),byId("cambtn"),...shortcuts);
+    if (mobile.matches) more.append(gear, byId("movebtn"),tilt,byId("scopebtn"),byId("cambtn"),...shortcuts);
     else {
+      byId("pane-settings").prepend(tilt);
       look.after(byId("movebtn"));
       byId("morebtn").before(byId("scopebtn"),byId("cambtn"),gear);
     }
     settle(snap);
-  }
-  // The phone sheet shows only part of each row. Keep the selected chips in view
-  // without scrolling the page or moving the sheet itself.
-  function revealSelections() {
-    if (!open || !sheet() || byId("pane-look").hidden) return;
-    for (const row of [styles, byId("feelbtns")]) {
-      const current = row.querySelector<HTMLElement>("button.on");
-      if (!current || row.scrollWidth <= row.clientWidth) continue;
-      const chip = current.getBoundingClientRect(), rail = row.getBoundingClientRect();
-      row.scrollLeft += Math.min(0, chip.left - rail.left) + Math.max(0, chip.right - rail.right);
-    }
   }
   function panelState(on: boolean) {
     if (on) { showDock(); hidePop(); }
@@ -90,7 +82,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     panel.inert = !on;
     panel.setAttribute("aria-hidden", String(!on));
     pressed(gear, on);
-    if (on) { settle(snap); revealSelections(); }
+    if (on) { settle(snap); scroll.scrollTop = 0; }
     syncMore();
   }
   function syncMore() {
@@ -168,6 +160,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     byId("allbtn").setAttribute("aria-expanded",String(!all.hidden));
   };
   byId("actclose").onclick = hidePop;
+  tilt.addEventListener("click", hidePop);
   byId("trayclose").onclick = hidePop;
   gear.addEventListener("click", e => {
     if (!open) snap = 0;
@@ -189,7 +182,6 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     }
     scroll.scrollTop = 0;
     if (open && sheet() && snap === 0) settle(1);
-    revealSelections();
   }
   tabs.forEach((b,i) => {
     b.onclick = () => select(b);
@@ -282,8 +274,46 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     e.preventDefault(); e.stopImmediatePropagation();
   },true);
   initStatus(scene);
+  initTilt(scene);
+  initViewReset(scene, showDock);
   frameStage(scene);
   return { show, hidePop };
+}
+
+// Page zoom and the 3D camera are independent. Keep the escape button in
+// the visible corner even when native pinch zoom has pushed the dock away.
+function initViewReset(scene: BroskiScene, showDock: () => void) {
+  const button = byId("fitview"), viewport = window.visualViewport;
+  const body = document.body;
+  let fittedScale = 1;
+  function sync() {
+    const scale = viewport?.scale ?? 1;
+    const zoomed = mobile.matches && scale > 1.02;
+    if (!zoomed || Math.abs(fittedScale - scale) > .01) fittedScale = 1;
+    const fitted = fittedScale > 1;
+    button.hidden = !scene.canRecenter && !(zoomed && !fitted);
+    body.classList.toggle("page-zoom", zoomed);
+    body.classList.toggle("fit-page", fitted);
+    if (!zoomed || !viewport) return;
+    // Only compensate after an explicit reset. A new pinch returns control
+    // to the browser without editing the viewport meta tag or blocking zoom.
+    body.style.setProperty("--zoom-left", viewport.offsetLeft + "px");
+    body.style.setProperty("--zoom-top", viewport.offsetTop + "px");
+    body.style.setProperty("--zoom-fit", String(1 / scale));
+  }
+  scene.canvas.addEventListener("broski-viewchange", sync);
+  scene.canvas.addEventListener("broski-viewreset", () => {
+    fittedScale = viewport?.scale ?? 1;
+    window.scrollTo(0, 0);
+    sync();
+  });
+  button.onclick = () => {
+    scene.recenterView();
+    showDock();
+  };
+  viewport?.addEventListener("resize", sync);
+  viewport?.addEventListener("scroll", sync);
+  sync();
 }
 
 function initStatus(scene: BroskiScene) {

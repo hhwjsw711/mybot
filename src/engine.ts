@@ -684,8 +684,20 @@ const FACES: Record<Axis, FacePose> = {
   neutral: face({ w: 0 }),
 };
 const FACE_KEYS: (keyof FacePose)[] = ["w", "smile", "squint", "slant", "halfMoon", "lidTop", "brow", "elw", "elh", "erw", "erh", "eyeScale", "lookX", "lookY", "lookW", "pitch", "roll", "slowBlink", "droop", "lean", "lift", "bounce", "yaw"];
-// Keep the chin tucked without the graphic styles' big forward lunge.
-const PERSON_ANGER = { ...FACES.anger, pitch: -2.4 * deg2, lean: 0.04 };
+// For People, let the eyes lead a glance. Keep head angles and jaw motion
+// within a conversational range even when viewed in a tight crop.
+const PORTRAIT_FACES: Record<Axis, FacePose> = {
+  ...FACES,
+  warm: face({ smile: .52, squint: .05, lidTop: .16, roll: 1.2 * deg2 }),
+  joy: face({ smile: .94, squint: .13, bounce: .22, pitch: 1.6 * deg2, roll: -2.3 * deg2 }),
+  listen: face({ elh: 1.11, erh: 1.09, roll: 4.8 * deg2, lean: .036, smile: .1 }),
+  curious: face({ elh: .96, erh: 1.35, roll: 8 * deg2, lookX: .12, lookY: .12, lookW: .52, lean: .04 }),
+  think: face({ lookX: .67, lookY: .52, lookW: .83, lidTop: .2, roll: -4 * deg2, yaw: -12 * deg2, slowBlink: .24 }),
+  unsure: face({ lookX: -.7, lookY: .14, lookW: .76, yaw: 12 * deg2, roll: -2 * deg2, lidTop: .22, squint: .11 }),
+  anger: { ...FACES.anger, pitch: -2.4 * deg2, lean: .04 },
+  sad: face({ droop: .65, lidTop: .53, pitch: -7 * deg2, lift: -.019, lookY: -.28, lookW: .52 }),
+  surprise: face({ elh: 1.16, erh: 1.16, eyeScale: 1.115, lean: -.045, pitch: 2.1 * deg2 }),
+};
 
 class Prog {
   p: WebGLProgram; locs = new Map<string, WebGLUniformLocation | null>(); gl: WebGL2RenderingContext;
@@ -786,7 +798,7 @@ export class BroskiScene {
   holdLook(x: number | null, y = 0, seconds = 6): void { if (x === null) { this.lookHold = null; return; } this.lookHold = [x, y]; this.lookHoldUntil = this.time + seconds; }
   visiGaze(): [number, number] | null {
     if (this.track) return [this.track.yaw, this.track.pitch];
-    return this.attention === "joystick" ? this.target : this.lookHold;
+    return this.attention === "joystick" ? this.target : this.lookHold ?? this.phoneLook;
   }
   getLookHold(): [number, number] | null { return this.lookHold; }
   setEyesClosed(on: boolean): void { this.eyesClosed = on; }
@@ -920,20 +932,25 @@ export class BroskiScene {
     if (total > 1) for (const f of Object.keys(m) as FeelingId[]) m[f] = (m[f] ?? 0) / total;
     this.mix = m;
     const w = Math.min(1, total), calmW = 1 - w;
-    const mf = { ...NEUTRAL_FACE }; for (const key of FACE_KEYS) mf[key] = FACES.calm[key] * calmW;
-    for (const [f, v] of Object.entries(m) as [FeelingId, number][]) { const fp = FACES[FEELING_FACE[f]]; for (const key of FACE_KEYS) mf[key] += fp[key] * v; }
+    const faces = this.styleId === "person" ? PORTRAIT_FACES : FACES;
+    const mf = { ...NEUTRAL_FACE }; for (const key of FACE_KEYS) mf[key] = faces.calm[key] * calmW;
+    for (const [f, v] of Object.entries(m) as [FeelingId, number][]) { const fp = faces[FEELING_FACE[f]]; for (const key of FACE_KEYS) mf[key] += fp[key] * v; }
     this.mixFace = mf;
     if (this.styleId === "feelings") this.applyFeelingMixTo(this.tgt, m);
     this.faceId = FEELING_FACE[dom]; this.angryHoldUntil = -1;
-    if (dom !== this.feeling) { this.feeling = dom; this.onChange?.(); }
+    if (dom !== this.selectedMood) { this.moodOff = false; this.feeling = dom; this.onChange?.(); }
   }
   /** Current mix of feelings (null when one feeling is shown). */
   feelingMix(): Partial<Record<FeelingId, number>> | null { return this.mix ? { ...this.mix } : null; }
-  setFeeling(f: FeelingId): void {
-    this.feeling = f; this.mix = null; this.mixFace = null;
-    if (this.styleId === "feelings") this.applyFeelingTo(this.tgt, f);
+  // A cleared mood keeps the base palette, but releases even the Calm eyelid pose.
+  private moodOff = false;
+  get selectedMood(): FeelingId | null { return this.moodOff ? null : this.feeling; }
+  setFeeling(f: FeelingId | null): void {
+    this.moodOff = f === null;
+    this.feeling = f ?? "calm"; this.mix = null; this.mixFace = null;
+    if (this.styleId === "feelings") this.applyFeelingTo(this.tgt, this.feeling);
     // 1.10.0: the feeling's face (eyes, head and body accents) shows in every style via the shared face blend.
-    if (!document.body.classList.contains("emote-on")) { this.faceId = FEELING_FACE[f]; this.angryHoldUntil = -1; }
+    if (!document.body.classList.contains("emote-on")) { this.faceId = f ? FEELING_FACE[f] : "neutral"; this.angryHoldUntil = -1; }
     this.onChange?.();
   }
   setMouth(on: boolean): void { this.mouthPreference = on; this.onChange?.(); }
@@ -956,6 +973,12 @@ export class BroskiScene {
   rawFace(): Record<string, number> | null { return this.raw ? { ...this.raw } : null; }
   /** Flap the mouth for a short while (Emote with me typing and playback). */
   talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
+  private previewStart = -10;
+  previewSpeech(): boolean {
+    if (this.track || this.voiceSrc || this.assist === "speaking" || document.body.classList.contains("chat-on")) return false;
+    this.previewStart = this.time;
+    return true;
+  }
   /** 1.19.0: drive the mouth from real audio. level 0..1 follows the voice loudness; null returns to the built-in lip-flap. */
   setVoiceLevel(level: number | null): void { this.voiceLevel = level === null ? null : Math.max(0, Math.min(1, level)); }
   /** 1.19.1: pull the voice loudness inside the render frame (no extra frame of delay between the sound and the mouth). */
@@ -1049,9 +1072,44 @@ export class BroskiScene {
   joystickRelease(): void { if (this.attention === "joystick") { this.target = null; this.attention = "idle"; } this.move = [0, 0]; }
   /** Debug/test hook: head turn and joystick body offset. */
   poseState(): { yaw: number; pitch: number; x: number; y: number } { return { yaw: this.pose.yaw, pitch: this.pose.pitch, x: this.pose.bx, y: 0 }; }
-  orbit(dx: number, dy: number): void { this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008; this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006)); }
-  zoom(f: number): void { this.cam.tDist = Math.min(11, Math.max(this.styleId === "person" ? 0.7 : 2.2, this.cam.tDist * f)); this.lastInput = performance.now(); }
-  resetView(): void { this.cam.tYaw = 0; this.cam.tPitch = 0.06; this.cam.tDist = 5.2; this.camT.t = [0, -0.62, 0]; this.focusId = "full"; }
+  // Phone orientation is a separate input so a joystick or Copy face can
+  // take over temporarily without ending the motion session.
+  private phoneLook: [number, number] | null = null;
+  tilt(x: number, y: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const start = !this.phoneLook;
+    this.phoneLook = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+    if (start) this.syncView();
+  }
+  tiltRelease(): void { this.phoneLook = null; this.syncView(); }
+  private viewMoved = false;
+  private syncView(): void {
+    const c = this.cam;
+    const moved = !!this.phoneLook || this.focusId !== "full" || Math.abs(c.tYaw) > .005 || Math.abs(c.tPitch - .06) > .005 || Math.abs(c.tDist - 5.2) > .02;
+    if (moved === this.viewMoved) return;
+    this.viewMoved = moved;
+    this.canvas.dispatchEvent(new Event("broski-viewchange"));
+  }
+  get canRecenter(): boolean { return this.viewMoved; }
+  orbit(dx: number, dy: number): void {
+    this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008;
+    this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006));
+    this.syncView();
+  }
+  zoom(f: number): void {
+    if (!Number.isFinite(f) || f <= 0) return;
+    const closest = this.styleId !== "person" ? 2.2 : this.focusId === "full" ? 1.6 : 1.05;
+    this.cam.tDist = Math.min(11, Math.max(closest, this.cam.tDist * f));
+    this.lastInput = performance.now();
+    this.syncView();
+  }
+  resetView(): void {
+    // Return by the shortest arc even after several full spins.
+    this.cam.yaw = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
+    this.cam.tYaw = 0; this.cam.tPitch = 0.06; this.cam.tDist = 5.2;
+    this.camT.t = [0, -0.62, 0]; this.focusId = "full";
+    this.syncView();
+  }
   // ----- 1.25.0 Person -----
   private personR: PersonRenderer | null = null; private personP: PersonParams = defaultPerson(); private personDirty = true; private personCoarse = false;
   focusId: "full" | "face" | "eyes" | "mouth" = "full";
@@ -1082,6 +1140,7 @@ export class BroskiScene {
   focus(id: "full" | "face" | "eyes" | "mouth"): void {
     this.focusId = id;
     if (id === "full") { this.resetView(); return; }
+    this.syncView();
     const a = this.realActive() ? this.realR!.anchors() : this.personR?.anchors(); const hs = a ? a.hs : 1;
     const pt = a ? (id === "eyes" ? a.eyes : id === "mouth" ? a.mouth : a.face) : [0, 0, 0.4];
     const w = [pt[0] * hs, -0.45 + (pt[1] + 0.45) * hs, pt[2] * hs];
@@ -1158,23 +1217,48 @@ export class BroskiScene {
     };
     // A spoken consonant and a surprised face should not compete for the jaw.
     const person = this.styleId === "person";
-    const preview = person && !this.voiceSrc && this.voiceLevel === null && this.isTalking() && !this.track;
-    const lips = this.voiceSrc?.lips ?? (preview ? exampleSpeech(this.time - this.stateStart) : undefined);
+    const playing = this.time - this.previewStart < 4.2;
+    const preview = person && !this.voiceSrc && this.voiceLevel === null && (playing || this.isTalking()) && !this.track;
+    const lips = this.voiceSrc?.lips ?? (preview ? exampleSpeech(this.time - (playing ? this.previewStart : this.stateStart)) : undefined);
     if (person && this.voiceLevel !== null && !lips) {
       // During speech gaps let the jaw return to rest, even with a wide-eyed mood.
       this.fw.jawOpen = Math.min(this.fw.jawOpen, this.voiceLevel) * 0.48;
       this.fw.mouthWidth = .105;
     }
-    if (person && this.faceId === "unsure" && !this.mixFace && !this.angryActive) {
-      this.fw.browOuterUpLeft = Math.max(this.fw.browOuterUpLeft, 0.54 * w);
-      this.fw.mouthFrownRight = Math.max(this.fw.mouthFrownRight, 0.36 * w);
+    if (person && !this.track) {
+      // A smile lifts one corner a little earlier and parts the lips at its peak.
+      // Keep the teeth together for the smaller, closed-mouth Warm smile.
+      this.fw.mouthSmileRight *= .92;
+      if (!this.isTalking() && this.voiceLevel === null)
+        this.fw.jawOpen = Math.max(this.fw.jawOpen, c01((p.smile - .6) * 2.5) * .161);
+      if (!this.mixFace && !this.angryActive) {
+        if (this.faceId === "unsure") {
+          this.fw.browOuterUpLeft = Math.max(this.fw.browOuterUpLeft, .6 * w);
+          this.fw.mouthFrownRight = Math.max(this.fw.mouthFrownRight, .41 * w);
+        } else if (this.faceId === "think") {
+          this.fw.browDownRight = .22 * w;
+          this.fw.mouthPucker = .24 * w;
+        }
+      }
     }
     if (lips) {
       // Jaw rotation, a lip seal (m/b/p), and rounding have separate limits.
-      this.fw.jawOpen = person ? Math.min(lips.jaw * .52, .52 * (1 - lips.press)) : lips.jaw;
+      const strength = person ? .78 + .22 * this.personP.speech : 1;
+      this.fw.jawOpen = person ? Math.min(lips.jaw * .52 * strength, .58 * (1 - lips.press)) : lips.jaw;
       if (person) this.fw.mouthWidth = 0.105;
-      this.fw.mouthPucker = lips.round;
-      this.fw.mouthStretch = person ? lips.stretch * (1 - lips.round) : lips.stretch;
+      // OO is an open vowel. Reserve the tight, forward pucker for a
+      // pursed mouth captured by Copy face.
+      if (person) this.fw.mouthFunnel = c01(lips.round * strength);
+      else this.fw.mouthPucker = lips.round;
+      this.fw.mouthStretch = person ? c01(lips.stretch * strength * (1 - lips.round)) : lips.stretch;
+      if (person) {
+        const soften = 1 - .82 * Math.max(lips.press, lips.round);
+        this.fw.mouthSmileLeft *= soften;
+        this.fw.mouthSmileRight *= soften;
+        this.fw.mouthCurve = .32 + (this.fw.mouthCurve - .32) * soften;
+        this.fw.lowerLipBite = lips.bite;
+        this.fw.tongueUp = lips.tongue;
+      }
       this.fw.lipPress = lips.press;
     }
     // 1.25.13: with Copy face on, the user's own calibrated blendshapes replace the canned feeling pose key by key (any Person face, either look).
@@ -1192,7 +1276,7 @@ export class BroskiScene {
     if (this.debugPose) { for (const k of Object.keys(this.fw)) this.fw[k] = 0; this.fw.mouthCurve = 0.32; this.fw.mouthWidth = 0.05; }
   }
   /** Double click / double tap on the canvas: ease the camera back to the default front framing. */
-  private doubleTapReset(): void {
+  recenterView(): void {
     this.lastResetAt = performance.now();
     const c = this.cam, off = Math.abs(c.tYaw) > 0.005 || Math.abs(c.tPitch - 0.06) > 0.005 || Math.abs(c.tDist - 5.2) > 0.02;
     this.resetView();
@@ -1248,13 +1332,14 @@ export class BroskiScene {
       if (this.taps.length >= 2) {
         const a = this.taps[this.taps.length - 2], b = this.taps[this.taps.length - 1];
         const reach = e.pointerType === "mouse" ? 24 : 44;
-        if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) { this.taps = []; this.doubleTapReset(); }
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) { this.taps = []; this.recenterView(); }
       }
     };
     on<PointerEvent>(c, "pointerup", up); on<PointerEvent>(c, "pointercancel", up);
+    on<PointerEvent>(c, "lostpointercapture", up);
     on<WheelEvent>(c, "wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
     // Fallback for anything that sends dblclick without pointer events; skipped if the pointer path just reset.
-    on<MouseEvent>(c, "dblclick", () => { if (performance.now() - this.lastResetAt > 700) this.doubleTapReset(); });
+    on<MouseEvent>(c, "dblclick", () => { if (performance.now() - this.lastResetAt > 700) this.recenterView(); });
   }
 
   private stepEngine(rawDt: number): void {
@@ -1262,12 +1347,13 @@ export class BroskiScene {
     if (this.attention === "pointer" && time - this.targetSetAt > 2.5) { this.target = null; this.attention = "idle"; }
     const still = this.debugStill; if (still) this.saccade = [0, 0];
     const wander: [number, number] = still ? [0, 0] : [(Math.sin(time * 0.31) * 0.6 + Math.sin(time * 0.73 + 1.3) * 0.4) * 0.22, (Math.sin(time * 0.23 + 0.7) * 0.5 + Math.sin(time * 0.61) * 0.3) * 0.22];
-    let look: [number, number] = this.target ?? wander;
+    const directed = this.target ?? this.phoneLook;
+    let look: [number, number] = directed ?? wander;
     {
       const want = this.uiFace ? 1 : 0;
       if (this.uiSnap) this.uiW = want; else this.uiW += (want - this.uiW) * (1 - Math.exp(-dt * 12)); // ease-out, ~95% in 250 ms
       if (Math.abs(want - this.uiW) < 0.002) this.uiW = want;
-      if (this.attention !== "joystick") look = [look[0] * (1 - this.uiW), look[1] * (1 - this.uiW)];
+      if (this.attention !== "joystick" && !this.phoneLook) look = [look[0] * (1 - this.uiW), look[1] * (1 - this.uiW)];
     }
     if (this.lookHold) { if (time < this.lookHoldUntil) look = [this.lookHold[0], this.lookHold[1]]; else this.lookHold = null; }
     this.clips = this.clips.filter((c) => time - c.start <= (GESTURES.find((g) => g.id === c.g)?.duration ?? 0));
@@ -1286,21 +1372,21 @@ export class BroskiScene {
       this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
     }
     if (!still && time >= this.nextSaccade) { this.saccade = [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.36]; this.nextSaccade = time + 0.6 + Math.random() * 1.8; }
-    const faceTarget = this.angryActive ? FACES.anger : this.mixFace ?? FACES[this.faceId];
-    const fT = this.styleId === "person" && faceTarget === FACES.anger ? PERSON_ANGER : faceTarget;
+    const faces = this.styleId === "person" ? PORTRAIT_FACES : FACES;
+    const fT = this.angryActive ? faces.anger : this.mixFace ?? faces[this.faceId];
     const fc = this.faceCur; const fk = 1 - Math.exp(-dt * 14);
     for (const key of FACE_KEYS) fc[key] += (fT[key] - fc[key]) * fk;
     const fw = fc.w;
     if (fc.lookW > 0.001) look = [look[0] + (fc.lookX - look[0]) * fc.lookW, look[1] + (fc.lookY - look[1]) * fc.lookW];
     if (fc.slowBlink > 0.05) { const cyc = (time % 3.4) / 1.1; if (cyc < 1) { const sb = Math.sin(Math.PI * cyc) * fc.slowBlink; d.blinkL = Math.max(d.blinkL, sb); d.blinkR = Math.max(d.blinkR, sb); } }
-    if (this.styleId === "person" && !still && !this.track && !this.asleep && !this.clips.length && !this.target && !this.uiFace) {
+    if (this.styleId === "person" && !still && !this.track && !this.asleep && !this.clips.length && !directed && !this.uiFace) {
       const listening = this.assist === "listening";
       d.pitch += deg * (0.45 * Math.sin(time * 1.52) + 0.27 * Math.sin(time * 0.83));
       d.yaw += deg * 0.65 * Math.sin(time * 0.94);
       if (listening) d.lean += 0.035;
     }
     // A directed look always wins over automatic attention.
-    const contact = this.styleId === "person" && !this.track && !this.target && !this.lookHold &&
+    const contact = this.styleId === "person" && !this.track && !directed && !this.lookHold &&
       !this.asleep && !still && !d.look && !this.debugPose;
     // Steady the automatic gaze during a scowl. Deliberate turns still win.
     if (contact && fc.brow > 0.001) {
@@ -1311,7 +1397,7 @@ export class BroskiScene {
     this.eyeContact += (focus - this.eyeContact) * (1 - Math.exp(-dt * (contact ? 8 : 22)));
     const headYaw = Math.max(-35 * deg, Math.min(35 * deg, look[0] * 34 * deg + fc.yaw)) + d.yaw, headPitch = Math.max(-20 * deg, Math.min(20 * deg, Math.max(-20 * deg, Math.min(20 * deg, look[1] * 20 * deg)) + fc.pitch)) + d.pitch;
     const headRoll = -look[0] * 4 * deg + d.roll + (still ? 0 : Math.sin(time * 0.5) * 1.2 * deg) + fc.roll;
-    const sac = (this.target ? 0.3 : 1) * (this.lookHold ? 0.15 : 1) * (1 - 0.7 * fc.lookW) * (1 - 0.8 * this.uiW);
+    const sac = (directed ? 0.3 : 1) * (this.lookHold ? 0.15 : 1) * (1 - 0.7 * fc.lookW) * (1 - 0.8 * this.uiW);
     const eye: [number, number] = [Math.max(-1, Math.min(1, look[0] * 0.9 + this.saccade[0] * sac)), Math.max(-1, Math.min(1, look[1] * 0.9 + this.saccade[1] * sac))];
     const breath = still ? 0 : Math.sin((time * 2 * Math.PI) / 4.2);
     const s = this.sp; const p = this.pose;

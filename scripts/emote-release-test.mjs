@@ -19,6 +19,114 @@ async function checkEmotes(phone) {
   const check = (name, condition) => { if (!condition) throw Error(name); count++; };
   let count = 0;
 
+  // Look and Emotes share a toggle state. Calm is a real mood too.
+  const moods = {calm:"calm", warm:"warm", listening:"listen", curious:"curious", thinking:"think",
+    unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad"};
+  const rows = [find("#feelbtns"),find("#wheelstrip")];
+  const selectedMood = mood => b.selectedMood===mood && rows.every((row,i) =>
+    row.children.length===10 && [...row.children].every(btn => {
+      const on = mood===btn.dataset.feeling;
+      return btn.getAttribute("aria-pressed")===String(on) && btn.classList.contains(i ? "sel" : "on")===on;
+    }));
+  const panel = () => {
+    if (phone) find("#morebtn").click();
+    find("#gear").click();
+    find("#tab-look").click();
+  };
+  const emotes = () => {
+    find("#wheelbtn").click();
+    if (phone) find("#allbtn").click();
+    find("#emote-groups [aria-controls=wheelstrip]").click();
+  };
+  b.setFeeling(null);
+  for (const [i,row] of rows.entries()) {
+    if (i) emotes(); else panel();
+    check(row.id+" is available", row.offsetWidth>0);
+    for (const [mood,expression] of Object.entries(moods)) {
+      const button = row.querySelector("[data-feeling="+mood+"]");
+      button.click();
+      check(row.id+" selects "+mood, selectedMood(mood) && face()===expression);
+      button.click();
+      check(row.id+" clears "+mood, selectedMood(null) && face()==="neutral");
+    }
+    find(i ? "#trayclose" : "#panelclose").click();
+  }
+  panel();
+  find("#feelbtns [data-feeling=startled]").click();
+  emotes();
+  find("#wheelstrip [data-feeling=startled]").click();
+  check("Switching surfaces can clear Startled", selectedMood(null) && face()==="neutral");
+  find("#trayclose").click();
+
+  // Reset framing without resetting the current look or any saved slots.
+  const fit = find("#fitview"), dock = find("#dock");
+  const centered = () => {
+    const c = b.cameraState();
+    return c.yaw===0 && c.pitch===.06 && c.dist===5.2 && b.focusId==="full" && !b.canRecenter && fit.hidden;
+  };
+  panel();
+  find("#personedit").click();
+  const person = window.broskiPerson;
+  person.set({hair:3,hairColor:5,glasses:4,frame:0});
+  const empty = person.slots().indexOf(null);
+  if (empty!==-1) find('.pc-slot button[data-op=save][data-slot="'+empty+'"]').click();
+  await wait(350); // Let the editor persist its current look.
+  check("Custom People look saved", person.slots().some(Boolean) && localStorage.getItem("broski-person"));
+  const appearance = () => JSON.stringify([b.styleId,b.getPerson(),person.slots(),localStorage.getItem("broski-person")]);
+  const before = appearance();
+  const focusOn = id => b.focusId===id && find(".pc-focus [aria-checked=true]").dataset.focus===id;
+  if (phone) for (const tab of find(".pc-tabs").children) {
+    tab.click();
+    check("Editing "+tab.dataset.tab+" keeps full framing", centered() && focusOn("full"));
+  }
+  const mouth = find(".pc-focus [data-focus=mouth]");
+  mouth.click();
+  check("Mouth zooms in", focusOn("mouth") && b.canRecenter && !fit.hidden && b.cameraState().dist<5.2);
+  mouth.click();
+  check("Second tap restores Full", centered() && focusOn("full"));
+  mouth.click();
+  fit.click();
+  check("Reset updates the open camera picker", centered() && focusOn("full") && !find("#person").hidden);
+  find("#panelclose").click();
+  await wait(300);
+  find("#dockhide").click();
+  b.orbit(180,-60);
+  check("Orbit exposes reset while hidden", dock.hidden && fit.offsetHeight>=44 && b.cameraState().yaw!==0);
+  fit.click();
+  check("Reset restores dock and camera", !dock.hidden && find("#dockshow").hidden && centered());
+  b.zoom(.5);
+  check("Zoom alone exposes reset", b.canRecenter && !fit.hidden && b.cameraState().dist<5.2);
+  fit.click();
+  check("Zoom returns to full", centered());
+
+  if (phone) {
+    const vp = window.visualViewport;
+    const resize = scale => {
+      for (const [key,value] of Object.entries({scale,offsetLeft:77,offsetTop:93}))
+        Object.defineProperty(vp,key,{configurable:true,value});
+      vp.dispatchEvent(new Event("resize"));
+    };
+    try {
+      find("#dockhide").click();
+      resize(2);
+      const rect = fit.getBoundingClientRect();
+      check("Page pinch exposes reset in the visible corner", !fit.hidden && rect.left>=77 && rect.top>=93 &&
+        rect.right<=77+innerWidth/2 && rect.bottom<=93+innerHeight/2);
+      fit.click();
+      const bar = dock.getBoundingClientRect();
+      check("Fitted dock inside the pinched viewport", centered() && !dock.hidden && document.body.classList.contains("fit-page") &&
+        bar.left>=77 && bar.right<=77+innerWidth/2 && bar.top>=93 && bar.bottom<=93+innerHeight/2);
+      resize(1.5);
+      check("Another pinch restores native zoom", !fit.hidden && !document.body.classList.contains("fit-page"));
+      fit.click();
+    } finally {
+      for (const key of ["scale","offsetLeft","offsetTop"]) delete vp[key];
+      vp.dispatchEvent(new Event("resize"));
+    }
+    check("Unzoom removes page compensation", centered() && !document.body.matches(".page-zoom,.fit-page") && getComputedStyle(document.body).transform==="none");
+  }
+  check("Framing leaves People and saved looks intact", appearance()===before);
+
   // The old quick button selected a lasting Angry mood and collapsed More on phones.
   b.setFeeling("warm");
   find("#wheelbtn").click();
@@ -190,7 +298,15 @@ for (const [width,height] of [[390,844],[1440,900]]) {
       return false;
     })()`);
     assert.equal(ready,"true","People is unavailable");
-    const count = run("app.contentWindow.eval("+JSON.stringify("("+checkEmotes+")("+(width===390)+")")+")");
+    const test = JSON.stringify("("+checkEmotes+")("+(width===390)+")");
+    const count = run(`(async()=>{
+      const saved=["broski-person","broski-person-slots"].map(k=>[k,localStorage.getItem(k)]);
+      try { return await app.contentWindow.eval(${test}); }
+      finally {
+        app.remove();
+        for (const [k,value] of saved) if (value===null) localStorage.removeItem(k); else localStorage.setItem(k,value);
+      }
+    })()`);
     assert.ok(Number(count)>=32,count);
     console.log(width+"×"+height, count, "emote checks passed");
   } finally { bear("close",id); }

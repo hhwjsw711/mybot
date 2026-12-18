@@ -43,6 +43,36 @@ const DEAD = 0.04;
 
 const cl01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const lipKey = (k: string): boolean => k === "mouthPucker" || k === "mouthFunnel" || k.startsWith("mouthSmile");
+
+// live.ts measures the inner gap divided by mouth width in image pixels.
+// Undo the projected lengths of the two axes of Rz * Ry * Rx before filtering.
+// Roll is already cancelled by pixel distance. Bound the correction in profile.
+function lipAspect(s: Sample): number {
+  const width = Math.cos(s.yaw);
+  const height = Math.hypot(Math.cos(s.pitch), Math.sin(s.pitch) * Math.sin(s.yaw));
+  return s.lip * Math.max(.55, width) / Math.max(.7, height);
+}
+
+function roundLips(face: Record<string, number>, m: Sample, c: Sample, measured: boolean): void {
+  const pucker = face.mouthPucker, funnel = face.mouthFunnel;
+  const round = Math.max(pucker, funnel);
+  if (!round) return; // An open jaw alone never makes a round vowel.
+  // Narrowed lips and an open O often trigger both scores. Preserve the
+  // stronger rounding signal, dividing it by the measured opening.
+  const gap = measured ? m.lip - c.lip : .76 * (m.jaw - c.jaw);
+  const prior = funnel / (pucker + funnel);
+  const t = cl01((gap - .022) / .138);
+  const open = t * t * (3 - 2 * t);
+  // With no landmark gap, keep the model's distinction unless the jaw opens.
+  const share = measured ? .9 * open + .1 * prior : Math.max(open, prior);
+  face.mouthPucker = round * (1 - share);
+  face.mouthFunnel = round * share;
+  // Reject weak, conflicting corner lifts without losing a real half-smile.
+  for (const key of ["mouthSmileLeft", "mouthSmileRight"]) {
+    face[key] *= 1 - round * cl01((.42 - face[key]) / .28);
+  }
+}
 const KEYS = Object.keys(ZERO_SAMPLE) as (keyof Sample)[];
 // 1.25.13 One Euro settings per reading: [minCutoff Hz, beta]. Head angles are radians, ratios are small numbers (higher beta), blinks are fast.
 const FILT: Record<keyof Sample, [number, number]> = { yaw: [1.2, 0.9], pitch: [1.2, 0.9], roll: [1.2, 0.9], jaw: [2.2, 2.5], lip: [2.2, 25], eye: [1.6, 25], eyeWide: [1.4, 1.5],
@@ -64,12 +94,19 @@ export class Mimic {
   /** Per-user neutral and learned peak for each RAW_KEYS blendshape (test hooks). */
   neutral: Record<string, number> = {}; peak: Record<string, number> = {};
   private rawBuf: Record<string, number>[] = [];
+  private lipNoise: Record<string, number> = {};
+  // Once landmarks have supplied a gap, zero means the lips closed.
+  private lipObserved = false;
 
+  private resetWindow(): void {
+    this.buf = []; this.rawBuf = []; this.lipObserved = false;
+    this.calTime = 0; this.calProgress = 0;
+  }
   /** Begin sampling the relaxed face. The caller shows "Hold still, calibrating". */
-  startCalibration(): void { this.calibrating = true; this.calProgress = 0; this.buf = []; this.rawBuf = []; this.calTime = 0; this.calTries = 0; }
+  startCalibration(): void { this.resetWindow(); this.calibrating = true; this.calibrated = false; this.calTries = 0; }
   /** Forget everything when the camera stops or the face is lost for a long time. */
   reset(): void { this.seeded = false; this.last = -1; this.smileGuard = 0; this.cur = null; this.cand = null; this.calibrating = false; this.calibrated = false; this.cal = { ...ZERO_SAMPLE };
-    for (const f of Object.values(this.filt)) f.reset(); this.faceFilt.clear(); this.neutral = {}; this.peak = {}; this.rawBuf = []; }
+    for (const f of Object.values(this.filt)) f.reset(); this.faceFilt.clear(); this.neutral = {}; this.peak = {}; this.lipNoise = {}; this.resetWindow(); }
 
   private finishCalibration(): void {
     const c = {} as Sample;
@@ -83,18 +120,23 @@ export class Mimic {
     for (const k of RAW_KEYS) {
       const vals = this.rawBuf.map((b) => b[k] ?? 0);
       const n = vals.length ? Math.min(median(vals), NEUTRAL_MAX[k] ?? 0.35) : 0;
+      // A few noisy calibration frames should not teach a permanent grimace.
+      if (lipKey(k)) this.lipNoise[k] = vals.length ? Math.min(.065, 2 * median(vals.map(v => Math.abs(v - n)))) : 0;
       this.neutral[k] = n; this.peak[k] = Math.max(n + 0.2, Math.min(0.95, n + (PEAK0[k] ?? 0.5)));
     }
     this.rawBuf = [];
   }
 
   /** Map one filtered blendshape to 0..1 for this user: above their neutral, scaled by the strongest they have shown (learned peak). */
-  private scaled(k: string, v: number): number {
+  private scaled(k: string, v: number, pose: number): number {
     const n = this.neutral[k] ?? 0; let pk = this.peak[k] ?? n + (PEAK0[k] ?? 0.5);
     if (v > pk) { pk = Math.min(1, v); this.peak[k] = pk; }
-    return cl01((v - n - DEAD) / Math.max(0.15, pk - n - DEAD));
+    const dead = lipKey(k) ? DEAD + (this.lipNoise[k] ?? 0) + pose : DEAD;
+    return cl01((v - n - dead) / Math.max(0.15, pk - n - dead));
   }
   step(s: Sample, now: number, raw?: Record<string, number> | null): MimicOut {
+    s = { ...s, lip: lipAspect(s) };
+    if (s.lip > .001) this.lipObserved = true;
     const dt = this.last < 0 ? 0 : Math.min(0.1, (now - this.last) / 1000); this.last = now;
     // 1.25.13: One Euro per reading (time-based, so 15 fps and 60 fps feel the same). The first frame seeds the filters.
     if (!this.seeded) { this.sm = { ...s }; this.seeded = true; for (const k of KEYS) this.filt[k].step(s[k], 0); } else for (const k of KEYS) this.sm[k] = this.filt[k].step(s[k], dt);
@@ -109,12 +151,18 @@ export class Mimic {
       if (this.calTime >= CAL_SECONDS && this.buf.length >= 8) {
         const spread = (k: keyof Sample): number => { const v = this.buf.map((b) => b[k]).sort((x, y) => x - y); return v[Math.floor(v.length * 0.9)] - v[Math.floor(v.length * 0.1)]; };
         const still = spread("yaw") < 0.17 && spread("pitch") < 0.17 && spread("jaw") < 0.25;
-        if (still || ++this.calTries >= CAL_TRIES) this.finishCalibration(); else { this.buf = []; this.calTime = 0; this.calProgress = 0; }
+        if (still || ++this.calTries >= CAL_TRIES) this.finishCalibration();
+        else this.resetWindow();
       }
     }
     const c = this.cal, m = this.sm;
     const blink = (v: number, base: number): number => cl01((v - Math.min(base, 0.3) - 0.25) / 0.4);
-    const smileRel = Math.max(0, m.smile - c.smile);
+    // At oblique angles one corner can disappear. Raise the floor for
+    // small mouth scores while keeping full-scale expressions reachable.
+    const turn = Math.hypot(m.yaw - c.yaw, m.pitch - c.pitch, .4 * (m.roll - c.roll));
+    const pose = .14 * cl01((turn - .07) / .55);
+    const smileDelta = m.smile - c.smile;
+    const smileRel = Math.max(0, smileDelta - pose * cl01((.55 - smileDelta) / .32));
     // 1) mouth: lip gap (inner-lip landmarks) or jawOpen, whichever says "open" more. A toothy smile shows a lip gap but is not an open mouth.
     const jawM = cl01((m.jaw - c.jaw - 0.02) / 0.2), lipM = cl01((m.lip - c.lip - 0.0225) / 0.16);
     const mouth = Math.max(jawM, lipM * (1 - 0.7 * cl01(smileRel * 1.2)));
@@ -148,7 +196,12 @@ export class Mimic {
       // Broski is a mirror: yaw and roll flip, and your left eye is the one on the right of a mirror.
       : { yaw: -(m.yaw - c.yaw), pitch: -(m.pitch - c.pitch), roll: -(m.roll - c.roll), blinkL: blink(m.blinkR, c.blinkR), blinkR: blink(m.blinkL, c.blinkL), jaw: mouth };
     let face: Record<string, number> | null = null;
-    if (fRaw && !this.calibrating) { face = {}; for (const k of RAW_KEYS) face[mirrorKey(k)] = this.scaled(k, fRaw[k]); face.jawOpen = Math.max(face.jawOpen, mouth); }
+    if (fRaw && !this.calibrating) {
+      face = {};
+      for (const k of RAW_KEYS) face[mirrorKey(k)] = this.scaled(k, fRaw[k], pose);
+      roundLips(face, m, c, this.lipObserved);
+      face.jawOpen = Math.max(face.jawOpen, mouth);
+    }
     return { track, mix, dominant: this.cur, calibrating: this.calibrating, strength, mouth, wide, face };
   }
 }

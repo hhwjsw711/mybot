@@ -50,6 +50,10 @@ function saveStyle(): void {
 }
 function initialStyle(): StyleId {
   const q = new URLSearchParams(location.search).get("style");
+  // Public links use the labels from Look. Saved styles and older links keep their IDs.
+  if (q === "gloss") return "broski";
+  if (q === "flat") return "joystick";
+  if (q === "people") return "person";
   if (q === "glow") return "visi";
   if (isStyle(q)) return q;
   try { const saved = localStorage.getItem(STYLE_KEY); if (saved === "glow") return "visi"; if (isStyle(saved)) return saved; } catch { /* storage blocked */ }

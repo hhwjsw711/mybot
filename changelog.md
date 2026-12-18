@@ -4,6 +4,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 398c5834] - 2026-12-18
+
+### Changed
+
+- Use “Eight 3D styles. Your expressions.” across Avatar, its link previews and README. Each style has a direct link under the full-size portrait card.
+- Open Gloss, People and Flat by their display names in URLs. Earlier links and saved choices still work.
+
 ## [Release ea03419f] - 2026-12-18
 
 ### Added

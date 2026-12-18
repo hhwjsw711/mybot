@@ -1,3 +1,4 @@
+- 2026-12-18. prds/avatar-share-preview.md describes the share card. index.html sets the page, Open Graph and X copy. README.md links public/og.png and all eight styles to the live site. src/main.ts accepts public style names. scripts/v61-test.mjs and scripts/alloy-test.mjs check metadata and links.
 - 2026-12-18. prds/alloy-and-moods.md covers Alloy, the shared moods and Orb. src/alloy-head.ts shapes the faceplate, src/alloy-shaders.ts shades the shell and src/alloy-body.ts builds the receivers, neck and torso.
 - 2026-12-18. src/engine.ts selects the portrait rig and Feelings palette. src/main.ts presents the looks and mood buttons. src/mood.ts and src/voicecmd.ts handle typed and spoken expressions. src/visi/feelings.ts defines Visi's matching poses.
 - 2026-12-18. scripts/alloy-test.mjs checks rendered poses, style switching, People recovery and Orb links. scripts/mood-poses.mjs checks the shared expressions and speech and tracking priority.

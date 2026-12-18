@@ -33,6 +33,13 @@ async function verify(width, height) {
   const storageKey = "broski-style";
   const saved = localStorage.getItem(storageKey);
   try {
+    // The README links use public names while the saved values keep their original IDs.
+    const links = { gloss: "broski", visi: "visi", clay: "clay", people: "person",
+      feelings: "feelings", flat: "joystick", alloy: "alloy", visor: "visor" };
+    for (const [name, id] of Object.entries(links)) {
+      const scene = await open("?style=" + name);
+      check(scene.styleId === id && !scene.orbOn, name + " style link");
+    }
     let b = await open("?style=orb");
     const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&
       get("#orb-colour").ariaPressed === "true" && get("#mood-colour").ariaPressed === "false";

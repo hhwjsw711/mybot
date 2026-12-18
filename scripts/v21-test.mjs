@@ -35,8 +35,8 @@ for (const vp of ["desktop", "iphone"]) {
   ok(tag("Feelings is still the default style"), await page.evaluate(() => window.broski.styleId === "feelings"));
   // recalibrate is dim while the camera is off
   await tap("#gear"); await page.waitForTimeout(300);
-  const off = await page.evaluate(() => { const b = document.getElementById("camrecal"); return { dis: b.disabled, text: b.textContent }; });
-  ok(tag("Recalibrate is disabled and says so while the camera is off"), off.dis && /camera is off/.test(off.text), JSON.stringify(off));
+  const off = await page.evaluate(() => { const b = document.getElementById("camrecal"); return { dis: b.disabled, text: b.textContent, hint: document.getElementById("camhint").textContent }; });
+  ok(tag("Recalibrate is disabled and says so while the camera is off"), off.dis && /Turn on Copy face/.test(off.hint), JSON.stringify(off));
   await tap("#gear"); await page.waitForTimeout(300);
 
   // engine convention (no camera): +yaw moves the eyes to screen right, +pitch moves them up. The mimic sends mirrored angles, so a raw +yaw (user's left) goes screen left.
@@ -138,7 +138,7 @@ for (const vp of ["desktop", "iphone"]) {
   const before = await snap(page);
   await tap("#gear"); await page.waitForTimeout(350);
   const rb = await page.evaluate(() => { const b = document.getElementById("camrecal"); return { dis: b.disabled, text: b.textContent }; });
-  ok(tag("recalibrate button is enabled while the camera is on"), !rb.dis && /Recalibrate face/.test(rb.text), JSON.stringify(rb));
+  ok(tag("recalibrate button is enabled while the camera is on"), !rb.dis && /Set neutral/.test(rb.text), JSON.stringify(rb));
   await tap("#camrecal"); await page.waitForTimeout(500);
   const rc = await page.evaluate(() => { const b = document.getElementById("camrecal"); return { pressed: b.getAttribute("aria-pressed"), text: b.textContent, cap: document.getElementById("livebar").hidden ? null : document.getElementById("livetext").textContent }; });
   ok(tag("recalibrate looks pressed in and says Calibrating"), rc.pressed === "true" && /Calibrating/.test(rc.text), JSON.stringify(rc));

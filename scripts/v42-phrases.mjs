@@ -6,6 +6,7 @@ const { parseVoiceCommands } = await import("/tmp/voicecmd.mjs?" + Date.now());
 const BG = [["headroom", "Headroom"], ["aurora", "Aurora"], ["halftone", "Halftone Pop"], ["cyc", "Studio Cyc"], ["contour", "Contour Field"], ["synth", "Synthwave Dusk"], ["riso", "Riso Paper"], ["warp", "Hyperspace"], ["mercury", "Liquid Mercury"], ["rain", "Rain"], ["clouds", "Clouds"], ["chroma", "Chroma Key"], ["pinkdither", "Pink Dither"]].map(([id, name]) => ({ id, name }));
 // [phrase, expected key of the first command ("k:detail"), or "" when it must NOT be a command]
 export const TABLE = [
+  ["Hey Avatar, blink", "gesture:blink"], ["Smile, Avatar", "gesture:smile"],
   ["blink", "gesture:blink"], ["Broski, blink", "gesture:blink"], ["can you blink please", "gesture:blink"], ["double blink", "gesture:doubleBlink"], ["blink twice", "gesture:doubleBlink"],
   ["tilt your head", "gesture:tilt"], ["can you tilt", "gesture:tilt"], ["shake your head", "gesture:shake"], ["say no", "gesture:shake"], ["look around", "gesture:lookAround"], ["glance around the room", "gesture:lookAround"],
   ["be surprised", "feeling:startled"], ["look surprised", "feeling:startled"], ["gasp", "feeling:startled"], ["think", "feeling:thinking"], ["think about it", "feeling:thinking"], ["thinking face", "feeling:thinking"],

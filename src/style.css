@@ -955,7 +955,7 @@ body.clean :is(#person,#personedit){display:none!important}
 #livebar[data-kind="you"] #livetext{color:rgba(255,255,255,.88);font-style:italic}
 #livebar[data-kind="you"] #livetext::before,#livebar[data-kind="bot"] #livetext::before{font-style:normal;font-weight:700;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;margin-right:7px;vertical-align:1px}
 #livebar[data-kind="you"] #livetext::before{content:"You";color:rgba(255,255,255,.6)}
-#livebar[data-kind="bot"] #livetext::before{content:"Emily";color:#9fd2ff}
+#livebar[data-kind="bot"] #livetext::before{content:"Avatar";color:#9fd2ff}
 #livebar[data-kind="warn"] #livetext{border-color:rgba(255,160,90,.6);color:#ffd9bf}
 #livetext .w{opacity:.52;transition:opacity 120ms ease-out}
 #livetext .w.s{opacity:1}

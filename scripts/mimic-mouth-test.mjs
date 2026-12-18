@@ -122,30 +122,71 @@ for (const fps of [15, 30, 60]) {
 
 // Optional: node scripts/mimic-mouth-test.mjs <Vite dev port>. Replay the
 // detector callback, mood and WebGL paths together, with all capture stubbed.
-async function replay(points, rest, round) {
+// Add --detector to run MediaPipe against the WebGL canvas, with no webcam.
+async function replay(points, rest, round, detect) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   for (let i = 0; i < 180 && !window.__personReal?.ready; i++) await wait(50);
   const scene = window.broski, live = window.broskiLive, hub = live.hub;
   const { ShoulderTracker } = await import("/src/shoulders.ts");
   ShoulderTracker.prototype.sample = () => null;
+  scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
+  // Optional full detector round trip. Capture only our rendered portrait.
+  const detected = {};
+  if (detect) {
+    const { defaultPerson, portraits } = await import("/src/person-params.ts");
+    const model = await hub.loadLandmarker();
+    const c = document.createElement("canvas");
+    c.width = c.height = 640;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    scene.setPerson({ ...defaultPerson(), ...portraits.Nola });
+    scene.setFeeling(null); scene.focus("face"); scene.setCamera(0, 0, 4.4);
+    await wait(350);
+    let time = performance.now();
+    for (const [name, scores] of Object.entries({ neutral: {}, kissL: { mouthPucker: 1, mouthLeft: 1 },
+      kissR: { mouthPucker: 1, mouthRight: 1 }, pout: { mouthPoutLower: 1 }, jawL: { jawLeft: 1 } })) {
+      scene.setTracking({ yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, jaw: 0 });
+      scene.setRawFace({ jawOpen: 0, ...scores }); scene.debugAdvance(2);
+      await new Promise(resolve => { scene.onClipFrame = () => {
+        scene.onClipFrame = null;
+        const { width, height } = scene.canvas, side = Math.min(width, height);
+        ctx.drawImage(scene.canvas, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 640, 640);
+        resolve();
+      }; });
+      for (let i = 0; i < 10; i++) detected[name] = model.detectForVideo(c, time += 1000 / 30);
+      if (!detected[name].faceLandmarks?.[0]) throw Error("No landmarks for rendered " + name);
+    }
+    scene.setTracking(null); scene.setRawFace(null);
+    model.close();
+  }
   let emit;
   hub.acquire = async () => null;
   hub.loadLandmarker = async () => null;
   hub.subscribe = (_, callback) => { emit = callback; };
-  scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
   live.setMimic(true);
   for (let i = 0; i < 20 && !emit; i++) await wait(20);
-  const frames = {};
+  const frames = {}, controls = {};
+  const freeze = document.getElementById("camfreeze"), direct = document.getElementById("camdirect");
+  const pressed = button => button.getAttribute("aria-pressed") === "true";
+  const blend = document.getElementById("camblend");
+  const wasDirect = pressed(direct);
+  if (wasDirect) blend.click();
   let t = performance.now();
-  async function pose(label, scores, gap = .012) {
+  async function send(label, frame, count = 30) {
+    for (let i = 0; i < count; i++) emit(frame, t += 1000 / 30);
+    scene.debugAdvance(.35);
+    await new Promise(resolve => { scene.onClipFrame = () => { scene.onClipFrame = null; resolve(); }; });
+    frames[label] = { fit: live.metrics().fit, weights: scene.faceWeights(), expr: [...window.__realExpr], side: [...window.__realSide] };
+  }
+  async function pose(label, scores, gap = .012, shift = 0, jaw = 0) {
     const lm = Object.assign(Array(478).fill({ x: .5, y: .5 }), points(gap, 0, 0, 0, 0, 640, 480));
+    for (const [key, x] of [[33, .35], [133, .415], [362, .585], [263, .65]]) lm[key] = { x, y: .4 };
+    lm[61] = { x: .40 + shift, y: .56 }; lm[291] = { x: .56 + shift, y: .56 };
+    for (const k of [13, 14, 78, 308]) lm[k].x += shift;
+    lm[152] = { x: .48 + jaw, y: .72 };
     const categories = Object.entries({ ...rest, ...scores }).map(([categoryName, score]) => ({ categoryName, score }));
     const matrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
     const frame = { facialTransformationMatrixes: [{ data: matrix }], faceBlendshapes: [{ categories }], faceLandmarks: [lm] };
-    for (let i = 0; i < (label === "rest" ? 65 : 30); i++) emit(frame, t += 1000 / 30);
-    scene.debugAdvance(.35);
-    await new Promise(resolve => { scene.onClipFrame = () => { scene.onClipFrame = null; resolve(); }; });
-    frames[label] = { weights: scene.faceWeights(), expr: [...window.__realExpr], side: [...window.__realSide] };
+    await send(label, frame, label === "rest" ? 65 : 30);
   }
   await pose("rest", {});
   await pose("wink", { eyeBlinkLeft: .94 });
@@ -161,16 +202,44 @@ async function replay(points, rest, round) {
   await pose("smile", { mouthSmileLeft: .56, mouthSmileRight: .56 }, .18);
   await pose("oo", round, .18);
   await pose("kiss", { ...round, jawOpen: .14 });
+  await pose("kissL", { ...round, mouthLeft: .38 }, .012, .016);
+  freeze.click();
+  controls.frozen = pressed(freeze) && live.metrics().frozen;
+  await pose("frozen", { mouthShrugLower: .4 });
+  freeze.click();
+  controls.resumed = !pressed(freeze) && !live.metrics().frozen;
+  await pose("kissR", { ...round, mouthRight: .38 }, .012, -.016);
+  await pose("shrug", { mouthShrugLower: .4 });
+  await pose("jawL", { jawLeft: .35 }, .012, 0, .019);
+  direct.click();
+  await pose("direct", { ...round, mouthLeft: .34 }, .012, .016);
+  controls.direct = pressed(direct) && live.metrics().calibrated;
+  controls.fit = live.metrics().fit;
+  if (detect) {
+    Object.defineProperties(document.getElementById("camvideo"), { videoWidth: { value: 640 }, videoHeight: { value: 640 } });
+    document.getElementById("camrecal").click();
+    for (const [name, frame] of Object.entries(detected)) await send("tracked-" + name, frame, name === "neutral" ? 65 : 35);
+    controls.realFit = live.metrics().fit;
+  }
+  blend.click();
+  if (detect) await send("released", detected.neutral);
+  else await pose("released", {});
+  controls.off = pressed(blend) && !pressed(direct) && !live.metrics().fit && live.metrics().calibrated && live.mimicState() === "on";
+  if (wasDirect) direct.click();
+  freeze.click();
+  emit(null, t + 950);
+  controls.lost = !live.metrics().frozen && !scene.isTracking() && scene.rawFace() === null;
   live.setMimic(false);
-  return { frames, error: scene.canvas.getContext("webgl2").getError() };
+  return { frames, controls, error: scene.canvas.getContext("webgl2").getError() };
 }
 
 if (process.argv[2]) {
   const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 30000 }).trim();
   const tab = bear("open", "http://127.0.0.1:" + Number(process.argv[2]) + "/?style=person", "--id");
   try {
-    const call = "(" + replay + ")(" + landmarks + "," + JSON.stringify(rest) + "," + JSON.stringify(round) + ")";
-    const { frames: f, error } = JSON.parse(bear("eval", tab, call));
+    const detect = process.argv.includes("--detector");
+    const call = "(" + replay + ")(" + landmarks + "," + JSON.stringify(rest) + "," + JSON.stringify(round) + "," + detect + ")";
+    const { frames: f, controls, error } = JSON.parse(bear("eval", tab, call));
     assert.equal(error, 0);
     for (const [label, frame] of Object.entries(f)) {
       if (label !== "smile" && label !== "oo") assert.ok(frame.expr[0] < .01, label + " opened a closed mouth");
@@ -186,6 +255,24 @@ if (process.argv[2]) {
     assert.ok(f.smile.expr[0] > .1 && f.smile.expr[0] < .2 && f.smile.expr[3] > .5);
     assert.ok(f.oo.expr[0] > .23 && f.oo.expr[0] < .35 && f.oo.weights.mouthFunnel > .8);
     assert.ok(f.kiss.weights.mouthPucker > .8);
+    assert.ok(f.kissL.weights.mouthPucker > .75 && f.kissL.weights.mouthRight > .8);
+    assert.ok(f.kissR.weights.mouthPucker > .75 && f.kissR.weights.mouthLeft > .8);
+    assert.ok(f.shrug.weights.mouthPoutLower > .8 && f.shrug.weights.mouthPucker < .05);
+    assert.ok(f.jawL.weights.jawRight > .8 && f.jawL.weights.mouthRight < .05);
+    assert.ok(controls.frozen && controls.resumed && f.frozen.weights.mouthRight > .8 && f.frozen.weights.mouthPoutLower < .05);
+    assert.ok(controls.direct && controls.off && controls.lost && f.direct.weights.mouthRight > .5);
+    assert.ok(f.released.weights.mouthPucker < .05 && f.released.weights.mouthPoutLower < .05);
+    assert.ok(controls.fit && Object.values(controls.fit.error).every(Number.isFinite));
+    if (detect) {
+      assert.ok(controls.realFit && Object.values(controls.realFit.error).every(Number.isFinite));
+      const left = f["tracked-kissL"].weights, right = f["tracked-kissR"].weights;
+      const pout = f["tracked-pout"].weights, jaw = f["tracked-jawL"].weights;
+      assert.ok(Math.min(left.mouthPucker, right.mouthPucker, left.mouthRight, right.mouthLeft) > .4);
+      assert.ok(pout.mouthPoutLower > .1 && pout.mouthPucker < .05 && pout.jawOpen < .05);
+      assert.ok(jaw.jawRight > .1 && jaw.jawLeft < .05);
+      for (const name of ["kissL","kissR","pout","jawL"]) console.log("Fit", name, f["tracked-"+name].fit);
+      console.log("MediaPipe round trip", { kissLeft: left.mouthRight, kissRight: right.mouthLeft, pout: pout.mouthPoutLower, jawLeft: jaw.jawRight });
+    }
     console.log(Object.keys(f).length + " simulated camera poses passed through Copy face and the People renderer");
   } finally { bear("close", tab); }
 }

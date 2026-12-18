@@ -11,6 +11,9 @@ float V_SM(float nl,float nv,float r){float a=r*r;float k=a*0.5;return 0.25/((nl
 uniform vec3 L0; const vec3 C0=vec3(2.67,2.58,2.53);
 uniform vec3 L1; const vec3 C1=vec3(0.55,0.58,0.68);
 uniform vec3 L2; const vec3 C2=vec3(1.17,1.37,1.64);
+// Fill, key warmth, highlight gain, skin scattering. Identity when switched off.
+uniform vec4 uStudio;
+vec3 keyTint(){return 1.+uStudio.y*vec3(.29,.015,-.36);}
 uniform vec4 uTint; uniform float uDim; uniform vec3 uUp;
 // Reveal the actual inputs to each material across the moving head.
 uniform vec3 uLayers; // previous, selected, object-space sweep edge
@@ -30,7 +33,7 @@ vec3 inspectLayer(float x,vec3 lit,vec3 n,vec3 pigment,float shadow,vec3 reflect
      +vec3(.19,.57,.43)*(4.*k*(1.-k));
 }
 vec3 fxA(vec3 c){ c=mix(c,c*uTint.rgb*1.6+uTint.rgb*0.12,uTint.w*0.65); return c*uDim; }
-vec3 hemi(vec3 n){ n.y=dot(n,uUp); return mix(vec3(0.15,0.125,0.11),vec3(0.36,0.39,0.44),n.y*0.5+0.5);}
+vec3 hemi(vec3 n){ n.y=dot(n,uUp); return mix(vec3(0.15,0.125,0.11),vec3(0.36,0.39,0.44),n.y*0.5+0.5)*uStudio.x;}
 `;
 
 export const SKIN_VS = /* glsl */ `#version 300 es
@@ -43,6 +46,7 @@ uniform mat4 uVP; uniform mat4 uM; uniform mat4 uMb; uniform vec4 uExpr; uniform
 uniform vec3 uMouth; uniform vec3 uCam;
 uniform vec4 uSpeech;
 uniform vec2 uRound;
+uniform vec3 uMouthMove;
 out vec3 vAction; out vec3 vRest; out vec3 vP; out vec3 vN; out vec4 vZ0; out vec4 vZ1; out vec4 vZ2;
 uniform highp sampler2DArray uNormals;
 uniform vec2 uFur;
@@ -94,6 +98,18 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  p.x*=1.-funnel*(.145+.02*ring);
  p.y+=seal*(lower-.5)*.00125*lipBand;
  p.y+=seal*(uMouth.x-p.y)*(.12+.17*cornerW);
+ // A closed kiss contracts both lip pads. The central seam stays sealed
+ // while the pads turn out. A pout rolls only the lower pad forward.
+ float centre=1.-smoothstep(.004,.026,lipDist.x);
+ float padRoll=1.-smoothstep(.006,.020,lipDist.y);
+ p.z+=seal*(.0034*centre+.0008)*padRoll;
+ p.x*=1.-.105*seal;
+ float pout=uMouthMove.z*muscle*lower*centre*padRoll;
+ p.z+=(.009-.003*seal)*pout;
+ // Carry the upper seam a little as the lower lip presses against it.
+ p.y+=.0033*pout+.0016*(1.-lower)*uMouthMove.z*centre*padRoll*muscle;
+ p.z-=.0013*pout*smoothstep(.006,.013,lipDist.y);
+ p.x*=1.-.075*pout;
  // For F and V the lower lip turns inward towards the upper incisors.
  float bite=uSpeech.z*lower*lipBand;
  p.y+=.00145*bite;
@@ -131,6 +147,13 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  p.y+=0.0035*sneer*forward*exp(-dot(wing,wing));
  // Only the fan center moves here. Its perimeter uses the exact lip vertices.
  if(aZ2.w>0.5) p=vec3(0.,uMouth.x-0.014*uMouth.z,uMouth.y-0.012-0.013*uMouth.z);
+ // Slide soft tissue around the dental arch. Carry the corners into the
+ // cheeks and the jaw into the chin without translating the entire head.
+ float chinW=smoothstep(.024,.069,aP.z)*(1.-smoothstep(.029,.071,lipDist.x))
+             *smoothstep(-.008,.028,uMouth.x-aP.y)*(1.-smoothstep(.054,.090,lipDist.y));
+ float shift=.009*uMouthMove.x*muscle+.0055*uMouthMove.y*max(chinW,lower*muscle);
+ p.z-=shift*(p.x+.5*shift)*12.;
+ p.x+=shift;
  vAction=vec3(smile,squeeze,sneer);
  vRest=aP;vP=p;vN=aN;vZ0=aZ0;vZ1=aZ1;vZ2=aZ2;
  // Match the surface response to each independently animated side.
@@ -233,6 +256,8 @@ uniform vec4 uSpeech;
 uniform vec2 uRound;
 uniform vec4 uSide2;
 uniform float uLX;
+uniform float uWrinkles;
+uniform vec4 uExpr;
 // Project the view ray onto the teeth in head space, in millimeters.
 // Only fragments enclosed by the moving inner lips can show teeth or tongue.
 vec3 mouthColour(){
@@ -358,7 +383,8 @@ void main(){
       pigment=mix(uHair,vec3(.34,.33,.31)*(.45+.8*vZ2.y),silver);
     }
     vec3 col=(pigment+.003)*(.34+.56*key+.19*rim)*(.55+.8*r);
-    col+=vec3(.021,.018,.016)*(.16+.84*vZ2.x)*(sheen+.3*rim);
+    col+=vec3(.021,.018,.016)*(.16+.84*vZ2.x)*(sheen+.3*rim)*uStudio.z;
+    col*=mix(vec3(1.),keyTint(),key);
     col*=.58+.51*t+.19*vZ2.y;
     float alpha=(1.-smoothstep(.27,1.,abs(vZ1.y)))*(.74+.23*r)*vZ1.z;
     o=vec4(inspectLayer(vP.x,fxA(pow(aces(col),vec3(1./2.2))),Ng,pigment,t,.021*vec3(sheen))*alpha,alpha); return;
@@ -547,6 +573,26 @@ void main(){
   folds*=1.0-smoothstep(0.001,0.0035,fwidth(band));
   float crease=pow(0.5+0.5*cos(900.0*band),5.0);
   alb*=1.0-crease*folds*(0.12*uAge+0.14*lift);
+  // Fine expressive relief in rest space. Leave the painted age detail intact at zero.
+  if(uWrinkles>0.){
+    float side=smoothstep(-.008,.008,vRest.x*uLX);
+    float knit=uBrowE.x*mix(uSide2.y,uSide2.x,side);
+    float blink=mix(uExpr.z,uExpr.y,side);
+    float furrow=pt.x-3.7-.012*(pt.y-39.)*(pt.y-39.)+.55*(d2.z-.5);
+    float glabella=exp(-.62*furrow*furrow-.007*(pt.y-42.)*(pt.y-42.));
+    float arcY=pt.y-16.-.02*(pt.x-30.)*(pt.x-30.)+.75*(d2.z-.5);
+    float underEye=exp(-.64*arcY*arcY-.006*(pt.x-32.)*(pt.x-32.));
+    float strain=crease*folds*lift+glabella*knit+smileLine*vAction.x+wrinkle*vAction.z;
+    strain+=(rays+.6*underEye)*(1.-blink)*min(1.,vAction.y+.75*vAction.x);
+    strain*=uWrinkles*(.54+.95*uAge)*frontF*(1.-max(lid,lipsW))*(1.-bm)*(.85+.3*d1.z);
+    // A shallow groove follows the deformed surface even when the face turns.
+    vec3 dx=dFdx(vP),dy=dFdy(vP);
+    vec3 slope=dx*dFdx(strain)/max(1.e-9,dot(dx,dx))+dy*dFdy(strain)/max(1.e-9,dot(dy,dy));
+    vec3 reliefN=clamp(.00022*slope+pert*.18*strain*detail,vec3(-.25),vec3(.25));
+    N=normalize(N+reliefN);
+    Nd=normalize(Nd+.52*reliefN);
+    alb*=1.-.19*strain;
+  }
   float wetLip=lowerLip*lips*exp(-pow(abs(pt.y-1000.*uMouth.x+2.2)*.36,2.));
   float rough=.56-.095*nose-.045*cheek-lips*(.072+.04*lowerLip)-.105*wetLip-.04*fore+.14*beard+relief-.04*capillary;
   rough-=(uSpeech.y-.4)*lips*.21;
@@ -623,9 +669,11 @@ void main(){
     Nd=N; ao=mix(1.0,ao,0.6);
   }
   vec3 wrap=mix(mix(vec3(0.58,0.30,0.20),vec3(0.42,0.28,0.22),darkS),vec3(0.06),shirt);
+  wrap*=mix(uStudio.w,1.,max(shirt,hair));
+  specAmt*=uStudio.z;
   float nv=clamp(dot(N,V),1e-3,1.);
   vec3 col=vec3(0.0), reflection=vec3(0.);
-  vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0,C1,C2);
+  vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0*keyTint(),C1*uStudio.x,C2);
   float sh=mix(1.0,ao,0.79);
   // Soft contact below the chin, with depth behind the knit collar.
   float jawShade=exp(-pow(abs(vP.y+0.095)*36.0,2.0))*exp(-pow(abs(vP.x)*19.0,2.0));
@@ -636,7 +684,7 @@ void main(){
     vec3 nd=vec3(ndlg,mix(ndl,ndlg,0.6),ndl);
     vec3 d=clamp((nd+wrap)/(1.0+wrap),0.0,1.0); d=d*d*(3.0-2.0*d)*0.6+d*0.4;
     // Broaden the red channel across the light boundary of soft facial tissue.
-    float scatter=(1.0-shirt)*(1.0-hair)*(1.0-bm)*(0.16+0.16*cheek+0.18*ears);
+    float scatter=(1.0-shirt)*(1.0-hair)*(1.0-bm)*(0.16+0.16*cheek+0.18*ears)*uStudio.w;
     vec3 soft=smoothstep(vec3(-0.86,-0.52,-0.38),vec3(1.12),vec3(ndlg));
     vec3 diff=alb*mix(d,soft,clamp(scatter,0.0,0.5));
     vec3 H=normalize(L+V); float nl=max(dot(N,L),0.0); float nh=max(dot(N,H),0.0);
@@ -655,7 +703,7 @@ void main(){
   float earRim=ears*smoothstep(0.071,0.083,ax2)*(1.-smoothstep(0.026,0.042,vRest.y))*(1.-hair);
   float thin=earRim*0.95+nose*0.24+margin*0.12;
   float through=pow(max(dot(-V,L2),0.0),2.0)*(1.0-smoothstep(-0.5,0.62,dot(Nd,L2)));
-  col+=base*vec3(1.0,0.32,0.19)*thin*through*0.88*(1.0-shirt);
+  col+=base*vec3(1.0,0.32,0.19)*thin*through*0.88*(1.0-shirt)*uStudio.w;
   // The jaw faces the neck here. Limit the sky reflection at glancing
   // angles so an occluded fold doesn't turn into a bright contour.
   float jawOcclusion=smoothstep(-.126,-.095,vRest.y)*(1.-smoothstep(-.033,.008,vRest.y))
@@ -806,10 +854,10 @@ void main(){
   vec3 tint=mix(vec3(0.02),base*1.3,0.92);   /* TRT tint keeps the hair's own depth, not the lifted sqrt */
   float sm=smoothstep(0.22,0.78,a)*mix(0.55,1.0,layer)*mix(1.0,0.12,under)*mix(1.0,0.05,uLash)*mix(1.0,0.72,lc)*root;
   float shine=.020+loose*(.007+.029*smoothstep(.05,.47,base.r));
-  vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0,C1,C2);
+  vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0*keyTint(),C1*uStudio.x,C2);
   for(int i=0;i<3;i++){ vec3 L=Ls[i]; vec3 H=normalize(L+V); float vis=clamp(dot(N,L)*0.5+0.5,0.0,1.0);
     vec2 lb=lobes(dot(TR,H),dot(TT,H));
-    vec3 sp=vec3(shine*lb.x*breakup)+tint*(0.22*lb.y*breakup)*(1.-0.47*lightHair);
+    vec3 sp=(vec3(shine*lb.x*breakup)+tint*(0.22*lb.y*breakup)*(1.-0.47*lightHair))*uStudio.z;
     reflection+=Cs[i]*sp*vis*sm;
     col+=Cs[i]*(alb*vis*0.26+sp*vis*sm);
   }
@@ -863,12 +911,12 @@ void main(){
   sclera*=1.-vec3(.05,.31,.27)*edge*(.72+.8*smoothstep(.61,.84,vessels));
   float irisM=(1.-smoothstep(.955-aa,1.045+aa,ir))*step(0.,n.z);
   vec3 alb=mix(sclera,iris,irisM);
-  vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0,C1,C2);
+  vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0*keyTint(),C1*uStudio.x,C2);
   for(int i=0;i<3;i++){vec3 L=uGaze*Ls[i]; float ndl=max(dot(n,L)*0.6+0.4,0.0);
     vec3 H=normalize(L+V); float nh=max(dot(Nc,H),0.0);
     float F=0.025+0.975*pow(1.0-max(dot(H,V),0.0),5.0);
     // A finite softbox reflection survives subpixel eye motion.
-    float sp=.12*smoothstep(.998,.9999,nh)+F*.55*pow(nh,75.);
+    float sp=(.12*smoothstep(.998,.9999,nh)+F*.55*pow(nh,75.))*uStudio.z;
     reflection+=Cs[i]*sp;
     col+=Cs[i]*(alb*ndl*0.3+vec3(sp));}
   col+=alb*hemi(n0)*0.3;
@@ -896,7 +944,7 @@ void main(){
   vec2 panel=abs(glint)/radius;
   float catchlight=1.-smoothstep(.32,1.21,max(panel.x,panel.y)+.25*min(panel.x,panel.y));
   vec3 sky=vec3(.025,.031,.04)*exp(-dot(glint,glint)/.048);
-  vec3 highlight=(vec3(1.03,1.05,1.07)*catchlight+sky)*visible;
+  vec3 highlight=(vec3(1.03,1.05,1.07)*catchlight+sky)*visible*keyTint()*uStudio.z;
   reflection=reflection*(1.-occ)+highlight+vec3(.11*wet);
   col+=highlight;
   col=aces(col);

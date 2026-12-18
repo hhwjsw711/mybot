@@ -11,7 +11,7 @@ const DEBOUNCE_MS = 160, MAXWAIT_MS = 380, MIN_REFIRE_MS = 450;
 const IDLE_MS = 1500, IDLE_KEEP_MS = 450, TAIL_MS = 1500, CLIP_MAX_MS = 15000;
 const MAX_ENTRIES = 3000;
 const SITE = "https://secret-bass-765.convex.site";
-const SHARE_LINE = "Typed a line and my 3D avatar emoted it back. Try Type:";
+const SHARE_LINE = "I animated a line of text with Avatar. Try it here.";
 
 export interface Entry { t: number; text: string; mood: string; expression: Expression | null; fire: boolean }
 interface Clip { blob: Blob; url: string; name: string; type: string }
@@ -287,7 +287,7 @@ export function initEmote(scene: BroskiScene): void {
       const blob = new Blob(chunks, { type });
       if (!blob.size) { setStatus("Recording failed: empty clip"); setPlayUI(); return; }
       if (clip) URL.revokeObjectURL(clip.url);
-      const name = "emily-emote." + mime.ext;
+      const name = "avatar-emote." + mime.ext;
       clip = { blob, url: URL.createObjectURL(blob), name, type };
       download(clip);
       saved = true;

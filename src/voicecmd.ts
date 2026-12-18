@@ -15,8 +15,8 @@ export type Cmd =
 export interface BgName { id: string; name: string }
 export interface Parsed { cmds: Cmd[]; rest: string }
 
-const LEAD = /^(?:hey |hi |hello |ok |okay |so |um |uh |well |and |now |then |also |yo |emily |broski |bro |buddy |please |pls |can you |could you |would you |will you |can u |could u |would u |can you please |could you please |would you please |i want you to |i need you to |i would like you to |i'd like you to |go ahead and |just |try to |try and |let's see you |lets see you |let me see you |let me see |show me how you |i'd like to see you |i want to see you |why don't you |why dont you |you should |you can |you could |you might |kindly |if you can |if you could |i wanna see you |wanna |i wanna |gonna |lemme see you |lemme see )/;
-const TRAIL = / (?:please|pls|for me|now|right now|again|for a second|for a sec|for a moment|thanks|thank you|ok|okay|buddy|bro|emily|broski|there|here|too|real quick|quickly|if you can|if you could)$/;
+const LEAD = /^(?:hey |hi |hello |ok |okay |so |um |uh |well |and |now |then |also |yo |avatar |emily |broski |bro |buddy |please |pls |can you |could you |would you |will you |can u |could u |would u |can you please |could you please |would you please |i want you to |i need you to |i would like you to |i'd like you to |go ahead and |just |try to |try and |let's see you |lets see you |let me see you |let me see |show me how you |i'd like to see you |i want to see you |why don't you |why dont you |you should |you can |you could |you might |kindly |if you can |if you could |i wanna see you |wanna |i wanna |gonna |lemme see you |lemme see )/;
+const TRAIL = / (?:please|pls|for me|now|right now|again|for a second|for a sec|for a moment|thanks|thank you|ok|okay|buddy|bro|avatar|emily|broski|there|here|too|real quick|quickly|if you can|if you could)$/;
 const NOT_CMD = /^(?:i |i'm |im |my |it's |its |you're |you are |youre |that's |thats |this |what |how |why |who |where |when |is |are |do you |did you |does |was |were |have you |has |we |they |he |she |there's |let's |lets )/;
 
 export const ACKS = ["Sure.", "Like this?", "You got it.", "Okay."];
@@ -78,7 +78,7 @@ export function parseVoiceCommands(raw: string, bgs: BgName[] = []): Parsed {
   for (const seg of segs) {
     let s = seg.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
     if (!s) continue;
-    // Keep Emily and Broski when they name a look rather than address the assistant.
+    // Keep legacy look names when parsing a style command.
     for (let i = 0; i < 8; i++) { const n = s.replace(LEAD, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     for (let i = 0; i < 6; i++) { const n = s.replace(TRAIL, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     s = s.trim();

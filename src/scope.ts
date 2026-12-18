@@ -237,7 +237,7 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
     else if (blinkClosed && bl < 0.35) blinkClosed = false;
     if (!baseReady()) { setStatus("Building your baseline " + Math.max(1, Math.ceil(Math.max(3 - faceSeenFor, 4 - t))) + " s"); return; }
     if (Number.isNaN(H.brow.med)) for (const h2 of Object.values(H)) h2.update();
-    setStatus(earSpeaking ? "Live. Voice paused while Emily speaks" : "Live");
+    setStatus(earSpeaking ? "Live. Voice paused while Avatar speaks" : "Live");
     const B = H;
     const fire = (k: string, on: boolean, v: number, dur: number, detail: () => string): void => { const r = run(k); if (r.step(on, t, v, dur) === "fire") flag(k, t, detail(), +r.peak.toFixed(2), r); };
     fire("brow_raise", S.brow > Math.max(B.brow.med + 4 * B.brow.mad, B.brow.med + 0.12), S.brow - B.brow.med, 0.13, () => "Brows lift above your usual position.");
@@ -483,7 +483,7 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
     const dur = tnow(), top = topMoments();
     const counts: Record<string, number> = {}; for (const m of moments) counts[m.title] = (counts[m.title] ?? 0) + 1;
     lastReport = {
-      app: "Emily Interview Scope", version: "1.18.0", createdAt: new Date().toISOString(), durationSec: +dur.toFixed(1),
+      app: "Avatar Interview Scope", version: "1.18.0", createdAt: new Date().toISOString(), durationSec: +dur.toFixed(1),
       verdict: "Inconclusive", note: DISCLAIMER, processedOn: "this device; no video or audio was uploaded",
       baseline: { pitchHz: Number.isNaN(pitchH.med) ? null : Math.round(pitchH.med), speechLevelDbfs: Number.isNaN(speechH.med) ? null : Math.round(speechH.med), quietThresholdDbfs: Math.round(qthr), blinks: blinks.length, blinksPerMin: +(blinks.length / Math.max(dur, 1) * 60).toFixed(1), faceVisible: faceFrames ? +(faceHits / faceFrames).toFixed(2) : 0, words: wordCount, wordsPerSec: rates.length ? +median(rates).toFixed(2) : null },
       counts, topMoments: top.map((x) => ({ t: x.t, signals: x.kinds })), moments,
@@ -502,7 +502,7 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
     const again = el("button", "sc-b", "Scope again") as HTMLButtonElement; again.id = "sc-again"; again.type = "button";
     dl.addEventListener("click", () => { const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "interview-scope-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".json"; document.body.append(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
     again.addEventListener("click", () => { void start(); });
-    const rp = el("button", "sc-b", "Replay on Emily") as HTMLButtonElement; rp.id = "sc-replay"; rp.type = "button";
+    const rp = el("button", "sc-b", "Replay on Avatar") as HTMLButtonElement; rp.id = "sc-replay"; rp.type = "button";
     const cmp = el("button", "sc-b", "Compare takes") as HTMLButtonElement; cmp.id = "sc-compare"; cmp.type = "button";
     const openReports = (view: "replay" | "compare"): void => { close(); window.dispatchEvent(new CustomEvent("broski:reports-open", { detail: { view } })); };
     rp.addEventListener("click", () => openReports("replay"));

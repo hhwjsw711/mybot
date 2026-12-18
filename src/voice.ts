@@ -1,5 +1,5 @@
 import { estimateCues, timedCues, lipsAt, type Cue, type VoiceSampler } from "./speech-shapes";
-// 1.19.1 Emily's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
+// 1.19.1 Avatar's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
 // a Convex env var, never in the browser). Playback uses one reusable <audio> element that is unlocked inside a tap, so iOS Safari
 // does not leave it suspended or "interrupted" after the microphone was used (the 1.19.0 AudioContext could stay that way).
 // The mouth follows a loudness envelope measured from the decoded audio and read at the element's own currentTime, so it can not
@@ -14,7 +14,7 @@ const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AA
 
 type AudioSessionType = "auto" | "playback" | "transient" | "transient-solo" | "ambient" | "play-and-record";
 /** iOS Safari 17+: the Audio Session API. While the mic is open iOS uses a play-and-record session (quiet, earpiece-like). Asking for
- *  "playback" while Emily talks sends his voice to the loudspeaker at full volume; "auto" before listening lets the mic open again. */
+ *  "playback" while Avatar talks sends the voice to the loudspeaker at full volume; "auto" before listening lets the mic open again. */
 export function setAudioSession(t: AudioSessionType): void {
   try { const s = (navigator as unknown as { audioSession?: { type: AudioSessionType } }).audioSession; if (s && s.type !== t) s.type = t; } catch { /* unsupported */ }
 }
@@ -102,9 +102,9 @@ export class Voice {
       let err = ""; let retry = 0;
       try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
       if (res.status === 429) {
-        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment, so Emily uses the device voice.");
-        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today, so Emily uses the device voice.");
-      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now, so Emily uses the device voice.");
+        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment, so Avatar uses the device voice.");
+        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today, so Avatar uses the device voice.");
+      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now, so Avatar uses the device voice.");
       // 1.25.11: a one-off upstream error (502) or a timeout only affects this reply; the next reply tries ElevenLabs again.
       return null;
     } catch {
@@ -160,7 +160,7 @@ export class Voice {
       const arm = (): void => { clearTimeout(guard); guard = window.setTimeout(() => fin("done"), ((el.duration && isFinite(el.duration)) ? Math.max(0, el.duration - el.currentTime) * 1000 : 30000) + 1500); };
       this.ctl = { pause: () => { if (finished) return; clearTimeout(guard); try { el.pause(); } catch { /* ok */ } }, resume: () => { if (finished) return; void el.play().catch(() => { /* ok */ }); if (started) arm(); } };
       // If the sound has not started within 4 s (blocked, stalled), give up so the device voice can answer.
-      const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap Hear Emily in Settings to allow sound."); fin(null); } }, 4000);
+      const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap Hear Avatar in Settings to allow sound."); fin(null); } }, 4000);
       const speech = this.speech.get(data);
       let cues = speech?.cues ?? [];
       const sample: VoiceSampler = (): number => {
@@ -186,7 +186,7 @@ export class Voice {
         setLevel(sample);   // the renderer calls sample() once per frame
       };
       el.onended = () => fin("done");
-      el.onerror = () => { if (!started) { this.cool(30 * 1000, "Emily could not play that audio, so the device voice is used for a moment."); fin(null); } else fin("done"); };
+      el.onerror = () => { if (!started) { this.cool(30 * 1000, "Avatar couldn’t play that audio. Using the device voice for now."); fin(null); } else fin("done"); };
       try {
         const p = el.play();
         let retried = false;
@@ -194,8 +194,8 @@ export class Voice {
           if (finished) return;
           // 1.25.1: an AbortError means something paused or reloaded the element a moment after play(); try once more before giving up.
           if (e && e.name === "AbortError" && !retried && !started) { retried = true; try { const q = el.play(); if (q) q.catch(onFail); } catch { fin(null); } return; }
-          if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap Hear Emily in Settings to allow sound.");
-          else if (!started) this.cool(8 * 1000, "Emily could not play that audio, so the device voice is used for a moment.");
+          if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap Hear Avatar in Settings to allow sound.");
+          else if (!started) this.cool(8 * 1000, "Avatar couldn’t play that audio. Using the device voice for now.");
           fin(null);
         };
         if (p) p.catch(onFail);

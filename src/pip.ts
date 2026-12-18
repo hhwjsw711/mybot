@@ -76,7 +76,7 @@ export function initPip(scene: BroskiScene): PipDebug {
     const w = Math.round(Math.min(520, Math.max(320, r.width * 0.32))), h = Math.round(w * 1.2);
     const win = await dp.requestWindow({ width: w, height: h });
     pw = win; const d = win.document;
-    d.documentElement.lang = "en"; d.title = "Emily 3D";
+    d.documentElement.lang = "en"; d.title = "Avatar";
     d.documentElement.className = document.documentElement.className;
     copyStyles(d);
     d.body.style.background = getComputedStyle(document.body).backgroundColor;

@@ -4,6 +4,7 @@
 // Pure code (no DOM, no MediaPipe) so the same maths runs in the page and in scripts/v21-sim.mjs against Riley's labelled take.
 
 import { OneEuro } from "./oneeuro";
+import type { Pt } from "./camhub";
 
 export type MimicFeeling = "delighted" | "startled" | "angry" | "deflated";
 export const MIMIC_FEELINGS: MimicFeeling[] = ["delighted", "startled", "angry", "deflated"];
@@ -16,7 +17,7 @@ export interface Sample {
 }
 // An absent measurement is distinct from a measured lip seal, including
 // when the lips stayed completely closed throughout calibration.
-export type CameraSample = Omit<Sample, "lip"> & { lip: number | undefined };
+export type CameraSample = Omit<Sample, "lip"> & { lip: number | undefined; aligned?: AlignedPoint[] };
 export const ZERO_SAMPLE: Sample = { yaw: 0, pitch: 0, roll: 0, jaw: 0, lip: 0, eye: 0.3, eyeWide: 0, squint: 0, blinkL: 0, blinkR: 0, smile: 0, browUp: 0, browDown: 0, frown: 0 };
 
 export interface Track { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number }
@@ -36,17 +37,58 @@ export interface MimicOut {
 /** The MediaPipe blendshapes that drive the avatar directly (ARKit names, the same keys the engine's face weights use). */
 export const RAW_KEYS = ["eyeBlinkLeft", "eyeBlinkRight", "eyeSquintLeft", "eyeSquintRight", "eyeWideLeft", "eyeWideRight", "browDownLeft", "browDownRight", "browInnerUp",
   "browOuterUpLeft", "browOuterUpRight", "cheekSquintLeft", "cheekSquintRight", "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "jawOpen",
-  "mouthPucker", "noseSneerLeft", "noseSneerRight", "mouthPressLeft", "mouthPressRight", "mouthFunnel"] as const;
+  "mouthPucker", "noseSneerLeft", "noseSneerRight", "mouthPressLeft", "mouthPressRight", "mouthFunnel",
+  "mouthLeft", "mouthRight", "jawLeft", "jawRight", "mouthShrugLower", "mouthRollLower"] as const;
 /** The weight a typical face reaches at full strength, before the user's own peak is learned. */
-const PEAK0: Record<string, number> = { eyeBlinkLeft: 0.75, eyeBlinkRight: 0.75, jawOpen: 0.5, mouthSmileLeft: 0.6, mouthSmileRight: 0.6, browInnerUp: 0.5, eyeWideLeft: 0.4, eyeWideRight: 0.4, mouthPucker: 0.6 };
+const PEAK0: Record<string, number> = { eyeBlinkLeft: 0.75, eyeBlinkRight: 0.75, jawOpen: 0.5, mouthSmileLeft: 0.6, mouthSmileRight: 0.6, browInnerUp: 0.5, eyeWideLeft: 0.4, eyeWideRight: 0.4,
+  mouthPucker: .42, mouthFunnel: .42, mouthLeft: .32, mouthRight: .32, jawLeft: .3, jawRight: .3, mouthShrugLower: .36 };
 /** The most a relaxed face may count as neutral for each key (never learn a smile or an open mouth as normal). */
-const NEUTRAL_MAX: Record<string, number> = { jawOpen: 0.1, eyeBlinkLeft: 0.3, eyeBlinkRight: 0.3, eyeSquintLeft: 0.6, eyeSquintRight: 0.6, cheekSquintLeft: 0.4, cheekSquintRight: 0.4 };
+const NEUTRAL_MAX: Record<string, number> = { jawOpen: 0.1, mouthPucker: .55, eyeBlinkLeft: 0.3, eyeBlinkRight: 0.3, eyeSquintLeft: 0.6, eyeSquintRight: 0.6, cheekSquintLeft: 0.4, cheekSquintRight: 0.4 };
 const mirrorKey = (k: string): string => (k.endsWith("Left") ? k.slice(0, -4) + "Right" : k.endsWith("Right") ? k.slice(0, -5) + "Left" : k);
 const DEAD = 0.04;
 
 const cl01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-const lipKey = (k: string): boolean => k === "mouthPucker" || k === "mouthFunnel" || k.startsWith("mouthSmile");
+const lipKey = (k: string): boolean => k.startsWith("mouth") || k === "jawLeft" || k === "jawRight";
+
+export type AlignedPoint = { x: number; y: number; z: number };
+
+// Undo head rotation, then use the eye centres to remove residual roll,
+// translation and scale. Coordinates stay unmirrored until retargeting:
+// +x is camera right, +y down, +z away, in units of eye-centre distance.
+export function alignFace(points: Pt[], w: number, h: number, m?: ArrayLike<number>): AlignedPoint[] | undefined {
+  const a = points[33], b = points[133], c = points[362], d = points[263];
+  if (!a || !b || !c || !d || !(w > 0 && h > 0)) return undefined;
+  const ox = (a.x + b.x + c.x + d.x) / 4;
+  const oy = (a.y + b.y + c.y + d.y) / 4;
+  const oz = ((a.z ?? 0) + (b.z ?? 0) + (c.z ?? 0) + (d.z ?? 0)) / 4;
+  // MediaPipe's column-major rotation uses y-up and z toward the camera.
+  // Its landmark depth is normalized by video width, including in portrait.
+  const p: AlignedPoint[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const pt = points[i];
+    if (!pt) continue;
+    const x = (pt.x - ox) * w, y = (pt.y - oy) * h, z = ((pt.z ?? oz) - oz) * w;
+    if (!Number.isFinite(x + y + z)) return undefined;
+    p[i] = m ? {
+      x: m[0] * x - m[1] * y - m[2] * z,
+      y: -m[4] * x + m[5] * y + m[6] * z,
+      z: -m[8] * x + m[9] * y + m[10] * z,
+    } : { x, y, z };
+  }
+  const dx = p[362].x + p[263].x, dy = p[362].y + p[263].y;
+  const span2 = dx * dx + dy * dy;
+  if (!Number.isFinite(span2) || span2 < 4) return undefined;
+  const u = dx / span2, v = dy / span2, scale = 1 / Math.sqrt(span2);
+  for (const point of p) {
+    if (!point) continue;
+    const {x, y} = point;
+    point.x = u * x + v * y;
+    point.y = u * y - v * x;
+    point.z *= scale;
+  }
+  return p;
+}
 
 // Project the inner lip gap perpendicular to the mouth. A turned or
 // protruding lip can slide sideways in the image without actually opening.
@@ -89,6 +131,97 @@ function roundLips(face: Record<string, number>, m: Sample, c: Sample, measured:
     face[key] *= 1 - round * cl01((.42 - face[key]) / .28);
   }
 }
+
+// The base of the nose is close to the lips in both depth and height.
+// Referencing it removes the apparent slip left over after a head turn.
+type LipMotion = { width: number; centre: number; chin: number; depth: number; height: number; pad: number; rim: number };
+function lipMotion(p: AlignedPoint[] | undefined): LipMotion | undefined {
+  if (!p || !p[78] || !p[308] || !p[13] || !p[14]) return;
+  const width = p[308].x - p[78].x;
+  if (!(width > .19 && width < 1.5)) return;
+  const origin = p[2]?.x ?? 0;
+  const centre = .4 * (p[13].x + p[14].x) + .1 * (p[78].x + p[308].x) - origin;
+  const chin = p[152] ? p[152].x - origin : 0;
+  const upper = p[0], lower = p[17];
+  const depth = upper && lower ? upper.z - lower.z : 0;
+  const height = upper && lower ? lower.y - upper.y : 0;
+  const pad = upper ? p[14].y - upper.y : 0;
+  const rim = lower ? lower.y - .5 * (p[78].y + p[308].y) : 0;
+  const motion = { width, centre, chin, depth, height, pad, rim };
+  if (Object.values(motion).every(Number.isFinite)) return motion;
+}
+
+const motionKeys = ["width", "centre", "chin", "depth", "height", "pad", "rim"] as const;
+const signed = (x: number, dead: number, range: number): number => Math.sign(x) * cl01((Math.abs(x) - dead) / range);
+
+function moveLips(face: Record<string, number>, tracked: LipMotion | undefined, rest: LipMotion | undefined, yaw: number, pitch: number, direct: boolean): void {
+  let shift = face.mouthRight - face.mouthLeft;
+  let jaw = face.jawRight - face.jawLeft;
+  let pout = face.mouthShrugLower;
+  if (tracked && rest) {
+    const w = rest.width;
+    const turn = Math.hypot(yaw, pitch);
+    const weight = 1 - cl01(Math.max((yaw - .43) / .42, (pitch - .35) / .42));
+    const dx = (tracked.centre - rest.centre) / w;
+    const chin = (tracked.chin - rest.chin) / w;
+    const close = 1 - tracked.width / w;
+    // Reject abrupt tracking collapses. A narrowed mouth is often a better
+    // indicator of a kiss than the model score, even for a modest pucker.
+    if (Math.abs(dx) < .35 && Math.abs(chin) < .4 && Math.abs(close) < .65) {
+      const wide = Math.max(face.mouthSmileLeft, face.mouthSmileRight);
+      const frown = Math.max(face.mouthFrownLeft, face.mouthFrownRight);
+      const side = signed(dx, .018 + .27 * yaw + .06 * pitch, .095);
+      const narrow = cl01((close - .046 - .22 * turn) / .18) * (1 - wide);
+      const centred = cl01((close + .02) / .095);
+      const turnBias = cl01((yaw - .06) / .2);
+      // A turned face, or moving a straight mouth sideways, can look like
+      // a pucker to the classifier. Check for narrowing before adding it.
+      const conflict = Math.max(wide, cl01(frown * 3), cl01(Math.abs(side) * 1.6), Math.abs(shift), turnBias);
+      const rawRound = face.mouthPucker * (1 - weight * (1 - centred) * conflict);
+      face.mouthPucker = Math.max(rawRound, weight * narrow);
+
+      // The camera frame is still unmirrored. A positive x motion drives
+      // the avatar's right side, just like a mirrored mouthLeft score.
+      // Lip motion pulls the estimated chin slightly in the same direction.
+      const coupled = dx * chin > 0 ? .4 * Math.abs(dx) * cl01((Math.abs(dx) - .025) / .04) : 0;
+      const slide = signed(chin, .022 + coupled + .46 * yaw + .10 * pitch, .09);
+      // Head turns also cause phantom lateral blendshapes. Require
+      // agreement with the aligned geometry when looking away.
+      const merge = (raw: number, measured: number): number => {
+        const prior = raw * (1 - turnBias * (1 - Math.abs(measured)));
+        if (!measured) return prior;
+        const strength = direct ? .77 : .53;
+        const target = Math.abs(measured) > Math.abs(prior) ? measured : prior;
+        return weight * ((1 - strength) * target + strength * measured) + (1 - weight) * prior;
+      };
+      shift = merge(shift, side);
+      jaw = merge(jaw, slide);
+
+      // A pout lifts the lower rim towards both the corners and upper lip.
+      // Checking both references rejects a smile or bob of the whole head.
+      if (rest.height > 0 && tracked.height > 0) {
+        const rise = Math.min(rest.height - tracked.height, 2 * (rest.pad - tracked.pad)) / w;
+        const rim = (rest.rim - tracked.rim) / w;
+        const lift = Math.min(rim, .7 * rise + .3 * rim);
+        const forward = (tracked.depth - rest.depth) / w;
+        const lifted = cl01((lift - .006 - .1 * turn) / .016) * cl01((forward + .018) / .012);
+        const pushed = cl01((forward - .018 - .12 * turn) / .065);
+        const relaxed = 1 - Math.max(wide, frown, face.browDownLeft, face.browDownRight, cl01(Math.abs(shift) * 1.6), cl01(face.mouthPucker * 2));
+        // A front camera sees only a small change in the lower rim even
+        // at full extension. Increase mid-range travel after the noise
+        // floor, before attenuating for head turns or competing gestures.
+        const intent = (v: number) => v + (1-v) * .85 * cl01((v-.04)/.44);
+        pout = Math.max(pout, weight * Math.max(intent(pushed), intent(lifted) * relaxed));
+      }
+    }
+  }
+  face.mouthLeft = Math.max(0, -shift);
+  face.mouthRight = Math.max(0, shift);
+  face.jawLeft = Math.max(0, -jaw);
+  face.jawRight = Math.max(0, jaw);
+  // Rolling the lower lip inward or opening the jaw is not a protrusion.
+  face.mouthPoutLower = pout * (1 - face.mouthRollLower) * (1 - cl01((face.jawOpen - .08) / .29));
+}
 const KEYS = Object.keys(ZERO_SAMPLE) as (keyof Sample)[];
 // 1.25.13 One Euro settings per reading: [minCutoff Hz, beta]. Head angles are radians, ratios are small numbers (higher beta), blinks are fast.
 const FILT: Record<keyof Sample, [number, number]> = { yaw: [1.2, 0.9], pitch: [1.2, 0.9], roll: [1.2, 0.9], jaw: [2.2, 2.5], lip: [2.2, 25], eye: [1.6, 25], eyeWide: [1.4, 1.5],
@@ -99,6 +232,8 @@ export const CAL_SECONDS = 1.5;
 const CAL_TRIES = 3;
 
 export class Mimic {
+  directFit = false;
+  smoothing = 43;
   sm: Sample = { ...ZERO_SAMPLE };
   cal: Sample = { ...ZERO_SAMPLE };
   calibrating = false; calProgress = 0; calibrated = false;
@@ -111,9 +246,12 @@ export class Mimic {
   neutral: Record<string, number> = {}; peak: Record<string, number> = {};
   private rawBuf: Record<string, number>[] = [];
   private lipNoise: Record<string, number> = {};
+  private lipRest?: LipMotion;
+  private lipBuf: LipMotion[] = [];
 
   private resetWindow(): void {
-    this.buf = []; this.rawBuf = [];
+    this.buf = []; this.rawBuf = []; this.lipBuf = []; this.lipRest = undefined;
+    for (const k of motionKeys) this.faceFilt.delete(k);
     this.calTime = 0; this.calProgress = 0;
   }
   /** Begin sampling the relaxed face. The caller shows "Hold still, calibrating". */
@@ -138,7 +276,12 @@ export class Mimic {
       if (lipKey(k)) this.lipNoise[k] = vals.length ? Math.min(.065, 2 * median(vals.map(v => Math.abs(v - n)))) : 0;
       this.neutral[k] = n; this.peak[k] = Math.max(n + 0.2, Math.min(0.95, n + (PEAK0[k] ?? 0.5)));
     }
-    this.rawBuf = [];
+    if (this.lipBuf.length >= 8) {
+      const rest = { ...this.lipBuf[0] };
+      for (const k of motionKeys) rest[k] = median(this.lipBuf.map(m => m[k]));
+      this.lipRest = rest;
+    }
+    this.lipBuf = []; this.rawBuf = [];
   }
 
   /** Map one filtered blendshape to 0..1 for this user: above their neutral, scaled by the strongest they have shown (learned peak). */
@@ -152,17 +295,24 @@ export class Mimic {
     // Undo foreshortening before smoothing. The perpendicular projection
     // already removed roll and the sideways component of pitch.
     const lip = (input.lip ?? 0) * Math.max(.55, Math.cos(input.yaw)) / Math.max(.7, Math.cos(input.pitch));
-    const s = { ...input, lip };
+    const {aligned, ...readings} = input;
+    const s = { ...readings, lip };
+    const motion = lipMotion(aligned);
     const dt = this.last < 0 ? 0 : Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    // Change only the filter response, preserving real calibration time.
+    const filterDt = dt * 2 ** ((43 - this.smoothing) / 25);
     // 1.25.13: One Euro per reading (time-based, so 15 fps and 60 fps feel the same). The first frame seeds the filters.
-    if (!this.seeded) { this.sm = { ...s }; this.seeded = true; for (const k of KEYS) this.filt[k].step(s[k], 0); } else for (const k of KEYS) this.sm[k] = this.filt[k].step(s[k], dt);
+    if (!this.seeded) { this.sm = { ...s }; this.seeded = true; for (const k of KEYS) this.filt[k].step(s[k], 0); } else for (const k of KEYS) this.sm[k] = this.filt[k].step(s[k], filterDt);
     let fRaw: Record<string, number> | null = null;
     if (raw) {
       fRaw = {};
-      for (const k of RAW_KEYS) { let f = this.faceFilt.get(k); if (!f) { const [mc, b] = FACE_FILT(k); f = new OneEuro(mc, b); this.faceFilt.set(k, f); } fRaw[k] = f.step(raw[k] ?? 0, dt); }
+      for (const k of RAW_KEYS) { let f = this.faceFilt.get(k); if (!f) { const [mc, b] = FACE_FILT(k); f = new OneEuro(mc, b); this.faceFilt.set(k, f); } fRaw[k] = f.step(raw[k] ?? 0, filterDt); }
     }
     if (this.calibrating) {
-      if (Math.max(s.blinkL, s.blinkR) < 0.4) { this.buf.push({ ...s }); if (raw) this.rawBuf.push({ ...raw }); this.calTime += dt; }
+      if (Math.max(s.blinkL, s.blinkR) < 0.4) {
+        this.buf.push(s); if (raw) this.rawBuf.push({ ...raw }); if (motion) this.lipBuf.push(motion);
+        this.calTime += dt;
+      }
       this.calProgress = cl01(this.calTime / CAL_SECONDS);
       if (this.calTime >= CAL_SECONDS && this.buf.length >= 8) {
         const spread = (k: keyof Sample): number => { const v = this.buf.map((b) => b[k]).sort((x, y) => x - y); return v[Math.floor(v.length * 0.9)] - v[Math.floor(v.length * 0.1)]; };
@@ -215,8 +365,16 @@ export class Mimic {
     if (fRaw && !this.calibrating) {
       face = {};
       for (const k of RAW_KEYS) face[mirrorKey(k)] = this.scaled(k, fRaw[k], pose);
-      roundLips(face, m, c, input.lip !== undefined);
       face.jawOpen = input.lip === undefined ? Math.max(face.jawOpen, mouth) : portraitJaw(face, m.lip - c.lip);
+      if (motion) {
+        for (const k of motionKeys) {
+          let f = this.faceFilt.get(k);
+          if (!f) { f = new OneEuro(2.2, 12); this.faceFilt.set(k, f); }
+          motion[k] = f.step(motion[k], filterDt);
+        }
+      }
+      moveLips(face, motion, this.lipRest, Math.abs(m.yaw - c.yaw), Math.abs(m.pitch - c.pitch), this.directFit);
+      roundLips(face, m, c, input.lip !== undefined);
     }
     return { track, mix, dominant: this.cur, calibrating: this.calibrating, strength, mouth, wide, face };
   }

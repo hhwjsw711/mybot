@@ -1,6 +1,6 @@
 // 1.25.13 ?trackdebug=1: a small tracker HUD for tuning Copy face and measuring speed on a real device.
 // Detect time per frame, tracker rate, capture-to-result lag (when the browser gives a capture time), which frame path runs,
-// the label and PAD point sent as broski:emotion, and the active blendshapes (MediaPipe score and the calibrated weight Emily uses).
+// the label and PAD point sent as broski:emotion, and the active blendshapes (MediaPipe score and the calibrated weight Avatar uses).
 // Updates 10 times a second, only while the tab is visible. Nothing is drawn or measured without the query flag.
 import type { BroskiScene } from "./engine";
 import type { LiveDebug } from "./live";
@@ -12,7 +12,7 @@ export function initTrackHud(live: LiveDebug, scene: BroskiScene): void {
   const el = document.createElement("section");
   el.id = "trackhud"; el.setAttribute("aria-label", "Tracking debug");
   el.innerHTML = '<h3>Tracker debug</h3><p class="th-state" data-k="state"></p><dl>' +
-    ["Detect", "Rate", "Lag", "Path", "Looks", "PAD"].map((k) => '<dt>' + k + '</dt><dd data-k="' + k + '"></dd>').join("") + '</dl><ol class="th-bars"></ol>';
+    ["Detect", "Rate", "Lag", "Path", "Looks", "PAD", "Fit"].map((k) => '<dt>' + k + '</dt><dd data-k="' + k + '"></dd>').join("") + '</dl><ol class="th-bars"></ol>';
   document.body.appendChild(el);
   const q = (k: string): HTMLElement => el.querySelector('[data-k="' + k + '"]') as HTMLElement;
   const bars = el.querySelector(".th-bars") as HTMLOListElement;
@@ -26,7 +26,9 @@ export function initTrackHud(live: LiveDebug, scene: BroskiScene): void {
     const st = live.hub.stats, cam = live.mimicState(), m = live.metrics(), raw = live.faceRaw(), w = scene.rawFace(), e = live.emotion();
     const state = cam === "off" ? "Camera off. Turn on Copy face." : cam === "starting" ? "Starting the camera" : st.paused ? "Paused (tab hidden)" : m.calibrating ? "Calibrating " + Math.round(m.progress * 100) + "%, hold still" : raw ? "Tracking" : "Looking for your face";
     el.dataset.state = cam === "off" ? "off" : m.calibrating ? "cal" : raw ? "on" : "wait";
-    q("state").textContent = state;
+    q("state").textContent = m.frozen ? "Frozen" : state;
+    q("Fit").textContent = m.fit ? m.fit.ms.toFixed(2) + " ms · " +
+      Object.entries(m.fit.error).map(([k,v]) => k + " " + v.toFixed(1)).join(" · ") + " mm" : "off";
     q("Detect").textContent = st.frames ? st.lastMs.toFixed(1) + " ms (avg " + st.avgMs.toFixed(1) + ")" : "none yet";
     q("Rate").textContent = st.fps + " fps, " + st.frames + " frames";
     q("Lag").textContent = st.lagMs === null ? "no capture time" : Math.round(st.lagMs) + " ms capture to result";

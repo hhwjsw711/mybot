@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Emily 3D playground</title>
+<title>Avatar</title>
 <meta name="description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
 <link rel="canonical" href="https://secret-bass-765.convex.site/" />
 <meta name="robots" content="index, follow" />
 <meta name="theme-color" content="#f5f4f1" />
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="Emily 3D playground" />
-<meta property="og:title" content="Emily 3D playground" />
+<meta property="og:site_name" content="Avatar" />
+<meta property="og:title" content="Avatar" />
 <meta property="og:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
 <meta property="og:url" content="https://secret-bass-765.convex.site/" />
 <meta property="og:image" content="https://secret-bass-765.convex.site/og.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:type" content="image/png" />
-<meta property="og:image:alt" content="Six colorful avatar previews from the Emily 3D playground" />
+<meta property="og:image:alt" content="Eight looks from Avatar, including Gloss, People and Visor" />
 <meta property="og:locale" content="en_US" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Emily 3D playground" />
+<meta name="twitter:title" content="Avatar" />
 <meta name="twitter:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
 <meta name="twitter:image" content="https://secret-bass-765.convex.site/og.png" />
-<meta name="twitter:image:alt" content="Six colorful avatar previews from the Emily 3D playground" />
+<meta name="twitter:image:alt" content="Eight looks from Avatar, including Gloss, People and Visor" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -85,9 +85,9 @@
 <div id="livebar" hidden><span id="liveicon" aria-hidden="true"></span>
   <span id="liveyou" aria-hidden="true"></span>
   <div id="livetext" role="status" aria-live="polite"></div>
-  <div id="liverow"><button id="endchat" type="button" aria-label="End chat">End chat</button><span id="livephase"></span><button id="livemute" type="button" aria-pressed="false" hidden>Mute</button><button type="button" id="livekb" hidden aria-label="Type a reply"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Type</span></button><button type="button" id="livestop" hidden aria-label="Stop Emily and listen">Stop</button></div>
+  <div id="liverow"><button id="endchat" type="button" aria-label="End chat">End chat</button><span id="livephase"></span><button id="livemute" type="button" aria-pressed="false" hidden>Mute</button><button type="button" id="livekb" hidden aria-label="Type a reply"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Type</span></button><button type="button" id="livestop" hidden aria-label="Stop Avatar and listen">Stop</button></div>
 
-  <form id="saybox" hidden autocomplete="off"><input id="sayin" type="text" enterkeyhint="send" maxlength="160" placeholder="Say something to Emily" aria-label="Say something to Emily" /><button type="submit" class="say-send">Send</button><button type="button" id="sayclose" class="say-x" aria-label="Stop talking">&#10005;</button></form>
+  <form id="saybox" hidden autocomplete="off"><input id="sayin" type="text" enterkeyhint="send" maxlength="160" placeholder="Say something to Avatar" aria-label="Say something to Avatar" /><button type="submit" class="say-send">Send</button><button type="button" id="sayclose" class="say-x" aria-label="Stop talking">&#10005;</button></form>
 </div>
 <section id="demobar" role="region" aria-label="Demo" data-state="playing" hidden>
   <div class="dm-top"><span id="demo-state" class="dm-state" aria-live="polite">Playing</span><span id="demo-left" class="dm-left">0:25 left</span></div>
@@ -95,7 +95,7 @@
   <div id="demo-track" class="dm-track" role="progressbar" aria-label="Demo progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="demo-fill"></i></div>
   <div class="dm-btns"><button id="demo-pause" type="button" aria-pressed="false" aria-label="Pause demo"><svg class="dm-i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg><svg class="dm-i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="dm-t">Pause</span></button><button id="demo-stop" type="button" aria-label="Stop demo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span></button></div>
 </section>
-<div id="pipnote" role="group" aria-label="Picture in picture" hidden><span>Emily is in a floating window</span><button id="pipback" type="button" aria-label="Back to tab">Back to tab</button></div>
+<div id="pipnote" role="group" aria-label="Picture in picture" hidden><span>Avatar is in a floating window</span><button id="pipback" type="button" aria-label="Back to tab">Back to tab</button></div>
 <div id="cleanpill" role="group" aria-label="Clean view" hidden><button id="cleanshow" type="button" aria-label="Show controls"><span id="cleandot" aria-hidden="true"></span><span id="cleanst"></span><span class="cl-t">Show controls</span></button><button id="cleanpip" type="button" aria-pressed="false" aria-label="Picture in picture" title="Picture in picture (P)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11.5" y="11" width="7" height="5" rx="1.4" fill="currentColor"/></svg></button><button id="cleanmin" type="button" aria-label="Minimize this pill" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
 <div id="campreview" hidden><video id="camvideo" playsinline muted aria-label="Your camera preview, mirrored"></video><span class="cp-title">You, camera preview</span><span class="cp-dot" aria-hidden="true"></span><button id="camhide" type="button" aria-label="Hide camera preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
 <section id="scope" aria-label="Interview Scope" hidden>
@@ -123,7 +123,7 @@
     <ol id="sc-moments" aria-label="Recent moments"></ol>
     <div class="sc-opts">
       <button id="sc-words" type="button" class="sc-b" aria-pressed="false">Words</button><span id="sc-words-note"></span>
-      <label class="sc-react"><input type="checkbox" id="sc-react" checked /> Emily reacts to moments</label>
+      <label class="sc-react"><input type="checkbox" id="sc-react" checked /> Avatar reacts to moments</label>
     </div>
   </div>
   <div id="sc-sum" hidden></div>
@@ -215,6 +215,22 @@
       <div id="passes" role="group" aria-label="Face material"></div>
       <p class="note" id="passinfo"></p>
     </div>
+    <fieldset id="portrait-light" aria-label="Portrait detail">
+      <button id="studio-light" type="button" aria-pressed="false" aria-controls="studio-options">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        Studio light<span aria-hidden="true">Off</span>
+      </button>
+      <div id="studio-options" hidden>
+        <div id="studio-presets" role="group" aria-label="Key light position">
+          <button type="button" data-az="-60">Left</button>
+          <button type="button" data-az="0">Front</button>
+          <button type="button" data-az="60">Right</button>
+          <button type="button" id="studio-sweep">Sweep</button>
+        </div>
+        <p class="note">Drag to move the key light</p>
+        <div id="studio-pad" aria-hidden="true"></div>
+      </div>
+    </fieldset>
   </section>
   <section id="visi-options" hidden></section>
   <section id="visor-options" hidden>
@@ -262,11 +278,20 @@
   <div class="utility"><button id="resetbtn" aria-label="Reset" title="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/></svg><span class="tb-l">Reset</span></button><button id="demobtn" class="livebtn" aria-pressed="false" aria-controls="demobar" aria-label="Demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4Zm-2.2 5.6v7.2l6-3.6-6-3.6Z"/></svg><span class="tb-l">Demo</span></button><button id="info" aria-label="About"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.6" r="1.4"/><rect x="10.9" y="10.4" width="2.2" height="7" rx="1.1"/></svg><span class="tb-l">About</span></button></div>
   <div class="utility"><button id="recordbtn" aria-label="Record" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg><span class="tb-l">Record</span></button><button id="cleanbtn" type="button" aria-pressed="false" aria-label="Clean view: hide all controls" title="Clean view: hide all controls. Everything keeps running."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Clean view</button><button id="pipbtn" type="button" aria-pressed="false" aria-label="Picture in picture" title="Picture in picture (P)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11.5" y="11" width="7" height="5" rx="1.4" fill="currentColor"/></svg>Picture in picture</button></div>
   <details><summary>Camera and voice settings</summary>
-  <button id="earbtn" class="livebtn" aria-pressed="false" aria-label="Chat" title="Talk to Emily. Say it or type it. The voice is ElevenLabs by default; change it in settings under Voice."><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M220,104a12,12,0,0,1-24,0,68,68,0,0,0-136,0c0,25,7.58,32.3,16.35,40.76S96,163.71,96,188a32,32,0,0,0,32,32c9,0,16.19-3.7,22.75-11.64a12,12,0,0,1,18.5,15.28C158.09,237.15,144.21,244,128,244a56.06,56.06,0,0,1-56-56c0-14.09-4.63-18.56-12.31-26C49.13,151.86,36,139.19,36,104a92,92,0,0,1,184,0Zm-40.13,53.61a12,12,0,0,0-16.4,4.38,4,4,0,0,1-7.47-2c0-7.61,3.65-12.86,9.6-20.8C172,130.65,180,120,180,104a52,52,0,0,0-104,0,12,12,0,0,0,24,0,28,28,0,0,1,56,0c0,7.61-3.65,12.86-9.6,20.8C140,133.35,132,144,132,160a28,28,0,0,0,52.25,14A12,12,0,0,0,179.87,157.61Z"/></svg><span class="tb-l">Chat</span></button>
+  <button id="earbtn" class="livebtn" aria-pressed="false" aria-label="Chat" title="Talk to Avatar or type a message. Choose a voice in Settings."><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M220,104a12,12,0,0,1-24,0,68,68,0,0,0-136,0c0,25,7.58,32.3,16.35,40.76S96,163.71,96,188a32,32,0,0,0,32,32c9,0,16.19-3.7,22.75-11.64a12,12,0,0,1,18.5,15.28C158.09,237.15,144.21,244,128,244a56.06,56.06,0,0,1-56-56c0-14.09-4.63-18.56-12.31-26C49.13,151.86,36,139.19,36,104a92,92,0,0,1,184,0Zm-40.13,53.61a12,12,0,0,0-16.4,4.38,4,4,0,0,1-7.47-2c0-7.61,3.65-12.86,9.6-20.8C172,130.65,180,120,180,104a52,52,0,0,0-104,0,12,12,0,0,0,24,0,28,28,0,0,1,56,0c0,7.61-3.65,12.86-9.6,20.8C140,133.35,132,144,132,160a28,28,0,0,0,52.25,14A12,12,0,0,0,179.87,157.61Z"/></svg><span class="tb-l">Chat</span></button>
   <h2>Camera</h2>
       <label class="check"><input type="checkbox" id="camprevtoggle" /> Show my self view while the camera is on</label>
       <label class="check"><input type="checkbox" id="camsharetoggle" checked /> Tell Chat how my face looks (a few words, never video)</label>
-      <button id="camrecal" type="button" class="recal" aria-pressed="false" disabled>Recalibrate (camera is off)</button>
+      <div id="camfit" class="row" role="group" aria-label="Copy face tracking" hidden>
+        <button id="camblend" type="button" aria-pressed="true">Blendshapes</button>
+        <button id="camdirect" type="button" aria-pressed="false">Direct rig fit</button>
+      </div>
+      <label class="slide">Smoothing <input id="camsmooth" type="range" min="0" max="100" value="43" /></label>
+      <div class="row" id="camtools">
+        <button id="camrecal" type="button" disabled>Set neutral</button>
+        <button id="camfreeze" type="button" aria-pressed="false" disabled>Freeze</button>
+      </div>
+      <p id="camhint" class="note">Turn on Copy face to set neutral or freeze a pose.</p>
       <h2>Interview Scope</h2>
       <button id="reportsopen" type="button" class="recal">Replay or compare saved takes</button>
       <h2>Interview Scope skill</h2>
@@ -278,12 +303,12 @@
         <li><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a>: face signals in the live scope</li>
       </ul></details>
       <h2>Voice</h2>
-      <div class="voiceseg" role="group" aria-label="Emily's voice">
+      <div class="voiceseg" role="group" aria-label="Avatar's voice">
         <button id="voice-eleven" type="button" aria-pressed="true">ElevenLabs</button>
         <button id="voice-device" type="button" aria-pressed="false">Device</button>
       </div>
       <p id="voicestat" class="voicestat" role="status" aria-live="polite">ElevenLabs voice.</p>
-      <button id="voicetest" type="button" class="recal" aria-pressed="false">Hear Emily</button>
+      <button id="voicetest" type="button" class="recal" aria-pressed="false">Hear Avatar</button>
   </details>
   <details><summary>Background seed</summary>
   <div class="seedrow" role="group" aria-label="Background seed">
@@ -295,19 +320,19 @@
       <p id="seedstat" class="seedstat" role="status" aria-live="polite">No seed. Default background.</p>
   </details>
   <p class="note"><a href="https://github.com/joshkim456/visi">Visi</a> by Josh Kim (<a href="/visi-license.txt">MIT license</a>).</p>
-      <p class="note">Shapes and gestures follow <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">joeblau/broski</a>. Feelings and Flat are inspired by <a href="https://x.com/joshkim456/status/2130614176251007227" target="_blank" rel="noopener">Josh Kim</a> and <a href="https://x.com/alanomrv/status/2130294575193641092" target="_blank" rel="noopener">Alan</a> on X; eye shapes and colors are approximations.</p>
+      <p class="note">Shapes and gestures follow <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">Joe Blau’s native project</a>. Feelings and Flat are inspired by <a href="https://x.com/joshkim456/status/2130614176251007227" target="_blank" rel="noopener">Josh Kim</a> and <a href="https://x.com/alanomrv/status/2130294575193641092" target="_blank" rel="noopener">Alan</a> on X. Eye shapes and colors are approximations.</p>
       <details class="srcs" id="srcs-gear"><summary>Credits and sources</summary><!--SOURCES--></details>
 </section>
   </div>
 </aside>
 
-<section id="below" aria-label="About this playground">
+<section id="below" aria-label="About Avatar">
 <details id="guide">
     <summary>Build your own</summary>
     <div class="guide-body">
       <h2>What it is</h2>
+      <p><strong>Avatar</strong> lets you create a 3D character in your browser. Try different styles and colors, animate expressions with your face or chat by voice and text.</p>
       <p>Choose <strong>Look</strong> to switch avatars or <strong>Edit look</strong> to customize one. Choose <strong>Move</strong> (under <strong>More</strong> on phones) for the joystick at the lower left. <strong>Hide</strong> tucks away the dock and keeps the joystick available. Choose <strong>Controls</strong> to bring the dock back.</p>
-      <p><strong>Emily 3D, formerly Broski.</strong> A web playground for Broski-style 3D AI-assistant characters: a glossy gradient head with glowing eyes on a soft body, with idle life, gestures, feelings and a joystick. Use it to try styles and colors before adding the character to your own site or app.</p>
       <h2>Credits</h2>
       <details class="srcs" id="srcs-guide"><summary>Credits and sources</summary><!--SOURCES--></details>
       <h2>Resources</h2>
@@ -318,30 +343,32 @@
         <li><a href="https://gery.casiez.net/1euro/" target="_blank" rel="noopener">One Euro filter</a> (Casiez, Roussel and Vogel): the smoothing that keeps tracking steady when still and quick when moving.</li>
         <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback" target="_blank" rel="noopener">requestVideoFrameCallback on MDN</a>: runs the tracker once per new camera frame.</li>
         <li><a href="https://en.wikipedia.org/wiki/PAD_emotional_state_model" target="_blank" rel="noopener">PAD emotional state model</a>: pleasure, arousal and dominance, the one emotion space shared by the camera, typed text and the chat model.</li>
-        <li><a href="https://github.com/joshkim456/visi" target="_blank" rel="noopener">visi by Josh Kim</a> and <a href="https://x.com/joshkim456/status/2132788333193413068" target="_blank" rel="noopener">its launch post</a>: the inspiration for giving agents feelings as PAD points. No visi code is used.</li>
+        <li><a href="https://github.com/joshkim456/visi" target="_blank" rel="noopener">visi by Josh Kim</a> and <a href="https://x.com/joshkim456/status/2132788333193413068" target="_blank" rel="noopener">its launch post</a>: the inspiration for giving agents feelings as PAD points. The Visi style uses the original renderer under the <a href="/visi-license.txt">MIT license</a>.</li>
       </ul>
       <h2>Backgrounds</h2>
       <ul>
         <li><strong>Turn on:</strong> open Panel, choose Settings, turn on Background, then pick one of 13 backdrops. Off keeps the plain colour of your style. Your choice is remembered on this device.</li>
         <li><strong>Options:</strong> tap the selected swatch again, or the sliders button, to change its palette, speed, density, voice reaction and extras such as Max Headroom scanlines and glitch, the Synthwave grid, the Chroma Key colour or the Terminal Rain glyph colour. Reset restores that backdrop's defaults.</li>
-        <li><strong>Reacts to Emily:</strong> the backdrop follows talking, feelings and states: thinking dims it, error turns it red, done glows green and listening ripples. With reduced motion on, it moves slowly and never flashes.</li>
+        <li><strong>Reactions.</strong> The backdrop follows Avatar’s voice, mood and state. Thinking dims it, Error turns it red, Done glows green and Listening adds ripples. With reduced motion on, it moves slowly and never flashes.</li>
         <li><strong>Seed:</strong> open Panel, choose Settings and type any name or word in Seed, under Background. The same seed always gives the same background colours and layout, on every device. The address bar updates, so you can share the link (for example ?seed=wayne). Random picks a seed, and Clear goes back to the default background. Chroma Key keeps its key colour so it stays easy to key out.</li>
       </ul>
       <h2>Camera &amp; voice</h2>
       <ul>
-        <li><strong>Copy face</strong> is in the dock or under More on a phone. Your video is processed in this page by MediaPipe and never uploaded or saved. Emily copies your head turn, blinks, mouth and expressions, including one-sided ones like a half smile or one raised brow, scaled to your own face. While Chat is on, a few words about how your face looks (for example "smiling, brows raised") go with your message so Emily can respond in kind; turn this off in settings under Camera. Video, landmarks and face numbers never leave this device. For the first second and a half it learns your relaxed face (hold still), so a head that rests off-centre reads as centre; use Recalibrate in settings any time. Expressions blend: Emily shows how strongly you smile, frown or look surprised, and names the strongest. Tap again to turn the camera off; it also stops when you leave the tab.</li>
+        <li><strong>Copy face</strong> is in the dock or under More on a phone. Hold still for the first second and a half while Avatar learns your resting expression. Try sliding a kiss left or right or pushing out just your lower lip. Under Settings → Camera and voice settings, use Set neutral to start over or Freeze to hold a pose. In People, compare Blendshapes with Direct rig fit while the camera stays on. Tap Copy face again or leave the tab to stop tracking.</li>
+        <li><strong>Camera privacy.</strong> MediaPipe processes camera frames on this device. Your video and face measurements stay here. While Chat is on, a short description of your expression can accompany your message. Turn this off under Camera in Settings.</li>
         <li><strong>Scope</strong> is in the dock or under More on a phone. It shows your own face and voice signals live: brow raises, blinks, gaze, head tilt and turn, lip press, pitch against your own baseline, level and pauses, with numbered moments on a 30 second timeline. It measures everything in this page and uploads nothing. Words (speech rate, fillers, repeats) are off until you turn them on, because they use your browser's speech service. Stop shows a summary you can download as JSON. The verdict is always Inconclusive: these are behavioural signals, and they can't show whether anyone is being truthful. It shares the camera with Copy face and can run alongside Chat.</li>
-        <li><strong>Chat</strong> starts with Talk or Space. Allow microphone access, speak, then pause for a reply. Speak over Emily to interrupt. Mute pauses the mic, Type lets you send a message and End closes the conversation. When hands-free audio is unavailable, use the browser microphone controls or type.</li>
+        <li><strong>Chat</strong> starts with Talk or Space. Allow microphone access, speak, then pause for a reply. Speak over Avatar to interrupt. Mute pauses the mic, Type lets you send a message and End closes the conversation. When hands-free audio is unavailable, use the browser microphone controls or type.</li>
         <li><strong>Voice and privacy</strong> Speech detection runs on your device. Spoken clips of up to 30 seconds go to ElevenLabs for transcription. The fallback mic uses your browser’s speech service. Your words and recent conversation go to the Convex AI Gateway. ElevenLabs reads replies aloud unless you choose Device under Voice. The site keeps usage counts and does not save audio or transcripts on the server.</li>
       </ul>
       <h2>1. Native iOS and Mac</h2>
-      <p>Use the <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">Broski repo</a>. Its <code>Packages/BroskiPersona</code> is the reusable persona: drop <code>PersonaView(engine:)</code> into any SwiftUI app. It runs on iPhone, iPad and Mac.</p>
+      <p>Use the <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">SwiftUI project by Joe Blau</a> for iPhone, iPad and Mac. Its reusable character view is <code>PersonaView(engine:)</code>.</p>
       <h2>2. Embed the web version</h2>
       <ol>
-        <li>Copy <code>src/engine.ts</code> into your React or Vite app, and put a <code>&lt;canvas&gt;</code> where the character should appear.</li>
-        <li>Create the scene once the canvas is mounted: <code>const scene = new BroskiScene(canvas)</code>. In React, do this in a <code>useEffect</code> and call <code>scene.dispose()</code> on cleanup.</li>
-        <li>Pick a style and colors: <code>scene.setStyle("broski")</code>, <code>scene.setColor("headStart", "#ffdb40")</code>, or <code>scene.applySwatch(...)</code>.</li>
-        <li>Gestures: <code>scene.perform("nod")</code>. Joystick: <code>scene.joystick(x, y)</code> with values from -1 to 1 turns the head and moves the body; <code>scene.joystickRelease()</code> lets go.</li>
+        <li>To embed the whole app, add <code>&lt;iframe title="Avatar" src="https://secret-bass-765.convex.site/"&gt;&lt;/iframe&gt;</code> and size it to fit your page.</li>
+        <li>To use the renderer directly with the Avatar source, keep the <code>src/</code> modules and <code>public/</code> assets together in your Vite app. Add a <code>&lt;canvas&gt;</code> for the character.</li>
+        <li>Use <code>import { AvatarScene } from "./engine"</code> in <code>src/main.ts</code>. After mounting the canvas, create the scene with <code>const scene = new AvatarScene(canvas)</code>. In React, do this in a <code>useEffect</code> and call <code>scene.dispose()</code> on cleanup.</li>
+        <li>Try <code>scene.setStyle("clay")</code> and <code>scene.setColor("headStart", "#ffdb40")</code> to change the look.</li>
+        <li>Use <code>scene.perform("nod")</code> to nod. Call <code>scene.joystick(x, y)</code> with values from -1 to 1 to turn the head and move the body. Call <code>scene.joystickRelease()</code> to let go.</li>
       </ol>
       <h2>3. Deploy on Convex static hosting</h2>
       <ol>
@@ -351,7 +378,7 @@
       </ol>
       <h2>Licenses</h2>
       <ul>
-        <li>Broski: its GitHub repo has no license file, so check the repo before reusing its code or assets.</li>
+        <li>The original native project by Joe Blau has no license file. Check the repository before reusing its code or assets.</li>
         <li>Angelo: GNU GPL (the repo's LICENSE is GPL version 3; its README says version 3 or later).</li>
       </ul>
     </div>
@@ -366,7 +393,7 @@
   <header><h2 id="clipTitle">Record a clip</h2><button id="clipClose" aria-label="Close">Close</button></header>
   <section id="clipForm">
     <label for="clipText">What should your avatar say?</label>
-    <textarea id="clipText" maxlength="240" rows="4">Hi, I'm Emily. Here's a little message just for you.</textarea>
+    <textarea id="clipText" maxlength="240" rows="4">Hi, I'm Avatar. Here's a little message just for you.</textarea>
     <label><input id="clipCaptions" type="checkbox" checked> Include captions</label>
     <p>ElevenLabs voices your script. The video stays on this device until you share it. Your mic and camera stay out of the clip.</p>
   </section>

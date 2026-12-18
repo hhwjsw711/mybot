@@ -444,6 +444,7 @@ type M4 = Float32Array;
 interface GMesh { vao: WebGLVertexArrayObject; count: number; bufs: WebGLBuffer[] }
 export interface FaceWeights { [k: string]: number }
 export interface PersonFrame {
+  light?: import("./portrait-light").PortraitLight;
   material?: { layer: number; previous: number; start: number };
   orbit?: { yaw: number; pitch: number };
   contact: number;

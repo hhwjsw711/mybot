@@ -15,6 +15,7 @@ import { initScope } from "./scope";
 import { initToast } from "./modes";
 import { initReplay } from "./replay";
 import { initMaterials, initPanelAvailability } from "./panel";
+import { initPortraitLight } from "./portrait-light";
 import { initPerson } from "./person-ui";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
@@ -127,6 +128,7 @@ function syncControls(): void {
     polish.value = String(scene.getNum("gloss"));
   }
   $("materials").hidden = !people;
+  $("camfit").hidden = !people;
   const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
   edit.lastChild!.textContent = label;
   edit.setAttribute("aria-label", label);
@@ -563,4 +565,5 @@ const studio = initStudio(scene, personEditor);
 $("allbtn").addEventListener("click", () => { if (!$("allfaces").hidden) syncWheel(); });
 initPanelAvailability(scene);
 initMaterials(scene);
+initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);

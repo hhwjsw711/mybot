@@ -7,11 +7,12 @@ import { FEELINGS } from "./engine";
 import { estimateCues, lipsAt, type VoiceSampler } from "./speech-shapes";
 import { Conversation, wav } from "./conversation";
 import { Voice, setAudioSession } from "./voice";
-import { Mimic, RAW_KEYS, lipGap, type CameraSample, type MimicFeeling, type MimicOut, type Sample } from "./mimic";
+import { PortraitFit, type FitStats } from "./portrait-fit";
+import { Mimic, RAW_KEYS, alignFace, lipGap, type CameraSample, type MimicFeeling, type MimicOut, type Sample } from "./mimic";
 import { emitEmotion, faceLabel, lastEmotion, nearestFeeling, padFromFace, padOfMix, type Emotion, type Pad } from "./pad";
 
 import { ShoulderTracker } from "./shoulders";
-import { CamHub, type Category, type FLResult } from "./camhub";
+import { CamHub, type Category, type FLResult, type Pt } from "./camhub";
 import { claimMode, registerMode } from "./modes";
 import { ACKS, parseVoiceCommands, type Cmd } from "./voicecmd";
 
@@ -27,10 +28,11 @@ interface SpeechRec {
 type SRCtor = new () => SpeechRec;
 
 export interface LiveDebug { hub: CamHub; setMimic: (on: boolean) => void; mimicState: () => "off" | "starting" | "on"; voice: Voice; earOn: () => boolean; recalibrate: () => void; metrics: () => MimicMetrics; camera: () => string; ear: () => string; lastReply: () => string; phase: () => string; source: () => string; voiceState: () => string; voiceLog: () => string[]; recStats: () => { made: number; recycles: number; running: boolean; alive: boolean; unstuck: number }; timings: () => Record<string, number>; reply: (t: string) => string; feelingFor: (t: string) => FeelingId;
+  setDirectFit: (enabled: boolean) => void; setSmoothing: (value: number) => void;
   /** 1.25.13: the user's expression from Copy face (labels and numbers only), and what was last sent to Chat */
   emotion: () => Emotion | null; faceRaw: () => Record<string, number> | null; userFace: () => string; lastChatBody: () => string; shareFace: () => boolean }
 
-export interface MimicMetrics { calibrating: boolean; calibrated: boolean; progress: number; dominant: MimicFeeling | null; strength: MimicOut["strength"] | null; mouth: number; wide: number; track: MimicOut["track"] | null; cal: Sample }
+export interface MimicMetrics { fit: FitStats | null; frozen: boolean; calibrating: boolean; calibrated: boolean; progress: number; dominant: MimicFeeling | null; strength: MimicOut["strength"] | null; mouth: number; wide: number; track: MimicOut["track"] | null; cal: Sample }
 
 export function initLive(scene: BroskiScene): LiveDebug {
   const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -41,7 +43,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
   const prev = $("campreview"), video = $<HTMLVideoElement>("camvideo"), prevHide = $<HTMLButtonElement>("camhide");
 
   // ---------------- glass caption (1.25.2: docked low, like video captions) ----------------
-  // One caption spot near the bottom. "You" lines show live while you speak or type; Emily's reply is revealed word by word as it is spoken,
+  // One caption spot near the bottom. "You" lines show live while you speak or type; Avatar's reply is revealed word by word as it is spoken,
   // keeps at most three lines (older lines roll up), stays a few seconds after he finishes, then fades. The status chip stays near it.
   let capTimer = 0, fadeTimer = 0, revealTimer = 0, lastYou = "";
   let words: { el: HTMLElement; end: number }[] = [], revealIdx = 0, revealOn = false;
@@ -113,7 +115,27 @@ export function initLive(scene: BroskiScene): LiveDebug {
   let seenFace = false, lostSince = 0;
   const mimic = new Mimic();
   let lastOut: MimicOut | null = null, domCur: MimicFeeling | null = null, domCaption = false;
-  const recalBtn = document.getElementById("camrecal") as HTMLButtonElement | null;
+  const recalBtn = $<HTMLButtonElement>("camrecal"), freeze = $<HTMLButtonElement>("camfreeze");
+  const fit = new PortraitFit();
+  let frozen = false, direct = false;
+  let transition: { from: Record<string, number>; start: number } | null = null;
+  function setDirectFit(on: boolean): void {
+    const from = scene.rawFace();
+    if (on !== direct && from && !frozen) transition = { from, start: 0 };
+    direct = on;
+    $("camdirect").setAttribute("aria-pressed", String(on));
+    $("camblend").setAttribute("aria-pressed", String(!on));
+    fit.stats = null;
+  }
+  function setSmoothing(value: number): void {
+    if (!Number.isFinite(value)) return;
+    mimic.smoothing = Math.min(100, Math.max(0, value));
+    $<HTMLInputElement>("camsmooth").value = String(mimic.smoothing);
+  }
+  $("camdirect").onclick = () => setDirectFit(true);
+  $("camblend").onclick = () => setDirectFit(false);
+  $("camsmooth").oninput = () => setSmoothing($<HTMLInputElement>("camsmooth").valueAsNumber);
+  freeze.onclick = () => { frozen = !frozen; setCamUi(); };
   let replyBusy = false;   // while Broski is thinking/speaking a reply, the camera does not change feelings
   const PREV_KEY = "broski-campreview";
   // 1.13.1: the self view is hidden by default. Older saved values are migrated to hidden once.
@@ -136,11 +158,16 @@ export function initLive(scene: BroskiScene): LiveDebug {
     prevHide.tabIndex = showPrev ? 0 : -1;
     prevHide.setAttribute("aria-label", "Hide camera preview");
     if (prevToggle) prevToggle.checked = showPrev;
-    if (recalBtn) {
-      const calibrating = camState === "on" && mimic.calibrating;
-      recalBtn.disabled = camState !== "on"; recalBtn.setAttribute("aria-pressed", String(calibrating));
-      recalBtn.textContent = camState !== "on" ? "Recalibrate (camera is off)" : calibrating ? "Calibrating, hold still" : "Recalibrate face";
-    }
+    const calibrating = camState === "on" && mimic.calibrating;
+    recalBtn.disabled = camState !== "on" || calibrating;
+    recalBtn.setAttribute("aria-pressed", String(calibrating));
+    recalBtn.textContent = calibrating ? "Calibrating…" : "Set neutral";
+    freeze.disabled = recalBtn.disabled || !seenFace;
+    freeze.setAttribute("aria-pressed", String(frozen));
+    freeze.textContent = frozen ? "Resume" : "Freeze";
+    $("camhint").textContent = camState !== "on" ? "Turn on Copy face to set neutral or freeze a pose."
+      : frozen ? "Pose frozen. The camera is still on." : calibrating ? "Relax your face and hold still."
+      : "Set neutral with relaxed lips. Increase smoothing to reduce jitter.";
   }
   function setShowPrev(on: boolean, announce = true): void {
     showPrev = on;
@@ -171,7 +198,8 @@ export function initLive(scene: BroskiScene): LiveDebug {
   }
   const CAL_TEXT = "Hold still, calibrating. Relax your face.";
   function beginCalibration(): void {
-    shoulders.reset();
+    shoulders.reset(); frozen = false; transition = null; fit.reset();
+    scene.setRawFace(null);
     mimic.reset(); mimic.startCalibration(); lastOut = null; domCur = null; domCaption = false;
     if (!replyBusy) scene.setFeelingMix(null);
     setCamUi(); caption(CAL_TEXT, "info");
@@ -181,7 +209,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
     beginCalibration(); seenFace = false; lostSince = performance.now();
   }
   function stopCamera(): void {
-    shoulders.stop();
+    shoulders.stop(); frozen = false; transition = null; fit.reset();
     hub.release("mimic");
     camState = "off"; mimic.reset(); lastOut = null; setCamUi(); scene.setTracking(null); scene.setRawFace(null); lastRaw = null; camEmotion = null;
     if (scene.feelingMix() && !replyBusy) scene.setFeeling("calm");
@@ -193,19 +221,20 @@ export function initLive(scene: BroskiScene): LiveDebug {
   /** 1.25.13: the MediaPipe scores for the blendshapes that drive the avatar directly. */
   function readRaw(cats: Category[]): Record<string, number> { const o: Record<string, number> = {}; for (const k of RAW_KEYS) o[k] = bs(cats, k); return o; }
   let lastRaw: Record<string, number> | null = null, camEmotion: Emotion | null = null, emoAt = 0, faceSeenAt = 0;
-  function readSample(m: ArrayLike<number>, cats: Category[], lm: { x: number; y: number }[] | undefined): CameraSample {
+  function readSample(m: ArrayLike<number>, cats: Category[], lm: Pt[] | undefined): CameraSample {
     // Column-major 4x4 rotation, R = Rz * Ry * Rx, in the camera's own (unmirrored) frame. Mirroring happens in Mimic.
     const yaw = Math.asin(Math.max(-1, Math.min(1, -m[2]))), pitch = Math.atan2(m[6], m[10]), roll = Math.atan2(m[1], m[0]);
-    let lip: number | undefined, eye = 0.3;
+    let lip: number | undefined, eye = 0.3, aligned: CameraSample["aligned"];
     if (lm && lm.length > 380) {
       const w = video.videoWidth || 640, h = video.videoHeight || 480;
       lip = lipGap(lm, w, h);
+      aligned = alignFace(lm, w, h, m);
       const ew = (dist(lm[33], lm[133], w, h) + dist(lm[362], lm[263], w, h)) / 2;
       if (ew > 0) eye = (dist(lm[159], lm[145], w, h) + dist(lm[386], lm[374], w, h)) / 2 / ew;   // eyelid gap / eye width
     }
     const A = (a: string, b: string): number => (bs(cats, a) + bs(cats, b)) / 2;
     return {
-      yaw, pitch, roll, jaw: bs(cats, "jawOpen"), lip, eye, eyeWide: A("eyeWideLeft", "eyeWideRight"), squint: A("eyeSquintLeft", "eyeSquintRight"),
+      yaw, pitch, roll, jaw: bs(cats, "jawOpen"), lip, eye, aligned, eyeWide: A("eyeWideLeft", "eyeWideRight"), squint: A("eyeSquintLeft", "eyeSquintRight"),
       blinkL: bs(cats, "eyeBlinkLeft"), blinkR: bs(cats, "eyeBlinkRight"), smile: A("mouthSmileLeft", "mouthSmileRight"),
       browUp: Math.max(bs(cats, "browInnerUp"), A("browOuterUpLeft", "browOuterUpRight")), browDown: A("browDownLeft", "browDownRight"), frown: A("mouthFrownLeft", "mouthFrownRight"),
     };
@@ -214,15 +243,42 @@ export function initLive(scene: BroskiScene): LiveDebug {
     if (camState !== "on") return;
     const m = res?.facialTransformationMatrixes?.[0]?.data, cats = res?.faceBlendshapes?.[0]?.categories;
     if (!m || !cats) {
-      if (seenFace && now - lostSince > 900) { scene.setTracking(null); scene.setRawFace(null); seenFace = false; caption("Looking for your face…", "info", 2000); }
+      if (seenFace && now - lostSince > 900) {
+        scene.setTracking(null); scene.setRawFace(null);
+        seenFace = false; frozen = false; lastRaw = null; fit.stats = null; transition = null;
+        setCamUi(); caption("Looking for your face…", "info", 2000);
+      }
       if (!seenFace && now - lostSince > 4000 && bar.hidden) caption("Looking for your face…", "info", 2000);
       return;
     }
     lostSince = now;
-    if (!seenFace) { seenFace = true; if (mimic.calibrating) caption(CAL_TEXT, "info"); else hideCaption(); }
+    if (!seenFace) { seenFace = true; setCamUi(); if (mimic.calibrating) caption(CAL_TEXT, "info"); else hideCaption(); }
+    if (frozen) return;
+    mimic.directFit = direct && !!scene.portraitRig;
     const wasCal = mimic.calibrating;
     lastRaw = readRaw(cats);
-    const out = mimic.step(readSample(m, cats, res?.faceLandmarks?.[0]), now, lastRaw);
+    const sample = readSample(m, cats, res?.faceLandmarks?.[0]);
+    const out = mimic.step(sample, now, lastRaw);
+    if (wasCal) {
+      if (!mimic.calProgress) fit.reset();
+      else if (Math.max(sample.blinkL, sample.blinkR) < .4) fit.calibrate(sample.aligned, !out.calibrating);
+    }
+    fit.stats = null;
+    if (mimic.directFit && out.face) {
+      const turn = Math.hypot(sample.yaw - mimic.cal.yaw, sample.pitch - mimic.cal.pitch);
+      fit.refine(scene.portraitRig, sample.aligned, out.face, turn, now, mimic.smoothing);
+    }
+    // A/B changes keep the same stream and neutral. Ease through a few
+    // frames so the correction does not pop on a held expression.
+    if (transition && out.face) {
+      transition.start ||= now;
+      const blend = Math.min(1, (now - transition.start) / 120);
+      const from = transition.from;
+      for (const key of Object.keys({ ...from, ...out.face })) {
+        out.face[key] = (from[key] ?? 0) * (1-blend) + (out.face[key] ?? 0) * blend;
+      }
+      if (blend === 1) transition = null;
+    }
     const elapsedMs = lastOut ? now - faceSeenAt : 0;
     lastOut = out; faceSeenAt = now;
     scene.setTracking(out.track);
@@ -310,7 +366,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
   const ENDPOINT_MS = 1300;           // 1.25.11: this long without new words = you finished (850 ms cut people off mid-sentence; iOS often never sends a final result)
   const FINAL_GRACE_MS = 600;         // 1.25.11: after a final result, wait this long for more words before answering (Chrome finalises each phrase)
   /** 1.25.11: iPhone Safari (continuous) can repeat the whole phrase so far in each new result, so joining results doubled the words
-   *  ("hi emily hi emily how are you"). Keep a result that only repeats or extends what came before as a replacement, not an addition. */
+   *  ("hi avatar hi avatar how are you"). Keep a result that only repeats or extends what came before as a replacement, not an addition. */
   function joinResults(parts: string[]): string {
     let acc = "";
     for (const raw of parts) {
@@ -320,7 +376,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
     }
     return acc;
   }
-  /** 1.25.11: a safety net so Emily never answers her own voice: a run of 4+ words copied straight out of her last reply is ignored.
+  /** 1.25.11: a safety net so Avatar ignores 4+ words repeated from its last reply to avoid answering itself.
    *  (Only an exact run counts, so "tell me a joke" after "Ask me for a joke" is still a real turn.) */
   function isEcho(text: string): boolean {
     if (!lastReply) return false;
@@ -399,12 +455,12 @@ export function initLive(scene: BroskiScene): LiveDebug {
     micBtn.removeAttribute("title");
     const tap = isIOS || pttDownRefused;
     let st = "ready", lab = tap ? "Tap to talk" : "Hold to talk", sub = tap ? "Tap, speak, then tap again to send" : fineMouse ? "Hold the button or Space. Or just talk" : "Hold while you talk. Or just talk";
-    if (!SR && phase !== "speaking" && phase !== "thinking") { lab = "Chat"; sub = "Type a message to Emily"; }
+    if (!SR && phase !== "speaking" && phase !== "thinking") { lab = "Chat"; sub = "Type a message to Avatar"; }
     else if (pttHold && startOnRelease && !pttCancel) { st = "held"; lab = "Let go to start"; sub = "Then speak and tap again to send"; }
     else if (pttHold) { if (pttCancel) { st = "cancel"; lab = "Release to cancel"; sub = "Slide back to keep talking"; } else { st = "held"; lab = "Release to send"; sub = "Slide away to cancel"; } }
     else if (pttConcluding) { st = "sending"; lab = "Sending"; sub = "Getting your last words"; }
     else if (pttLatch) { st = "latched"; lab = "Tap to send"; sub = "Tap again when you're done speaking"; }
-    else if (phase === "thinking" || phase === "speaking") { st = "busy"; lab = tap ? "Tap to interrupt" : "Hold to interrupt"; sub = phase === "thinking" ? "Emily is thinking" : "Emily is talking"; }
+    else if (phase === "thinking" || phase === "speaking") { st = "busy"; lab = tap ? "Tap to interrupt" : "Hold to interrupt"; sub = phase === "thinking" ? "Avatar is thinking" : "Avatar is talking"; }
     else if (phase === "tap" && phaseWarn) { lab = tap ? "Tap to try again" : "Hold to try again"; sub = "Your turn"; }
     micBtn.dataset.ptt = st; micBtn.setAttribute("aria-pressed", String(pttHold)); micBtn.setAttribute("aria-label", lab + ". " + sub);
     const l = micBtn.querySelector<HTMLElement>(".mic-lab"), u = micBtn.querySelector(".mic-sub");
@@ -711,7 +767,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
   window.addEventListener("blur", () => { pttPid = -1; if (pttHold) pttEnd(false); });
   function micBlocked(): void {
     goTap("", true);
-    openTextBox(isIOS ? "Allow the microphone in Safari and enable Siri, or type here." : "The microphone is blocked. Allow it in your browser settings, or type to Emily here.");
+    openTextBox(isIOS ? "Allow the microphone in Safari and enable Siri, or type here." : "The microphone is blocked. Allow it in your browser settings, or type to Avatar here.");
   }
   /** 1.22.7: every listening session gets its own recogniser. Chat used to reuse one object after abort(); on iPhone Safari (and now and then in Chrome)
    *  a reused object can come back silent without an end event, so Chat answered once and then never heard you again. Events from an old object are ignored. */
@@ -726,7 +782,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
     lastRecErr = "";
     let r: SpeechRec;
     try { r = new SR(); }
-    catch { goTap("", true); openTextBox("Speech recognition is unavailable. Type to Emily here."); return; }
+    catch { goTap("", true); openTextBox("Speech recognition is unavailable. Type to Avatar here."); return; }
     rec = r; recMade++; recAlive = false; recSince = performance.now();
     const mine = (): boolean => rec === r;
     const prefix = held ? lastInterim : "";
@@ -768,7 +824,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
         rec = null; recRunning = false; try { r.abort(); } catch { /* ignore */ }
         if (turnsDone > 0 && !fromTap) { goTap("Tap to talk to keep going.", false); return; }
         micBlocked();
-      } else if (e.error === "audio-capture") { rec = null; recRunning = false; goTap("", true); openTextBox("No microphone found. Type to Emily here instead."); }
+      } else if (e.error === "audio-capture") { rec = null; recRunning = false; goTap("", true); openTextBox("No microphone found. Type to Avatar here instead."); }
       else if (e.error === "no-speech" || e.error === "aborted") { /* normal: the session ends and the next one starts */ }
       else { failCount++; if (failCount >= 2) { rec = null; recRunning = false; try { r.abort(); } catch { /* ignore */ } goTap("Voice input lost its connection. Tap to try again, or type.", true); } }
     };
@@ -848,11 +904,11 @@ export function initLive(scene: BroskiScene): LiveDebug {
     pttDownRefused = false; turnsDone = failCount = deadRecycles = startFails = quickEnds = 0;
     lastReply = lastYou = "";
     earOn = true; turn++; heard = false; setPhase("listening", "chat on"); setEarUi();
-    if (!SR) { openTextBox(isIOS ? "Voice needs Siri and microphone access. Type here instead." : "Voice input isn't available in this browser. Type to Emily here."); setState("listening"); return; }
+    if (!SR) { openTextBox(isIOS ? "Voice needs Siri and microphone access. Type here instead." : "Voice input isn't available in this browser. Type to Avatar here."); setState("listening"); return; }
     if (browserMicOnly) caption("Hands-free audio is unavailable here. Use the browser mic or type.", "info", 4800);
     if (hold) return;
     voice.unlock(); primeSynth();
-    setState("listening"); caption("Listening… say hi to Emily.", "info");
+    setState("listening"); caption("Listening… say hi to Avatar.", "info");
     startRec(true);   // started inside the tap so iOS Safari allows it
   }
   function stopEar(): void {
@@ -891,13 +947,13 @@ export function initLive(scene: BroskiScene): LiveDebug {
     const t = " " + text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ?!]/g, " ").replace(/\s+/g, " ") + " ";
     const has = (re: RegExp): boolean => re.test(t);
     const nameM = t.match(/ (?:my name is|call me|i'm called) ([a-z']+)/);
-    if (nameM) { const n = nameM[1][0].toUpperCase() + nameM[1].slice(1); return as("delighted", "nod", "Nice to meet you, " + n + "! I'm Emily."); }
+    if (nameM) { const n = nameM[1][0].toUpperCase() + nameM[1].slice(1); return as("delighted", "nod", "Nice to meet you, " + n + "! I'm Avatar."); }
     if (has(/ (you're|you are|ur|you) (so |really |very )?(stupid|dumb|ugly|useless|annoying|bad|boring|the worst)|hate you|shut up/)) return as("deflated", null, pick(["Ouch, that stings a little. I'm still here if you want to talk.", "Hey, that hurts my glow. Let's start over?"]));
     if (has(/ (you're|you are|you look|ur) (so |really |very )?(cute|cool|awesome|great|amazing|smart|nice|adorable|funny|the best)|love you|good (job|bot)|well done/)) return as("warm", "smile", pick(["Aww, thank you! That made my glow brighter.", "You're making me blush. Thank you!"]));
     if (has(/ (i'm|i am|i feel|feeling) (so |really |very |kind of |a bit )?(sad|down|tired|lonely|upset|depressed|bad|awful|stressed|anxious)/)) return as("warm", "tilt", pick(["I'm sorry you're feeling that way. Want to tell me about it?", "That sounds hard. I'm right here with you."]));
     if (has(/ (i'm|i am|i feel|feeling) (so |really |very )?(happy|great|good|excited|awesome|amazing|fantastic|wonderful)/)) return as("delighted", "smile", pick(["Yay, that's wonderful to hear!", "That's awesome! Your good mood is contagious."]));
     if (has(/ how are (you|u)|how's it going|how is it going|how do you feel|what's up|whats up|sup /)) return as("delighted", "nod", pick(["I'm feeling bright and bouncy, thanks for asking! How about you?", "Pretty great, my glow is fully charged. How are you?"]));
-    if (has(/ (what's|what is) your name|who are you|what are you /)) return as("warm", "smile", "I'm Emily, a little 3D assistant living right here in your browser.");
+    if (has(/ (what's|what is) your name|who are you|what are you /)) return as("warm", "smile", "I'm Avatar, a 3D assistant in your browser.");
     if (has(/ what can you do|what do you do| help | how does this work/)) return as("curious", "nod", "I can mirror your face with the camera, chat about feelings, tell jokes, and follow face commands like \"smile\", \"look up\" or \"be mad\". I can't look things up yet. Try asking for a joke, or tell me how you feel!");
     if (has(/ joke|make me laugh|something funny/)) return as("delighted", "winkRight", pick(["Why did the robot go on vacation? It needed to recharge its batteries!", "I told my computer a joke about UDP. I'm not sure it got it.", "Why don't skeletons fight each other? They don't have the guts."]));
     if (has(/ thank/)) return as("warm", "nod", pick(["You're welcome!", "Anytime!"]));
@@ -1117,7 +1173,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
   function syncVoice(): void {
     const eleven = voice.mode === "eleven";
     vEl.setAttribute("aria-pressed", String(eleven)); vDev.setAttribute("aria-pressed", String(!eleven));
-    vStat.textContent = !eleven ? "Device voice. Emily speaks with your browser's own voice and nothing leaves this device." : voice.cooling ? voice.reason : "ElevenLabs voice. The text of Emily's reply is sent to ElevenLabs to make the audio.";
+    vStat.textContent = !eleven ? "Device voice. Your browser reads Avatar’s replies aloud." : voice.cooling ? voice.reason : "ElevenLabs voice. The text of Avatar's reply is sent to ElevenLabs to make the audio.";
     vStat.classList.toggle("warn", eleven && voice.cooling);
   }
   voice.onChange(syncVoice);
@@ -1126,7 +1182,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
   vTest.addEventListener("click", async () => {
     if (speaking) { stopSpeaking(); return; }
     voice.unlock(); primeSynth(); vTest.setAttribute("aria-pressed", "true");
-    const t = "Hi, I'm Emily. This is my voice.";
+    const t = "Hi, I'm Avatar. This is my voice.";
     caption(t, "bot");
     try { await speak(t); endReveal(); } finally { vTest.setAttribute("aria-pressed", "false"); if (!earOn) { releaseState(); hideCaption(); } }
   });
@@ -1135,5 +1191,6 @@ export function initLive(scene: BroskiScene): LiveDebug {
   setCamUi(); setEarUi(); refreshMic();
   /** 1.22.2: Interview Scope switches camera mimic on and off through this, sharing the one camera stream. */
   function setMimic(on: boolean): void { if (on) { if (camState === "off") void startCamera(); } else if (camState !== "off") stopCamera(); }
-  return { emotion: () => lastEmotion(), faceRaw: () => (lastRaw ? { ...lastRaw } : null), userFace, lastChatBody: () => lastChatBody, shareFace, hub, setMimic, mimicState: () => camState, voice, earOn: () => earOn, recalibrate, metrics: () => ({ calibrating: mimic.calibrating, calibrated: mimic.calibrated, progress: mimic.calProgress, dominant: lastOut?.dominant ?? null, strength: lastOut?.strength ?? null, mouth: lastOut?.mouth ?? 0, wide: lastOut?.wide ?? 0, track: lastOut?.track ?? null, cal: { ...mimic.cal } }), camera: () => camState, ear: () => (earOn ? (speaking ? "speaking" : "on") : "off"), lastReply: () => lastReply, phase: () => phase, source: () => replySource, recStats: () => ({ made: recMade, recycles: recRecycles, running: recRunning, alive: recAlive, unstuck }), voiceState: () => vstate, voiceLog: () => [...vlog], timings: () => ({ ...timing, ...Object.fromEntries(Object.entries(voice.state().timings).map(([k, v]) => ["voice_" + k, v])) }), reply: replyFor, feelingFor: (t) => analyze(t).feeling };
+  return { setDirectFit, setSmoothing,
+    emotion: () => lastEmotion(), faceRaw: () => (lastRaw ? { ...lastRaw } : null), userFace, lastChatBody: () => lastChatBody, shareFace, hub, setMimic, mimicState: () => camState, voice, earOn: () => earOn, recalibrate, metrics: () => ({ fit: fit.stats, frozen, calibrating: mimic.calibrating, calibrated: mimic.calibrated, progress: mimic.calProgress, dominant: lastOut?.dominant ?? null, strength: lastOut?.strength ?? null, mouth: lastOut?.mouth ?? 0, wide: lastOut?.wide ?? 0, track: lastOut?.track ?? null, cal: { ...mimic.cal } }), camera: () => camState, ear: () => (earOn ? (speaking ? "speaking" : "on") : "off"), lastReply: () => lastReply, phase: () => phase, source: () => replySource, recStats: () => ({ made: recMade, recycles: recRecycles, running: recRunning, alive: recAlive, unstuck }), voiceState: () => vstate, voiceLog: () => [...vlog], timings: () => ({ ...timing, ...Object.fromEntries(Object.entries(voice.state().timings).map(([k, v]) => ["voice_" + k, v])) }), reply: replyFor, feelingFor: (t) => analyze(t).feeling };
 }

@@ -1,4 +1,4 @@
-// 1.22.8: Demo mode. A scripted tour of about 25 s: Broski says hi, then shows styles, faces and feelings, backgrounds and gestures,
+// 1.22.8: Demo mode. A scripted tour of about 25 s: Avatar says hi, then shows styles, faces and feelings, backgrounds and gestures,
 // with a caption for each. Pause/Resume, Stop (or Esc), a progress bar and the time left. Stopping or finishing puts back the style, colours,
 // feeling, mouth and background exactly as they were. It is one of the one-at-a-time modes (Chat, Scope, Type and Copy face turn it off and it turns them off).
 import type { BroskiScene, FeelingId, GestureId, StyleId, ColorKey } from "./engine";
@@ -21,10 +21,10 @@ const bgLabel = (id: string): string => BGS.find((b) => b.id === id)?.name ?? id
 
 function script(reduce: boolean): Step[] {
   const s: Step[] = [];
-  s.push({ at: 0, kind: "style", id: "broski", section: "Welcome", label: "Hi, I'm Emily" });
-  s.push({ at: 0.05, kind: "feeling", id: "warm", section: "Welcome", label: "Hi, I'm Emily" });
-  s.push({ at: 3.4, kind: "feeling", id: "delighted", section: "Welcome", label: "Hi, I'm Emily" });
-  if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Hi, I'm Emily" });
+  s.push({ at: 0, kind: "style", id: "broski", section: "Welcome", label: "Welcome to Avatar" });
+  s.push({ at: 0.05, kind: "feeling", id: "warm", section: "Welcome", label: "Welcome to Avatar" });
+  s.push({ at: 3.4, kind: "feeling", id: "delighted", section: "Welcome", label: "Welcome to Avatar" });
+  if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Welcome to Avatar" });
   s.push({ at: 3.9, kind: "style", id: "person", section: "People", label: "People" });
   if (!reduce) s.push({ at: 4.7, kind: "gesture", id: "nod", section: "People", label: "People" });
   ["visi", "clay", "joystick", "orb"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
@@ -180,7 +180,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     const dt = Math.min(0.5, (now - last) / 1000); last = now;   // a stalled frame (a slow phone, a busy tab) loses a little time instead of skipping a scene
     if (paused) return;
     let adv = dt;
-    // the intro (and the outro) wait for the voice, up to a few seconds, so Broski never gets cut off or talked over
+    // the intro (and the outro) wait for the voice, up to a few seconds, so Avatar never gets cut off or talked over
     if (!introGate && elapsed + adv >= INTRO_END) { if (say && !say.done && holdT < MAX_HOLD) { holdT += dt; adv = Math.max(0, INTRO_END - elapsed); } else { introGate = true; holdT = 0; } }
     if (outroGate && elapsed + adv >= TOTAL) { if (say && !say.done && holdT < 2.2) { holdT += dt; adv = Math.max(0, TOTAL - elapsed); } }
     elapsed += adv;

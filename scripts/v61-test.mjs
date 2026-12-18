@@ -196,7 +196,8 @@ async function suite(phone){
     await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===17");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
-    await check("status only","!topbar.innerText.includes('Emily') && vis('statusword') && Math.abs(box('status').left + box('status').width/2 - innerWidth/2)<2");
+    await check("Avatar branding",`document.title === 'Avatar' && document.querySelector('meta[property="og:title"]').content === 'Avatar' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
+    await check("status only","!topbar.innerText.includes('Avatar') && vis('statusword') && Math.abs(box('status').left + box('status').width/2 - innerWidth/2)<2");
     await check("quiet Idle",`(()=>{
       const word=css('statusword'), [r,g,b,alpha]=word.color.match(/[0-9.]+/g).map(Number);
       return el('statusword').textContent==='Idle' && word.fontWeight==='400' && parseFloat(word.fontSize)<=13 &&

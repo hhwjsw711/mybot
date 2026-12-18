@@ -327,7 +327,7 @@ function initStatus(scene: BroskiScene) {
     if (status.dataset.state === state) return;
     status.dataset.state = state;
     byId("statusword").textContent = label;
-    byId("statusnote").textContent = state === "scope" ? "Reading cues from your camera" : state === "copy" ? "Emily mirrors your face" : "";
+    byId("statusnote").textContent = state === "scope" ? "Reading cues from your camera" : state === "copy" ? "Avatar mirrors your face" : "";
     byId("statusicon").innerHTML = state === "scope" ? icon("scopebtn") : state === "copy" ? icon("cambtn") : paths[state] ? icon(state) : "";
     if (state === "listening" && byId("livemic").dataset.ptt !== "live") status.append(byId("livemic").querySelector(".wave")!.cloneNode(true));
     else status.querySelector(".wave")?.remove();

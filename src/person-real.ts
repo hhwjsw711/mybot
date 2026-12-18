@@ -46,6 +46,7 @@ export class RealisticRenderer {
       .catch((e) => { this.state.error = String(e); console.warn("Realistic Person failed to load", e); });
     (window as unknown as { __personReal?: RealState }).__personReal = this.state;
   }
+  get rig() { return this.impl?.rig; }
   get ready(): boolean { return this.state.ready; }
   /** Called on every slider move; the CPU rebuild (morphs + subdivision + cards) is debounced to 140 ms. */
   setParams(p: PersonParams): void {
@@ -696,7 +697,7 @@ function buildCards(hat: number) {
     const ang = Math.min(1, Math.max(W.browDownLeft ?? 0, W.browDownRight ?? 0));
     const press = 0.72 * ang * Math.max(0, 1 - smile * 2) * Math.max(0, 1 - (W.jawOpen ?? 0) * 3);
     const bLa = Math.max(bL, ang * 0.04), bRa = Math.max(bR, ang * 0.04);
-    const expr = [Math.min(1, (W.jawOpen ?? 0) * 1.1), bLa * BLINK_K, bRa * BLINK_K, Math.min(1, Math.max(smile * 0.9, curve * 0.75)), Math.min(1, Math.max(W.browInnerUp ?? 0, W.browRaise ?? 0))];
+    const expr = [Math.min(1, (W.jawOpen ?? 0) * 1.1) + .28 * (W.jawExtend ?? 0), bLa * BLINK_K, bRa * BLINK_K, Math.min(1, Math.max(smile * 0.9, curve * 0.75)), Math.min(1, Math.max(W.browInnerUp ?? 0, W.browRaise ?? 0))];
     // The lip seal leads a kiss. An open vowel keeps a round aperture
     // with less protrusion, even when both camera signals are present.
     const purse = W.mouthPucker ?? 0, funnel = W.mouthFunnel ?? 0;
@@ -734,7 +735,9 @@ function buildCards(hat: number) {
     const pass = F.material;
     const sweep = pass && pass.layer !== pass.previous ? Math.min(1, Math.max(0,(F.time-pass.start)/1.4)) : 1;
     const target = pass?.layer ?? 0, from = sweep < 1 ? pass!.previous : target;
+    const studio = F.light?.enabled ? F.light : undefined;
     const common = (pr: { u: (n: string) => WebGLUniformLocation | null }): void => {
+      gl.uniform4f(pr.u("uStudio"), studio?.fill ?? 1, studio?.warmth ?? 0, studio?.highlights ?? 1, studio?.scattering ?? 1);
       gl.uniform3f(pr.u("uLayers"), from, target, sweep < 1 ? sweep * .32 - .16 : 1);
       gl.uniformMatrix4fv(pr.u("uVP"), false, F.vp); gl.uniformMatrix4fv(pr.u("uM"), false, Mh); gl.uniform3fv(pr.u("uCam"), camO);
       gl.uniform3fv(pr.u("L0"), Ls[0]); gl.uniform3fv(pr.u("L1"), Ls[1]); gl.uniform3fv(pr.u("L2"), Ls[2]); gl.uniform3fv(pr.u("uUp"), up);
@@ -742,6 +745,7 @@ function buildCards(hat: number) {
     };
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE);
     gl.useProgram(pSkin.p); common(pSkin); gl.uniformMatrix4fv(pSkin.u("uMb"), false, Mb);
+    gl.uniform1f(pSkin.u("uWrinkles"), F.light?.wrinkles ?? 0);
     gl.uniform4f(pSkin.u("uExpr"), expr[0], expr[1], expr[2], expr[3]); gl.uniform1f(pSkin.u("uBrowUp"), expr[4]);
     gl.uniform4f(pSkin.u("uAng"), ang, Math.max(press, W.lipPress ?? 0, W.mouthPressLeft ?? 0, W.mouthPressRight ?? 0), W.mouthStretch ?? 0, W.noseSneerLeft ?? 0); gl.uniform4f(pSkin.u("uFeat"), eyes.L[0], eyes.L[1], mouthY, W.noseSneerRight ?? 0);
     gl.uniform4f(pSkin.u("uBrowE"), ang, Math.min(1, W.browInnerUp ?? 0), Math.min(1, Math.max(W.browOuterUpLeft ?? 0, W.browRaise ?? 0)), Math.min(1, Math.max(W.browOuterUpRight ?? 0, W.browRaise ?? 0)));
@@ -759,6 +763,11 @@ function buildCards(hat: number) {
     gl.uniform1f(pSkin.u("uHairOn"), hairStyle === "fade" ? 3 : hairStyle === "coils" ? 4 : hairStyle === "bald" ? 0 : hairStyle === "buzz" ? 2 : 1);
     gl.uniform4f(pSkin.u("uLip"), lc[0], lc[1], lc[2], lip ? 1 : 0);
     gl.uniform2f(pSkin.u("uRound"), closed, narrow);
+    // Face weights have already been mirrored by Copy face. The mesh's
+    // anatomical left is inferred from its left blink morph.
+    const signed = (a: string, b: string) => leftX * ((W[a] ?? 0) - (W[b] ?? 0));
+    gl.uniform3f(pSkin.u("uMouthMove"), signed("mouthLeft", "mouthRight"),
+      signed("jawLeft", "jawRight"), W.mouthPoutLower ?? 0);
     gl.uniform4f(pSkin.u("uSpeech"), p.enamel / 100, p.lipGloss / 100, W.lowerLipBite ?? 0, W.tongueUp ?? 0);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, normalMap);
     gl.uniform1i(pSkin.u("uNormals"), 3);
@@ -843,5 +852,5 @@ function buildCards(hat: number) {
     gl.colorMask(true, true, true, true); gl.depthFunc(gl.LESS); gl.enable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE);
   }
-  return { rebuild, draw, temple: () => temple, frameDepth: () => frameDepth, hairTris: () => hairCount / 3, eyeL: (): number[] => eyes.L.slice(), tris: () => skinIdx.length / 3 + 6*rootCount + hairCount / 3 + lashCount / 3 + eyeIdx.length / 3 * 2 };
+  return { rebuild, draw, rig: { position: fpos, shapes: exprFine }, temple: () => temple, frameDepth: () => frameDepth, hairTris: () => hairCount / 3, eyeL: (): number[] => eyes.L.slice(), tris: () => skinIdx.length / 3 + 6*rootCount + hairCount / 3 + lashCount / 3 + eyeIdx.length / 3 * 2 };
 }

@@ -3,14 +3,14 @@
 // Escape hides it. Touch: a long press shows it without firing the button, and the tap still works as usual.
 
 const TIPS: Record<string, string> = {
-  emotebtn: "Type a line and Emily acts it out. Turns off Copy face, Chat and Scope.",
-  recordbtn: "Create a video with your avatar, Emily’s voice and optional captions.",
-  resetbtn: "Puts Emily and the view back to the start",
+  emotebtn: "Type a line and Avatar acts it out. Turns off Copy face, Chat and Scope.",
+  recordbtn: "Create a voiced video of your character with optional captions.",
+  resetbtn: "Reset your character and the view.",
   gear: "Appearance, actions, states and settings",
-  cambtn: "Emily copies your head and expressions from the camera. Turns off Type.",
-  earbtn: "Talk to Emily and she answers out loud. Turns off Type.",
-  scopebtn: "Your own face and voice signals, live, while Emily copies your face. Turns off Type.",
-  demobtn: "A 30 second tour of Emily: styles, faces, backgrounds and moves. Pause or stop any time. Turns off Chat, Scope, Type and Copy face.",
+  cambtn: "Use your camera to mirror head movements and expressions. Turns off Type.",
+  earbtn: "Talk to Avatar and hear the reply. Turns off Type.",
+  scopebtn: "See live face and voice signals as Avatar mirrors you. Turns off Type.",
+  demobtn: "Take a short tour of Avatar’s styles, expressions and backgrounds. Pause or stop any time. Turns off Chat, Scope, Type and Copy face.",
   info: "Guide, credits and sources",
 };
 const OPEN_DELAY = 450, SKIP_WINDOW = 400, LONG_PRESS = 450, TOUCH_HIDE = 1800;

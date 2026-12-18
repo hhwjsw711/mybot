@@ -138,7 +138,7 @@ export function initClips(scene: BroskiScene, voice: Voice, editor: PersonDebug)
         if (!chunks.length) return fail("No video captured. Try again.");
         release();
         const type = (chunks[0].type || rec.mimeType).split(";")[0];
-        file = new File(chunks, "emily-3d." + (type.includes("mp4") ? "mp4" : "webm"), { type });
+        file = new File(chunks, "avatar." + (type.includes("mp4") ? "mp4" : "webm"), { type });
         url = URL.createObjectURL(file);
         video.src = save.href = url;
         save.download = file.name;

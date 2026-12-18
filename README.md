@@ -1,10 +1,26 @@
-# Broski 3D playground
+# Avatar
 
-Static app: Vite + TypeScript, raw WebGL2 (no three.js, no runtime dependencies, no API keys, no network calls).
+[Open Avatar](https://secret-bass-765.convex.site/) to try eight 3D styles, animate expressions, mirror your face and chat by voice or text. In [People](https://secret-bass-765.convex.site/?style=person), choose a portrait and use **Edit People** to customize its features.
 
-    npm install
-    npm run build     # type-checks, then writes dist/ (static files, relative paths)
-    npm run dev       # local dev server
+## Try the portrait controls
 
-Deploy the contents of dist/ to any static host. Source lives in src/ (engine.ts = renderer, gestures, styles; main.ts = UI).
-Reference stills/videos are in ../refs/. Test screenshots (headless Chrome) are in ../test/.
+1. Choose **People** and tap **Copy face** under **More** on a phone or in the dock on desktop. Relax your face for a second and a half. Try a closed kiss, slide it to each side, push out your lower lip, then say “oo.”
+2. Open **Settings → Camera and voice settings** to set a new neutral pose, freeze and resume, or adjust smoothing. **Blendshapes** is the default. **Direct rig fit** compares 106 tracked points with the current People mesh. With either method, keep your face in view. The lower-lip motion is inferred and can overlap with a frown. Open [tracker debug](https://secret-bass-765.convex.site/?style=person&trackdebug=1) to see the fit time and distance by region.
+3. Under **Look**, enable **Studio light** and drag the light or choose a preset. Raise **Wrinkle detail** to see creases during expressions. Both start off. Sweep stops when reduced motion is enabled.
+
+## Run locally
+
+Use a browser with WebGL2 and install dependencies with Node.js and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Run `npm run build` to type-check the TypeScript and build the site in `dist/`. Use `npm run preview` to serve that build locally.
+
+## How it works
+
+- [The renderer](src/engine.ts) draws the scene in WebGL2. [The app](src/main.ts) connects the controls to the scene.
+- **Copy face** processes camera frames in the browser. It can share a short expression description with chat when enabled in Settings.
+- [Convex HTTP actions](convex/http.ts) handle chat, speech transcription and voice playback. The Vite development server forwards `/api` requests to the live site. Using those features locally consumes the site's service quotas.

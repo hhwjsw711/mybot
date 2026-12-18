@@ -8,7 +8,7 @@ import type { RealisticRenderer } from "./person-real";
 import type { FaceWeights } from "./person-gl";
 import { clampPerson, defaultPerson } from "./person-params";
 import type { PersonParams } from "./person-params";
-// Broski 3D engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
+// Avatar engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
 // github.com/joeblau/broski (Shaders.metal, make-head.swift, PersonaGesture.swift, PersonaEngine.swift).
 export type RGB = [number, number, number];
 export type ColorKey = "headStart" | "headMid" | "headEnd" | "neck" | "body" | "haze" | "eye" | "glow" | "bg";
@@ -784,6 +784,7 @@ export class BroskiScene {
   private mouthPreference = false;
   get mouthOn(): boolean { return this.styleId === "person" || this.mouthPreference; }
   material = { layer: 0, previous: 0, start: 0 };
+  portraitLight?: import("./portrait-light").PortraitLight;
   setMaterial(layer: number, sweep = false): void {
     this.material = { layer, previous: sweep ? this.material.layer : layer, start: this.time };
   }
@@ -977,6 +978,7 @@ export class BroskiScene {
     }
     this.raw = face;
   }
+  get portraitRig() { return this.styleId === "person" ? this.realR?.rig : undefined; }
   rawFace(): Record<string, number> | null { return this.raw ? { ...this.raw } : null; }
   /** Flap the mouth for a short while (Emote with me typing and playback). */
   talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
@@ -1720,7 +1722,8 @@ export class BroskiScene {
         const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; const x = v[0] * cy + z1 * sy, z = -v[0] * sy + z1 * cy; const l = Math.hypot(x, y1, z); return [x / l, y1 / l, z / l]; };
       const FX = this.fx;
       const PF = { material: this.material, orbit: cam, contact: this.debugPose ? 0 : this.eyeContact, vp, cam: eyePos, model, bodyM: torsoM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
-        lights: [rotL([-0.72, 0.46, 0.64]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
+        light: this.portraitLight,
+        lights: [rotL(useReal && this.portraitLight?.enabled ? this.portraitLight.key : [-0.72, 0.46, 0.64]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
       if (useReal) {
         this.realR!.draw(PF);
         const st = needAcc ? this.personR.accShape() : null; const am = st ? this.realR!.accMatrix(model, st) : null;
@@ -1790,3 +1793,6 @@ export class BroskiScene {
     this.onClipFrame?.();
   }
 }
+
+// Keep the original export working for existing embeds.
+export { BroskiScene as AvatarScene };

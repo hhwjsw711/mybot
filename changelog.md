@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 56a49b08] - 2026-12-18
+
+### Added
+
+- Compare Blendshapes and Direct rig fit on People in Settings. Set a neutral pose, freeze or resume tracking and adjust smoothing. Tracker debug reports time and error by region.
+- Position a studio light in Look, adjust its colour and intensity and bring out expression wrinkles. These controls start off.
+
+### Changed
+
+- Use Avatar across the README, site, share preview, chat, voice, downloads and health response. Preserve saved settings, old links, command aliases and project credits.
+
+### Fixed
+
+- Copy a closed kiss, move it sideways or push out the lower lip without needing to open the jaw. Suppress unwanted sideways drift during head turns.
+
 ## [Static release 8407efcf] - 2026-12-18
 
 ### Added

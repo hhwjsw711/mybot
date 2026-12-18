@@ -12,7 +12,7 @@ const KEY = "broski-scope-reports-v1", MAX = 10, MAX_BYTES = 2_000_000, MAX_SEC 
 // ---------------- validation ----------------
 export function validateReport(raw: unknown): { ok: true; report: ScopeReport } | { ok: false; error: string } {
   const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad("This file isn't an Interview Scope report. Use an interview-scope file downloaded from Emily.");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad("This file isn't an Interview Scope report. Use an interview-scope file downloaded from Avatar.");
   const o = raw as Record<string, unknown>;
   if (typeof o.app === "string" && !/interview scope/i.test(o.app)) return bad("This JSON comes from another app, not Interview Scope.");
   if (!Array.isArray(o.moments)) return bad("This report has no list of moments, so there is nothing to replay or compare.");
@@ -39,7 +39,7 @@ export function validateReport(raw: unknown): { ok: true; report: ScopeReport } 
 }
 export function parseReportText(text: string): { ok: true; report: ScopeReport } | { ok: false; error: string } {
   if (text.length > MAX_BYTES) return { ok: false, error: "This file is too big to be an Interview Scope report." };
-  let raw: unknown; try { raw = JSON.parse(text); } catch { return { ok: false, error: "That file isn't valid JSON. Pick an interview-scope file downloaded from Emily." }; }
+  let raw: unknown; try { raw = JSON.parse(text); } catch { return { ok: false, error: "That file isn't valid JSON. Pick an interview-scope file downloaded from Avatar." }; }
   return validateReport(raw);
 }
 
@@ -220,7 +220,7 @@ export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCa
     current = null;
     if (rep) for (const m of rep.moments) { if (m.t > t) break; if (t - m.t <= Math.max(2.2, m.end - m.t + 1.2)) current = m; }
     if (!rep) { nowK.textContent = "No take loaded"; nowT.textContent = "Pick a saved take or upload a report"; nowD.textContent = ""; }
-    else if (current) { nowK.textContent = String(current.n).padStart(2, "0") + " at " + fmtT(current.t) + " \u00b7 Emily: " + actFor(current).label; nowT.textContent = current.title; nowD.textContent = "Often means: " + (MEANING[current.kind] ?? "Many ordinary causes."); }
+    else if (current) { nowK.textContent = String(current.n).padStart(2, "0") + " at " + fmtT(current.t) + " \u00b7 Avatar: " + actFor(current).label; nowT.textContent = current.title; nowD.textContent = "Often means: " + (MEANING[current.kind] ?? "Many ordinary causes."); }
     else { nowK.textContent = rep.moments.length ? "Between moments" : "This take has no moments"; nowT.textContent = playing ? "Watching" : t > 0 ? "Paused" : "Ready to play"; nowD.textContent = rep.moments.length + " moments in " + fmtT(dur); }
     panel.dataset.moment = current ? current.kind : "";
     const showCue = cue && t <= cueUntil && t >= cueUntil - 1.4;

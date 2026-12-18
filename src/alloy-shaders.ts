@@ -39,11 +39,10 @@ vec3 alloyFace(){
   float core=1.-smoothstep(12.,31.,radius);
   float arc=1.-smoothstep(1.,5.,abs(radius-20.+milk*3.));
   float brace=1.-smoothstep(.8,5.,abs(hub.x*.87+abs(hub.y)*.57));
-  float cheek=abs(q.y-.74*sqrt(q.x*q.x+74.)+79.);
-  float chin=smoothstep(30.,69.,q.z)*(1.-smoothstep(-58.,-22.,q.y));
-  float ribs=1.-smoothstep(.9,3.2,abs(q.x+.122*q.y+1.));
   float under=temple*(.39+.36*core+.21*milk-.19*arc-.19*brace);
-  under+=chin*(.33*(1.-smoothstep(.9,5.2,cheek))+.16*ribs);
+  // Keep the recessed supports on the outer jaw, clear of the mouth and chin.
+  float jaw=smoothstep(22.,38.,q.x)*smoothstep(30.,69.,q.z)*(1.-smoothstep(-58.,-22.,q.y));
+  under+=.28*jaw*(1.-smoothstep(.9,5.2,abs(q.y-.74*q.x+79.)));
   float seam=side*(1.-smoothstep(.5,3.,abs(frame-18.)));
   vec3 base=vec3(.366,.396,.442)*(1.+.24*milk+.102*grain-.13*seam-under);
   base*=1.-.17*socket-.06*vZ2.y;

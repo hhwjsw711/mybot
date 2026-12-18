@@ -1,6 +1,7 @@
 # task.md
 
 ## Done
+- 2026-12-18 18:53 UTC. Published Alloy’s clear chin in release b954e73d. Compared closed, smiling and open mouths at close range on the live site. Verified 26 files, five entry URLs and 158 browser checks at desktop and simulated mobile sizes.
 - 2026-12-18 18:41 UTC. Published the narrower Alloy face and simplified silver shoulders in release 695ec599. All 26 files and five URLs matched. Production passed 104 style and view checks, 54 shared expression checks and People speech checks. Reviewed all 15 moods and six angles in Chrome, including simulated phone sizes.
 - 2026-12-18 18:31 UTC. Published the approved 1200 × 630 Avatar share card and matching copy in release 398c5834. Verified all 26 files, 158 UI checks, 74 live style checks and three simulated crawler requests. Updated the private GitHub repository’s About text and website.
 - 2026-12-18 18:23 UTC. Published Alloy, five new moods and the Orb palette in release ea03419f. Verified 26 files and five entry URLs, then passed 58 Alloy checks, 54 shared pose checks and the People speech suite on production. Phone testing used a mobile Chrome viewport.

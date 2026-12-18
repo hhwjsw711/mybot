@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release b954e73d] - 2026-12-18
+
+### Fixed
+
+- Remove the two dark streaks below Alloy’s mouth and keep the frame detail along the outer jaw.
+
 ## [Release 695ec599] - 2026-12-18
 
 ### Changed

@@ -1,6 +1,7 @@
 # task.md
 
 ## Done
+- 2026-12-18 19:00 UTC. Published regular local chat typography in release 3387f7af. Passed 114 local chat and voice fixture checks. Verified 26 production files and five entry URLs, then checked the sample exchange on desktop and simulated phone layouts.
 - 2026-12-18 18:53 UTC. Published Alloy’s clear chin in release b954e73d. Compared closed, smiling and open mouths at close range on the live site. Verified 26 files, five entry URLs and 158 browser checks at desktop and simulated mobile sizes.
 - 2026-12-18 18:41 UTC. Published the narrower Alloy face and simplified silver shoulders in release 695ec599. All 26 files and five URLs matched. Production passed 104 style and view checks, 54 shared expression checks and People speech checks. Reviewed all 15 moods and six angles in Chrome, including simulated phone sizes.
 - 2026-12-18 18:31 UTC. Published the approved 1200 × 630 Avatar share card and matching copy in release 398c5834. Verified all 26 files, 158 UI checks, 74 live style checks and three simulated crawler requests. Updated the private GitHub repository’s About text and website.

@@ -293,16 +293,18 @@ body.fit-page:not(.typing) {
 
 /* Live captions and the existing recording, Scope and self-view tools. */
 #livebar,#demobar {bottom:calc(var(--lower) + 6px);left:50%;transform:translateX(calc(-50% + var(--shift)));transition:var(--slide);z-index:3}
-#livebar {width:min(640px,calc(100% - 48px + 2 * var(--shift))); color:var(--ink)}
+#livebar {
+  width:min(640px,calc(100% - 48px + 2 * var(--shift))); color:var(--ink);
+  font:400 16px/1.35 Arial,Helvetica,sans-serif; letter-spacing:normal;
+}
 #livetext,#liveyou,#liverow,#demobar,#emote,#saybox {
   background:rgba(253,253,250,.94); color:var(--ink); box-shadow:var(--float); border:0; text-shadow:none;
 }
 #livetext::before {content:none}
 #sayin::placeholder,#em-input::placeholder {color:#616955}
-#liveyou {color:#4f5548}
-#livetext {max-height:calc(3.9em + 18px);font:700 20px/1.3 "Bricolage Grotesque",system-ui,sans-serif}
+#livetext {max-height:calc(3.9em + 18px);font:inherit;font-size:18px;line-height:1.3}
 #liveyou,#liveyou::before,#livephase,#demobar :is(span,strong),#emote .em-title,#emote .em-mood {color:var(--ink);font:inherit}
-#liveyou::before {content:"You: "; opacity:.7}
+#liveyou::before {content:"You: "; opacity:.7; text-transform:none; letter-spacing:normal}
 body:not(.chat-on) #liverow,#campreview .cp-dot,#liveicon,#statecap,#livephase::before {display:none}
 #liverow {display:flex; padding:4px; pointer-events:auto}
 #livebar button {height:40px;font-size:13px}

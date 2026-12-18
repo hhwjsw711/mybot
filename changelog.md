@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 3387f7af] - 2026-12-18
+
+### Changed
+
+- Use regular Arial with local fallbacks for chat, typed replies and picture-in-picture captions. No extra font download is needed.
+
 ## [Release b954e73d] - 2026-12-18
 
 ### Fixed

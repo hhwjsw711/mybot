@@ -38,7 +38,7 @@ const PIP_CSS = "html,body{margin:0;height:100%;overflow:hidden}body{font:600 13
   "background:rgba(20,20,24,.58);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 18px rgba(0,0,0,.28);transition:transform 90ms ease-out,background-color 90ms ease-out}" +
   "#pip-ctl button svg{width:17px;height:17px;flex:none}#pip-ctl button:active{transform:scale(.95);background:rgba(10,10,14,.7);box-shadow:inset 0 2px 5px rgba(0,0,0,.45)}" +
   "#pip-ctl button[aria-pressed=true]{background:rgba(70,110,190,.7)}#pip-ctl button:focus-visible{outline:2px solid #fff;outline-offset:2px}" +
-  "#pip-cap{position:fixed;left:8px;right:8px;bottom:60px;text-align:center;font:600 14px/1.35 system-ui,-apple-system,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.45);pointer-events:none;max-height:4.2em;overflow:hidden;z-index:4}" +
+  "#pip-cap{position:fixed;left:8px;right:8px;bottom:60px;text-align:center;font:400 14px/1.35 Arial,Helvetica,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 10px rgba(0,0,0,.45);pointer-events:none;max-height:4.2em;overflow:hidden;z-index:4}" +
   "#pip-cap:empty{display:none}@media (prefers-reduced-motion:reduce){#pip-ctl{transition:none}}";
 
 export function initPip(scene: BroskiScene): PipDebug {

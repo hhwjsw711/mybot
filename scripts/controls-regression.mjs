@@ -155,6 +155,10 @@ export async function checkVoice() {
   if(!window.SpeechRecognition){
     await tap();
     check("no recognition opens text",vis("sayin") && live.earOn());
+    check("chat uses regular local type",["sayin","liveyou","livetext"].every(id=>{
+      const style=getComputedStyle(document.getElementById(id));
+      return style.fontFamily.startsWith("Arial") && style.fontWeight==="400" && parseFloat(style.fontSize)>=16;
+    }));
     submit("how does sound travel");
     await answer();
     check("text without recognition",live.source()==="ai" && vis("sayin") && !window.speech);

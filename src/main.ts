@@ -223,9 +223,9 @@ for (const [id, b] of styleBtns) {
       <defs><linearGradient id="alloy-shell" x2=".9" y2=".5">
         <stop stop-color="#8298ac"/><stop offset=".38" stop-color="#fff"/><stop offset="1" stop-color="#a0b1c2"/>
       </linearGradient></defs>
-      <path fill="#233948" d="M14 26h12l2 13H12z"/>
-      <path fill="url(#alloy-shell)" d="M0 40q5-8 13-8l7 6 7-6q8 0 13 8M7 15Q7 2 20 2t13 13q0 10-8 16-5 4-10 0-8-6-8-16"/>
-      <path stroke="#516c81" stroke-width="1.4" d="M8 17l3 8 5 3m16-11-3 8-5 3m-8-3h8"/>
+      <path fill="#233948" d="M15 24h10v12H15z"/>
+      <path fill="url(#alloy-shell)" d="M0 40C3 34 13 35 15 32h10c2 3 12 2 15 8M9 14Q9 2 20 2t11 12c0 7-6 16-11 16S9 21 9 14"/>
+      <path stroke="#273f51" stroke-width="1.4" stroke-linecap="round" d="M17 24h6"/>
       <g fill="#66e3ff" stroke="#1c4e6b" stroke-width="1.8"><circle cx="14" cy="16" r="2.5"/><circle cx="26" cy="16" r="2.5"/></g>
     </svg>`;
   }

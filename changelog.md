@@ -4,6 +4,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 695ec599] - 2026-12-18
+
+### Changed
+
+- Give Alloy a narrow silver faceplate, brighter blue optics, a jointed neck and a smooth shoulder shell. Update the Look icon to match.
+
+### Fixed
+
+- Keep Alloy’s mouth seam continuous during Stern and Angry and the nose steady during Scream.
+
 ## [Release 398c5834] - 2026-12-18
 
 ### Changed

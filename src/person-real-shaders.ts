@@ -146,6 +146,14 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  p.y+=0.0009*smile*lowerLid*aZ0.y*(1.-min(1.,uExpr.y+uExpr.z));
  vec2 wing=(vec2(abs(aP.x),aP.y)-vec2(0.012,-0.012))/vec2(0.012,0.016);
  p.y+=0.0035*sneer*forward*exp(-dot(wing,wing));
+ // Keep the android's bridge rigid when a human sneer or scream pulls
+ // at the sides of the nose. Release the shell at the moving lip rims.
+ float rigid=0.;
+ if(uAlloy>.5){
+   rigid=(1.-smoothstep(.011,.028,abs(aP.x)))*smoothstep(-.035,-.018,aP.y)
+     *(1.-smoothstep(.001,.019,aP.y))*forward;
+   p=mix(p,aP,rigid);
+ }
  // Only the fan center moves here. Its perimeter uses the exact lip vertices.
  if(aZ2.w>0.5) p=vec3(0.,uMouth.x-0.014*uMouth.z,uMouth.y-0.012-0.013*uMouth.z);
  // Slide soft tissue around the dental arch. Carry the corners into the
@@ -155,6 +163,16 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  float shift=.009*uMouthMove.x*muscle+.0055*uMouthMove.y*max(chinW,lower*muscle);
  p.z-=shift*(p.x+.5*shift)*12.;
  p.x+=shift;
+ // Close the two rigid lip edges along a single curve. Fade into the
+ // articulated jaw for speech, kisses and open expressions.
+ if(uAlloy>.5 && aZ2.w<.5){
+   float closed=(1.-smoothstep(.006,.105,uExpr.x))*(1.-smoothstep(.0,.4,roundness));
+   float flex=smoothstep(.001,.028,lipDist.x);
+   float arc=smile*.0068-uExpr3.x*s1.z*.0051-uAng.x*.0012;
+   float relief=smoothstep(.002,.016,lipDist.y);
+   float seam=uMouth.x+.001-.00038*smoothstep(.005,.024,lipDist.x);
+   p.y=mix(p.y,mix(seam,aP.y,.68)+flex*arc,closed*muscle*(1.-relief));
+ }
  vAction=vec3(smile,squeeze,sneer);
  vRest=aP;vP=p;vN=aN;vZ0=aZ0;vZ1=aZ1;vZ2=aZ2;
  // Match the surface response to each independently animated side.
@@ -163,7 +181,7 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
      +tilt(5,squeeze)+tilt(6,uExpr2.y)+tilt(7,uExpr2.z)+tilt(8,uExpr2.w*s2.x)
      +tilt(9,uExpr3.x*s1.z)+tilt(10,uExpr3.y);
    vec2 grad=2.*pad*cheekDelta*vec2(sign(aP.x)/0.023,1./0.019);
-   vN=normalize(aN+dn*0.86+vec3(grad*(aN.y*lift+aN.z*swell),0.));
+   vN=normalize(aN+(1.-rigid)*(dn*0.86+vec3(grad*(aN.y*lift+aN.z*swell),0.)));
  }
  // Rest-space weights keep speech from moving the join. Lock the jaw
  // to the skull and start the blend just above the knit collar.
@@ -360,7 +378,7 @@ ${ALLOY_FACE}
 void main(){
   if(uAlloy>.5){
     // Tuck the lower edge into the bearing without clipping a moving chin.
-    float edge=-.051-.033*smoothstep(-.022,.048,vRest.z)+.015*smoothstep(.046,.084,-vRest.z);
+    float edge=-.043-.041*smoothstep(-.030,.055,vRest.z)+.021*smoothstep(.026,.088,-vRest.z);
     if(vRest.y<edge) discard;
     o=vec4(fxA(alloyFace()),1.);
     return;
@@ -921,12 +939,12 @@ void main(){
   if(uAlloy>.5){
     // Radial vanes sit inside a dark limbal ring and a narrow polished bezel.
     float dial=(.5+.5*cos(ang*40.))*(1.-smoothstep(.04,.15,px));
-    vec3 optic=vec3(.035,.235,.47)*(.36+1.1*fib+.24*dial)*(.8-.46*ip.y);
-    optic+=vec3(.056,.27,.54)*(1.-smoothstep(.012,.085+aa,abs(ir-.48)));
-    optic*=1.-.93*smoothstep(.73,.91,ir);
-    optic+=vec3(.47,.7,.8)*(1.-smoothstep(.008,.036+aa*.45,abs(ir-.94)));
-    iris=mix(vec3(.002,.008,.014),optic,smoothstep(.34-aa,.34+aa,ir));
-    sclera=vec3(.41,.48,.53)*mix(1.,.66,edge);
+    vec3 optic=vec3(.028,.18,.41)*(.12+1.05*fib+.57*dial)*(.79-.58*ip.y);
+    optic+=vec3(.051,.25,.55)*(1.-smoothstep(.01,.062+aa,abs(ir-.58)));
+    optic*=1.-.93*smoothstep(.73,.89,ir);
+    optic+=vec3(.58,.79,.92)*(1.-smoothstep(.01,.048+aa*.45,abs(ir-.94)));
+    iris=mix(vec3(.001,.004,.008),optic,smoothstep(.445-aa,.445+aa,ir));
+    sclera=vec3(.54,.62,.71)*mix(1.,.73,edge);
   }
   float irisM=(1.-smoothstep(.955-aa,1.045+aa,ir))*step(0.,n.z);
   vec3 alb=mix(sclera,iris,irisM);
@@ -949,7 +967,7 @@ void main(){
   occ=clamp(occ,0.,.88);
   // Small inner corner and lid shadow stay fixed in socket space.
   float corner=smoothstep(.52,.79,-uSide*n0.x-.6*abs(n0.y+.055));
-  col=mix(col,vec3(.34,.125,.099),corner*.85);
+  col=mix(col,uAlloy>.5 ? vec3(.16,.21,.25) : vec3(.34,.125,.099),corner*.85);
   col*=1.-occ;
   // A tear highlight follows the lower lid, broken into small reflections.
   float tear=1.-smoothstep(.006,.028,abs(n0.y+.37-.045*uLid.x-.28*arc));
@@ -964,6 +982,10 @@ void main(){
   float catchlight=1.-smoothstep(.32,1.21,max(panel.x,panel.y)+.25*min(panel.x,panel.y));
   vec3 sky=vec3(.025,.031,.04)*exp(-dot(glint,glint)/.048);
   vec3 highlight=(vec3(1.03,1.05,1.07)*catchlight+sky)*visible*keyTint()*uStudio.z;
+  if(uAlloy>.5){
+    float spot=length(glint+vec2(.10,-.064));
+    highlight+=vec3(1.25,1.39,1.58)*(1.-smoothstep(.031,.067+radius*.36,spot))*visible*uStudio.z;
+  }
   reflection=reflection*(1.-occ)+highlight+vec3(.11*wet);
   col+=highlight;
   col=aces(col);

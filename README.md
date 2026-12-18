@@ -12,7 +12,7 @@ Pick a style in **Look** or open one directly.
 
 ## Try an expression
 
-Choose [Alloy](https://secret-bass-765.convex.site/?style=alloy) in **Look**. Drag to turn the android, move the key light under **Studio light**, or try **Copy face**. Your People portrait stays intact when you switch back.
+Choose [Alloy](https://secret-bass-765.convex.site/?style=alloy) in **Look**. Drag to see the narrow faceplate and silver shoulders in profile. Move the light under **Studio light** to catch the blue eyes, or try a wink with **Copy face**. Your People portrait stays intact when you switch back.
 
 All eight styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** raises one brow and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
 

@@ -86,12 +86,19 @@ async function verify(width, height) {
       return hash;
     };
     const poses = new Set();
-    for (const id of ["calm","stern","angry","furious","scream","skeptical","afraid"]) {
-      b.setFeeling(id);
+    for (const button of w.document.querySelectorAll("#feelbtns [data-feeling]")) {
+      b.setFeeling(button.dataset.feeling);
       poses.add(render());
     }
-    check(poses.size === 7, "distinct rendered moods");
+    check(poses.size === 15, "distinct rendered moods");
     b.setFeeling(null);
+    const turns = new Set();
+    for (const [yaw,pitch] of [[0,0],[.52,.08],[-1.55,0],[2.85,.03],[.18,-.6],[-.15,.58]]) {
+      b.setCamera(yaw,pitch,4.6);
+      turns.add(render());
+    }
+    check(turns.size === 6, "front, angled, side, rear and elevated views");
+    b.setCamera(0,.06,5.2);
     b.perform("winkLeft");
     render(.3);
     check(b.faceWeights().eyeBlinkLeft>.85 && b.faceWeights().eyeBlinkRight<.2, "one eye closed");

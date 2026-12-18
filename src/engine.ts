@@ -113,7 +113,7 @@ export const STYLES: StyleDef[] = [
     colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#ffffff" },
     nums: { shading: 0, gloss: 0, glowAmt: 0.75 } },
   { id: "alloy", name: "Alloy", bodyMode: "3d",
-    blurb: "A frosted silver android with articulated shoulders, optical blue eyes and a responsive face.",
+    blurb: "A narrow silver face, blue optical eyes and a jointed neck above smooth silver shoulders.",
     colors: { s0: "#f1f7ff", s1: "#b5c4cf", s2: "#8092a1", s3: "#526271", s4: "#303c47", neck: "#303b47", throat: "#aabbc5", body: "#92a2b0", haze: "#557081", eye: "#418cbd", glow: "#b4eaff", bg: "#273c4b" },
     nums: { dark: 1, shading: .9, gloss: .6, glowAmt: 0 } },
 ];

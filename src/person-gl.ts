@@ -429,6 +429,9 @@ type M4 = Float32Array;
 interface GMesh { vao: WebGLVertexArrayObject; count: number; bufs: WebGLBuffer[] }
 export interface FaceWeights { [k: string]: number }
 export interface PersonFrame {
+  material?: { layer: number; previous: number; start: number };
+  orbit?: { yaw: number; pitch: number };
+  contact: number;
   vp: M4; cam: number[]; model: M4; bodyM: M4; time: number;
   w: FaceWeights; tint: number[]; dim: number; orb: number[]; ring: number[]; ringA: number; mask: boolean; lights: number[][];
 }
@@ -477,7 +480,7 @@ export class PersonRenderer {
   private put(k: string, mesh: G.PMesh | null): void { this.drop(k); this.m[k] = mesh ? this.upload(mesh) : null; }
   /** coarse = a lighter head mesh while a slider is being dragged; the full mesh follows 250 ms after the last change. */
   setParams(p: PersonParams, coarse = false): void {
-    if (p.hair === 8) p = { ...p, hair: 4 };   // 1.25.10: Waves is a Realistic style; Stylized shows it as Long
+    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
     this.p = { ...p };
     const shapeSig = SHAPE_KEYS.map((k) => p[k]).join(",");
     const t0 = performance.now();
@@ -502,8 +505,6 @@ export class PersonRenderer {
       const hm = G.hatMesh(s, this.rt!, p.hat, hairT, p.hatTurn === 1); this.brim = hm?.brim ?? null;
       this.put("hat", hm ? hm.shell : null); this.put("hatTrim", hm ? hm.trim : null); this.put("hatGlass", hm ? hm.glass : null); this.sig.hat = hatSig;
     }
-    const gSig = String(p.glasses);
-    if (gSig !== this.sig.glasses) { const gm = G.glassesMesh(s, p.glasses); this.put("frame", gm ? gm.frame : null); this.put("lens", gm ? gm.lens : null); this.sig.glasses = gSig; }
     this.stats.builds++; this.stats.lastBuildMs = performance.now() - t0;
     this.stats.tris = Object.values(this.m).reduce((a, g) => a + (g ? g.count / 3 : 0), 0) + this.eyeMesh.count / 3 * 2;
   }
@@ -520,11 +521,13 @@ export class PersonRenderer {
   /** 1.25.9: the stylized eye landmark, so the Realistic look can carry the glasses and hat meshes onto its head. */
   accShape(): { ex: number; ey: number; ez: number; R: number } | null { const s = this.shape; return s ? { ex: s.ex, ey: s.ey, ez: s.ez, R: s.R } : null; }
   /** acc: draw only the glasses and hat with this matrix (used by the Realistic look). */
-  draw(F: PersonFrame, acc?: Float32Array | number[]): void {
+  draw(F: PersonFrame, acc?: { matrix: M4; sideX: number }): void {
     const gl = this.gl, p = this.p, s = this.shape; if (!p || !s) return;
     if (this.coarse && performance.now() > this.fineAt) this.setParams(p, false);
+    const gSig = p.glasses + ":" + (acc?.sideX ?? s.sideX);
+    if (gSig !== this.sig.glasses) { const gm = G.glassesMesh(acc ? { ...s, sideX: acc.sideX } : s, p.glasses); this.put("frame", gm ? gm.frame : null); this.put("lens", gm ? gm.lens : null); this.sig.glasses = gSig; }
     gl.useProgram(this.prog);
-    const W = F.w, hm = (acc as M4 | undefined) ?? this.headMatrix(F.model);
+    const W = F.w, hm = acc?.matrix ?? this.headMatrix(F.model);
     gl.uniformMatrix4fv(this.l("uVP"), false, F.vp); this.v3("uCam", F.cam);
     this.v3("uLk", F.lights[0]); this.v3("uLf", F.lights[1]); this.v3("uLr", F.lights[2]); this.f("uTime", F.time);
     const age = p.age / 100;
@@ -584,13 +587,30 @@ export class PersonRenderer {
     gl.uniformMatrix3fv(this.l("uGaze"), false, I3);
     draw("hair", 2, hm, false);
     }
-    draw("hat", 6, hm, false);
-    draw("hatTrim", 7, hm, true);
+    // The glasses follow eye spacing. Hats fit the whole skull, independently
+    // of the eyes, with extra depth at the back of the realistic crown.
+    let crown = hm;
+    if (acc && p.hat) {
+      const fit = S(1.06);
+      const loose = p.hair === 3 || p.hair === 4;
+      fit[10] = loose ? 1.15 : 1.07;
+      // The cap mesh already includes clearance for curls. The realistic
+      // hair is compressed under it, so seat the band closer to the temples.
+      if (p.hat === 1) {
+        fit[0] = loose ? 1.02 : p.hair === 7 ? .93 : .98;
+        fit[5] = .98;
+        if (p.hair === 7) fit[10] = 1;
+      }
+      const head = mul(F.model, mul(T(0, -0.45, 0), mul(S(1 + 0.1 * (p.head - 50) / 50), T(0, 0.45, 0))));
+      crown = mul(head, mul(T(0, 0.038, loose ? 0.043 : 0.055), fit));
+    }
+    draw("hat", 6, crown, false);
+    draw("hatTrim", 7, crown, true);
     draw("frame", 4, hm, true);
     // see-through last: lenses and goggle glass, no depth writes
     gl.depthMask(false);
     draw("lens", 5, hm, false);
-    draw("hatGlass", 8, hm, false);
+    draw("hatGlass", 8, crown, false);
     gl.depthMask(true);
     gl.bindVertexArray(null); gl.enable(gl.CULL_FACE);
   }

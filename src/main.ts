@@ -1,3 +1,5 @@
+import { initStudio } from "./studio";
+import { initClips } from "./clips";
 import { initTrackHud } from "./trackhud";
 import { FEELING_PAD, faceLabel, lastEmotion, mixAt, nearestFeeling, padFromFace, padOfMix } from "./pad";
 import { initTooltips } from "./tooltips";
@@ -12,6 +14,7 @@ import { initLive } from "./live";
 import { initScope } from "./scope";
 import { initToast } from "./modes";
 import { initReplay } from "./replay";
+import { initMaterials, initPanelAvailability } from "./panel";
 import { initPerson } from "./person-ui";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
@@ -25,10 +28,9 @@ try {
   throw e;
 }
 (window as unknown as { broski: BroskiScene }).broski = scene;
-// 1.7.1: Feelings is the default for first-time visitors. An explicit ?style=<id> wins, then the last style the user picked.
-// 1.18.1: removed styles (ASCII) are not in STYLES, so old ?style=ascii links and saved "ascii" prefs fall back to Feelings.
+// Shared links take precedence over the saved style. Keep the original IDs for compatibility.
 const STYLE_KEY = "broski-style";
-// 1.22.8 (Wayne, pt37u): a first-time visitor who clicks Feelings (or Angry, key 3) gets the view he likes: Feelings, Angry, the Contour Field
+// 1.22.8 (Wayne, pt37u): a first-time visitor who clicks Feelings gets the view he likes: Feelings, Angry, the Contour Field
 // background switched on, mouth on. Only when nothing has been saved yet, and only once, so a returning visitor or a later click is never overridden.
 const FIRST_KEY = "broski-first-view";
 function isFirstView(): boolean {
@@ -52,43 +54,48 @@ function applyFirstView(): void {
 const isStyle = (v: unknown): v is StyleId => typeof v === "string" && STYLES.some((s) => s.id === v);
 function initialStyle(): StyleId {
   const q = new URLSearchParams(location.search).get("style");
+  if (q === "glow") return "visi";
   if (isStyle(q)) return q;
-  try { const saved = localStorage.getItem(STYLE_KEY); if (isStyle(saved)) return saved; } catch { /* storage blocked */ }
+  try { const saved = localStorage.getItem(STYLE_KEY); if (saved === "glow") return "visi"; if (isStyle(saved)) return saved; } catch { /* storage blocked */ }
   return "feelings";
 }
-if (scene.styleId !== initialStyle()) scene.setStyle(initialStyle());
-requestAnimationFrame(() => { const chip = styleBtns.get(scene.styleId); if (chip) { const r = $("styles"); r.scrollTop = Math.max(0, chip.offsetTop - (r.clientHeight - chip.offsetHeight) / 2); } });
-
-
+const initial = initialStyle();
+if (scene.styleId !== initial) scene.setStyle(initial);
 const pickers = new Map<ColorKey, HTMLInputElement>();
 for (const { key, label } of COLOR_KEYS) {
   const l = document.createElement("label"); l.textContent = label;
-  const i = document.createElement("input"); i.type = "color"; i.dataset.key = key;
+  const i = document.createElement("input"); i.type = "color"; i.dataset.key = key; i.title = label;
   i.addEventListener("input", () => scene.setColor(key, i.value));
   l.appendChild(i); $("pickers").appendChild(l); pickers.set(key, i);
 }
 for (const s of SWATCHES) {
-  const b = document.createElement("button"); b.textContent = s.name;
+  const b = document.createElement("button"); b.setAttribute("aria-label", s.name); b.title = s.name;
+  b.style.backgroundImage = `linear-gradient(150deg, ${s.colors.headStart}, ${s.colors.headMid}, ${s.colors.headEnd})`;
   b.addEventListener("click", () => { scene.applySwatch(s); syncControls(); });
   $("swatches").appendChild(b);
 }
 const styleBtns = new Map<StyleId, HTMLButtonElement>();
-// 1.25.12 (Wayne pt80u "move the realistic toggle first"): Person (Realistic by default) is the first style in the rail; the rest keep their order.
-const RAIL = [...STYLES.filter((s) => s.id === "person"), ...STYLES.filter((s) => s.id !== "person")];
+const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "orb", "visor"];
+const RAIL = railOrder.map(id => STYLES.find(style => style.id === id)!);
 for (const s of RAIL) {
-  const b = document.createElement("button"); b.textContent = s.name; b.dataset.style = s.id;
+  const b = document.createElement("button"); b.textContent = s.id === "person" ? "People" : s.name; b.dataset.style = s.id;
   b.addEventListener("click", () => {
     const first = s.id === "feelings" && isFirstView();   // before the choice below is saved
     const firstOrb = s.id === "orb" && isFirstOrb();
     scene.setStyle(s.id); try { localStorage.setItem(STYLE_KEY, s.id); } catch { /* storage blocked */ }
-    if (first) { applyFirstView(); fire("angry"); }
+    if (first) { applyFirstView(); chooseMood("angry"); openWheel(); }
     if (firstOrb) applyFirstOrb();
   }); $("styles").appendChild(b); styleBtns.set(s.id, b);
+}
+function chooseMood(id: FeelingId): void {
+  // A manual State is a preview. A live call owns its status and speech.
+  if (!document.body.classList.contains("chat-on")) scene.setAssist(null);
+  scene.setFeeling(id);
 }
 const feelBtns = new Map<FeelingId, HTMLButtonElement>();
 for (const f of FEELINGS) {
   const b = document.createElement("button"); b.textContent = f.label; b.dataset.feeling = f.id;
-  b.addEventListener("click", () => { scene.setFeeling(f.id); }); $("feelbtns").appendChild(b); feelBtns.set(f.id, b);
+  b.addEventListener("click", () => { chooseMood(f.id); }); $("feelbtns").appendChild(b); feelBtns.set(f.id, b);
 }
 for (const k of ["shading", "gloss", "glowAmt"] as const) {
   $<HTMLInputElement>(k).addEventListener("input", (e) => scene.setNum(k, parseFloat((e.target as HTMLInputElement).value)));
@@ -97,18 +104,58 @@ $("melt").addEventListener("click", () => { scene.setMeltHold(!scene.isMeltHeld(
 $("task").addEventListener("click", () => scene.runTask(3));
 $<HTMLInputElement>("meltThink").addEventListener("change", (e) => { scene.meltOnThinking = (e.target as HTMLInputElement).checked; });
 
+// Visor has a fixed shell. Only its display and glass are adjustable.
+const displayLights = $("visor-light").querySelectorAll<HTMLButtonElement>("button");
+const polish = $<HTMLInputElement>("visor-polish");
+for (const light of displayLights) {
+  light.style.setProperty("--light", light.dataset.light!);
+  light.onclick = () => { scene.setColor("eye", light.dataset.light!); syncControls(); };
+}
+polish.oninput = () => scene.setNum("gloss", polish.valueAsNumber);
+
+let visiLoading = false;
 function syncControls(): void {
+  const panel = $("visi-options");
+  panel.hidden = scene.styleId !== "visi";
+  const people = scene.styleId === "person";
+  const visor = scene.styleId === "visor";
+  $("surface-controls").hidden = !panel.hidden || people || visor;
+  $("visor-options").hidden = !visor;
+  if (visor) {
+    const eye = scene.getColors().eye;
+    for (const light of displayLights) light.setAttribute("aria-pressed", String(light.dataset.light === eye));
+    polish.value = String(scene.getNum("gloss"));
+  }
+  $("materials").hidden = !people;
+  const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
+  edit.lastChild!.textContent = label;
+  edit.setAttribute("aria-label", label);
+  edit.classList.toggle("people", people);
+  if (!people && !$("layers").hidden) $("breakdown").click();
+  if (!panel.hidden && !visiLoading) {
+    visiLoading = true;
+    void import("./visi-ui").then(({ initVisi }) => initVisi(scene, panel)).catch(error => {
+      console.warn(error); panel.textContent = "Visi could not load. Reload to retry.";
+    });
+  }
   const c = scene.getColors();
+  [...$("swatches").children].forEach((b,i) => {
+    b.setAttribute("aria-pressed", String(COLOR_KEYS.every(({key}) => SWATCHES[i].colors[key] === c[key])));
+  });
   for (const [k, i] of pickers) i.value = c[k];
   for (const k of ["shading", "gloss", "glowAmt"] as const) $<HTMLInputElement>(k).value = String(scene.getNum(k));
   for (const [id, b] of styleBtns) b.classList.toggle("on", id === scene.styleId);
   for (const [id, b] of styleBtns) { const on = id === scene.styleId; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; }
-  for (const [id, b] of feelBtns) b.classList.toggle("on", id === scene.feeling);
+  for (const [id, b] of feelBtns) {
+    b.classList.toggle("on", id === scene.feeling);
+    b.setAttribute("aria-pressed", String(id === scene.feeling));
+  }
+  $("peek").querySelector("b")!.textContent = styleBtns.get(scene.styleId)!.textContent;
+  $("melt").setAttribute("aria-pressed", String(scene.isMeltHeld()));
   $("blurb").textContent = STYLES.find((s) => s.id === scene.styleId)!.blurb;
   $("feel").hidden = scene.styleId !== "feelings";
   $("melt").classList.toggle("on", scene.isMeltHeld());
 }
-scene.onChange = syncControls;
 syncControls();
 
 // Joystick: one stick turns the head and moves the body (look target + locomotion, -1..1).
@@ -143,9 +190,7 @@ joy.addEventListener("pointermove", (e) => { if (e.pointerId === joyPointer) { e
 joy.addEventListener("pointerup", joyUp); joy.addEventListener("pointercancel", joyUp); joy.addEventListener("lostpointercapture", joyUp);
 joy.addEventListener("contextmenu", (e) => e.preventDefault());
 
-// ---------------- Game-style HUD ----------------
-// Style chips with icons
-const STYLE_ICONS: Record<string, string> = { broski: "\u{1F308}", glow: "\u{1F535}", orb: "\u{26AB}", clay: "\u{1FAD9}", feelings: "\u{1F49B}", joystick: "\u{1F579}\uFE0F" };
+// Give each look its own swatch.
 for (const [id, b] of styleBtns) {
   const sw = document.createElement("span"); sw.className = "swatch sw-" + id; sw.setAttribute("aria-hidden", "true");
   const lab = document.createElement("span"); lab.className = "rlab"; lab.textContent = b.textContent;
@@ -153,53 +198,31 @@ for (const [id, b] of styleBtns) {
   b.setAttribute("role", "radio"); b.setAttribute("aria-label", lab.textContent ?? "");
 }
 
-// Gear sheet / popover and info button
-const gear = $("gear"), panel = $("panel");
-const closeBtn = document.createElement("button"); closeBtn.className = "close"; closeBtn.setAttribute("aria-label", "Close colors"); closeBtn.textContent = "\u2715";
-panel.prepend(closeBtn);
-function setPanel(open: boolean): void { document.body.classList.toggle("panel-open", open); gear.setAttribute("aria-expanded", String(open)); }
-gear.addEventListener("click", () => setPanel(!document.body.classList.contains("panel-open")));
-closeBtn.addEventListener("click", () => setPanel(false));
 $("info").addEventListener("click", () => {
   const g = $<HTMLDetailsElement>("guide"); g.open = true;
-  $("below").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("below").scrollIntoView({ behavior: reduceMotion.matches ? "instant" : "smooth", block: "start" });
 });
 
-// Action buttons (diamond) + lit while the gesture plays
+// Quick actions light up only while the gesture plays. The mood row owns lasting selections.
 const ACTIONS: { id: GestureId; key: string }[] = [{ id: "smile", key: "1" }, { id: "nod", key: "2" }, { id: "angry", key: "3" }, { id: "winkRight", key: "4" }];
 const actBtns = [...document.querySelectorAll<HTMLButtonElement>("#actions .act[data-gesture]")];
-function syncAngrySel(): void { for (const b of actBtns) if (b.dataset.gesture === "angry") { const on = scene.feeling === "angry"; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", String(on)); } }
-const prevChange2 = scene.onChange;
-scene.onChange = () => { prevChange2?.(); syncAngrySel(); };
-syncAngrySel();
+const angryBtn = actBtns.find(b => b.dataset.gesture === "angry")!;
 function fire(g: GestureId): void {
   if (g === "angry") {
-    // 1.19.2 (Wayne): Angry in the diamond (or key 3) switches to the Feelings style and sets its Angry expression, and only Angry does this.
-    // It also opens the feelings bar with the Angry token selected, and leaves the style on Feelings Angry.
-    // While Emote with me is open the diamond is hidden; ignore it so a take is never interrupted.
-    if (document.body.classList.contains("emote-on")) return;
-    if (isFirstView()) applyFirstView();   // 1.22.8: the first Angry also brings the Contour Field background
-    // 1.25.12 (Wayne pt80u): in Person (Realistic) Angry stays on the realistic face; it used to jump to the Feelings style, so only the backdrop turned red.
-    if (scene.styleId !== "feelings" && scene.styleId !== "person") styleBtns.get("feelings")?.click();   // same path as the style rail: saves the choice and updates the rail
-    scene.setFeeling("angry");
-    scene.holdAngry();
-    if (!wheelOpen) openWheel();
-    else { buildWheel(); $("tray").hidden = false; }
-    requestAnimationFrame(() => { const tok = stripTokens().find((b) => b.dataset.feeling === "angry"); if (tok) markSelected(tok); updateFades(); });
-    return;
+    if (angryBtn.disabled || scene.isTracking() || document.body.matches(".emote-on,.demo-on")) return;
+    if (!document.body.classList.contains("chat-on")) scene.setAssist(null);
   }
   scene.perform(g);
 }
 for (const b of actBtns) {
-  b.addEventListener("pointerdown", () => b.classList.add("press"));
-  const un = (): void => b.classList.remove("press");
-  b.addEventListener("pointerup", un); b.addEventListener("pointercancel", un); b.addEventListener("pointerleave", un);
   b.addEventListener("click", () => fire(b.dataset.gesture as GestureId));
 }
 setInterval(() => {
   const active = new Set(scene.activeGestures());
+  const angry = String(active.has("angry"));
+  if (angryBtn.getAttribute("aria-pressed") !== angry) angryBtn.setAttribute("aria-pressed", angry);
   for (const b of actBtns) b.classList.toggle("playing", active.has(b.dataset.gesture as GestureId));
-  for (const b of wheelItems) b.classList.toggle("playing", !!b.dataset.gesture && active.has(b.dataset.gesture as GestureId));
+  for (const b of actionButtons) b.classList.toggle("playing", active.has(b.dataset.gesture as GestureId));
 }, 80);
 
 // Emote wheel: other gestures (+ feelings in the Feelings style). Drag to an item and release, or tap to open then tap an item.
@@ -240,89 +263,68 @@ const WHEEL_GESTURES: WheelItem[] = [
   { label: "Shake", gesture: "shake" }, { label: "Look around", gesture: "lookAround" }, { label: "Surprised", gesture: "surprised" },
   { label: "Think", gesture: "think" }, { label: "Squint", gesture: "squint" }, { label: "Listen", gesture: "listen" }, { label: "Sleep / wake", gesture: "sleep" },
 ];
-const wheel = $("wheel"), wheelBtn = $("wheelbtn");
-let wheelItems: HTMLButtonElement[] = [];
-let wheelOpen = false;
-let wheelPointer: number | null = null;
-let hot: HTMLButtonElement | null = null;
-let movedAway = false;
-function gestIdx(it: WheelItem): number { return WHEEL_GESTURES.findIndex((g) => g.gesture === it.gesture); }
-function buildWheel(): void {
-  wheel.innerHTML = ""; $("wheelstrip").innerHTML = ""; $("actrow").innerHTML = "";
-  const items: WheelItem[] = [...WHEEL_GESTURES];
-  for (const f of FEELINGS) items.push({ label: f.label, feeling: f.id });   // 1.10.0: feelings bar in every style
-  // Outer ring radius: big enough that neighbouring pills never touch, but kept clear of the screen edges
-  // and (on mobile) of the top bars and bottom controls. Feelings (Feelings style) sit in a 2-column grid inside the ring.
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const mobile = vw <= 640;
-  const feels = items.filter((x) => x.feeling).length;
-  const rows = Math.ceil(feels / 2);
-  const gridW = feels ? 176 : 0, gridH = rows * 50;
-  let top = 8, bottom = vh - 8;
-  if (mobile) {
-    top = $("topbar").getBoundingClientRect().bottom + 8;
-    bottom = Math.min($("joy").getBoundingClientRect().top, $("actions").getBoundingClientRect().top) - 8;
-  }
-  const cx = vw / 2;
-  const halfW = vw / 2 - 6, halfH = (bottom - top) / 2;
-  const cy = (top + bottom) / 2;
-  // Elliptical ring: use the vertical room so neighbouring pills (some are wide) never touch.
-  const Rx = Math.max(100, Math.min(halfW - 50, 175));
-  const Ry = Math.max(100, Math.min(halfH - 30, Rx * 1.4));
-  // If the ring cannot grow enough to clear the feelings grid, drop the grid to a single narrower column.
-  const oneCol = feels > 0 && Math.hypot(gridW / 2 + 14, gridH / 2 - 40) > Rx;
-  const cols = oneCol ? 1 : 2;
-  const rowH = oneCol ? 46 : 50;
-  wheelItems = items.map((it, i) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * gestIdx(it)) / WHEEL_GESTURES.length;
-    const rr = Rx;
+// All three action lists use the same commands, including keyboard and drag selection.
+const wheelBtn = $("wheelbtn");
+const actionButtons: HTMLButtonElement[] = [];
+const wheelItems: HTMLButtonElement[] = [];
+const gestures = [FEEL_GLYPH.calm, FEEL_GLYPH.warm, FEEL_GLYPH.curious, FEEL_GLYPH.unsure,
+  FEEL_GLYPH.thinking, FEEL_GLYPH.startled, FEEL_GLYPH.listening, FEEL_GLYPH.angry,
+  FEEL_GLYPH.calm, FEEL_GLYPH.deflated];
+for (const item of WHEEL_GESTURES) {
+  for (const group of ["actrow", "quickacts", "panelacts"]) {
     const b = document.createElement("button");
-    b.className = "wi" + (it.feeling ? " feel" : ""); b.setAttribute("role", "menuitem");
-    if (it.feeling) {
-      const glyph = document.createElement("span"); glyph.className = "glyph"; glyph.setAttribute("aria-hidden", "true"); glyph.innerHTML = FEEL_GLYPH[it.feeling];
-      const lab = document.createElement("span"); lab.className = "lab"; lab.textContent = it.label;
-      b.append(glyph, lab); b.style.setProperty("--tint", FEEL_TINT[it.feeling]);
-      b.setAttribute("aria-label", it.label);
-    } else b.textContent = it.label;
-    if (it.gesture) b.dataset.gesture = it.gesture;
-    if (it.feeling) b.dataset.feeling = it.feeling;
-    if (it.feeling) {
-      $("wheelstrip").appendChild(b);
-      b.style.position = "relative"; b.style.left = "auto"; b.style.top = "auto"; b.style.transform = "none";
-    } else {
-      b.style.left = cx + Math.cos(a) * Rx + "px"; b.style.top = cy + Math.sin(a) * Ry + "px";
+    b.textContent = item.label; b.dataset.gesture = item.gesture;
+    if (group === "actrow") {
+      b.insertAdjacentHTML("afterbegin",gestures[wheelItems.length]); wheelItems.push(b);
     }
-    b.addEventListener("click", () => { pick(b); });
-    if (!it.feeling) { b.style.position = "relative"; b.style.left = "auto"; b.style.top = "auto"; b.style.transform = "none"; $("actrow").appendChild(b); }
-    return b;
-  });
-  if (feels) {
-    // Feelings strip is now filled: keep the ring's lowest pills above it.
-    const strip = $("wheelstrip"); const wasHidden = strip.hidden; strip.hidden = false;
-    const sr = strip.getBoundingClientRect(); strip.hidden = wasHidden;
-    if (sr.height > 0 && sr.top - 8 < bottom) {
-      bottom = sr.top - 8;
-      const cy2 = (top + bottom) / 2;
-      const Ry2 = Math.max(70, Math.min((bottom - top) / 2 - 30, Rx * 1.4));
-      wheelItems.forEach((b, i) => {
-        if (b.dataset.feeling) return;
-        const a = -Math.PI / 2 + (2 * Math.PI * gestIdx(items[i])) / WHEEL_GESTURES.length;
-        b.style.top = cy2 + Math.sin(a) * Ry2 + "px";
-      });
-    }
+    b.addEventListener("click", () => pick(b));
+    $(group).append(b); actionButtons.push(b);
   }
 }
-function openWheel(): void { buildWheel(); wheel.hidden = true; $("tray").hidden = false; requestAnimationFrame(() => { updateFades(); const cur = stripTokens().find((b) => b.dataset.feeling === scene.feeling); if (cur) { selTok = cur; cur.classList.add("sel"); cur.scrollIntoView({ inline: "center", block: "nearest" }); } }); wheelOpen = true; wheelBtn.setAttribute("aria-expanded", "true"); }
-function closeWheel(): void { wheel.hidden = true; $("tray").hidden = true; wheelOpen = false; wheelBtn.setAttribute("aria-expanded", "false"); setHot(null); }
+for (const f of FEELINGS) {
+  const b = document.createElement("button");
+  b.className = "wi feel"; b.dataset.feeling = f.id;
+  b.innerHTML = FEEL_GLYPH[f.id] + "<span>" + f.label + "</span>";
+  b.addEventListener("click", () => pick(b));
+  $("wheelstrip").append(b); wheelItems.push(b);
+  const chip = feelBtns.get(f.id)!;
+  chip.style.setProperty("--tint", FEEL_TINT[f.id]);
+  chip.insertAdjacentHTML("afterbegin", FEEL_GLYPH[f.id]);
+}
+const quickFaces: Record<string,string> = {
+  smile: FEEL_GLYPH.delighted, nod: face("half","half",M.smile),
+  angry: FEEL_GLYPH.angry, winkRight: face("dot","half",M.smile),
+};
+for (const b of actBtns) b.querySelector(".ico")!.innerHTML = quickFaces[b.dataset.gesture!];
+let wheelPointer: number | null = null, hot: HTMLButtonElement | null = null, movedAway = false;
+function openWheel(): void {
+  studio.show("tray");
+  syncWheel();
+}
+function syncWheel(): void {
+  const cur = stripTokens().find(b => b.dataset.feeling === scene.feeling);
+  if (cur) markSelected(cur);
+}
+function closeWheel(): void { studio.hidePop(); setHot(null); }
 
 // Feelings bar: selection state, edge fades, keyboard (arrows or [ ] move, Enter selects).
 let selTok: HTMLButtonElement | null = null;
 const strip = $("wheelstrip");
+// Voice and camera input can change the mood while the emote tray is open.
+scene.onChange = () => {
+  syncControls();
+  if (!$("tray").hidden && selTok?.dataset.feeling !== scene.feeling) syncWheel();
+};
 function markSelected(b: HTMLButtonElement): void {
-  if (selTok) selTok.classList.remove("sel");
+  if (selTok) { selTok.classList.remove("sel"); selTok.setAttribute("aria-pressed", "false"); }
   selTok = b; b.classList.add("sel"); b.setAttribute("aria-pressed", "true");
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-  b.scrollIntoView({ inline: "center", block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  // Only move the row. On mobile scrollIntoView can shift the whole stage.
+  if (strip.scrollWidth > strip.clientWidth) {
+    const chip = b.getBoundingClientRect(), rail = strip.getBoundingClientRect();
+    if (chip.left < rail.left || chip.right > rail.right)
+      strip.scrollLeft += chip.left - rail.left + (chip.width - rail.width) / 2;
+  }
 }
 function stripTokens(): HTMLButtonElement[] { return [...strip.querySelectorAll<HTMLButtonElement>(".wi")]; }
 function updateFades(): void {
@@ -332,7 +334,7 @@ function updateFades(): void {
 }
 strip.addEventListener("scroll", updateFades, { passive: true });
 window.addEventListener("keydown", (e) => {
-  if ($("tray").hidden || document.body.classList.contains("emote-on")) return;
+  if (!strip.offsetWidth || document.body.classList.contains("emote-on")) return;
   const t = e.target as HTMLElement;
   if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
   const k = e.key;
@@ -344,13 +346,14 @@ window.addEventListener("keydown", (e) => {
 function setHot(b: HTMLButtonElement | null): void { if (hot) hot.classList.remove("hot"); hot = b; if (hot) hot.classList.add("hot"); }
 function pick(b: HTMLButtonElement, fromDrag = false): void {
   if (b.dataset.gesture) fire(b.dataset.gesture as GestureId);
-  else if (b.dataset.feeling) { scene.setFeeling(b.dataset.feeling as FeelingId); markSelected(b); return; }  // keep the bar open so the choice stays visible
+  else if (b.dataset.feeling) { chooseMood(b.dataset.feeling as FeelingId); return; }
   // 1.11.1: a tap on an action keeps the tray open; only a drag-release from Emotes closes it.
   if (fromDrag) closeWheel();
 }
 function itemAt(x: number, y: number): HTMLButtonElement | null {
   let best: HTMLButtonElement | null = null, bd = 46;
   for (const b of wheelItems) {
+    if (!b.offsetWidth || b.disabled) continue;
     const r = b.getBoundingClientRect();
     const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
     if (d < bd) { bd = d; best = b; }
@@ -361,10 +364,10 @@ wheelBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   wheelPointer = e.pointerId; movedAway = false;
   wheelBtn.setPointerCapture(e.pointerId);
-  if (!wheelOpen) openWheel(); else closeWheel();
+  if ($("tray").hidden) openWheel(); else closeWheel();
 });
 wheelBtn.addEventListener("pointermove", (e) => {
-  if (e.pointerId !== wheelPointer || !wheelOpen) return;
+  if (e.pointerId !== wheelPointer || $("tray").hidden) return;
   const b = itemAt(e.clientX, e.clientY);
   if (b) movedAway = true;
   setHot(b);
@@ -373,11 +376,15 @@ const wheelUp = (e: PointerEvent): void => {
   if (e.pointerId !== wheelPointer) return;
   wheelPointer = null;
   if (wheelBtn.hasPointerCapture(e.pointerId)) wheelBtn.releasePointerCapture(e.pointerId);
-  if (wheelOpen && hot && movedAway) pick(hot, !hot.dataset.feeling); // drag-release; a plain tap leaves the wheel open for tap-pick
+  const target = hot;
+  setHot(null);
+  if (e.type === "pointerup" && !$("tray").hidden && target && !target.disabled && movedAway) pick(target, !target.dataset.feeling);
 };
 wheelBtn.addEventListener("pointerup", wheelUp); wheelBtn.addEventListener("pointercancel", wheelUp);
-wheel.addEventListener("pointerdown", (e) => { if (e.target === wheel) closeWheel(); });
-window.addEventListener("resize", () => { if (wheelOpen) buildWheel(); });
+wheelBtn.addEventListener("lostpointercapture", wheelUp);
+wheelBtn.addEventListener("click", e => {
+  if (e.detail === 0) $("tray").hidden ? openWheel() : closeWheel();
+});
 
 // Desktop keyboard: WASD / arrows = joystick, 1-4 = actions, Q = wheel, Esc = close
 const held = new Set<string>();
@@ -392,21 +399,29 @@ function applyKeys(): void {
 window.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement;
   if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.body.classList.contains("emote-on") || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase();
   if (k in KEYMAP) { e.preventDefault(); if (!held.has(k)) { held.add(k); applyKeys(); } return; }
   const act = ACTIONS.find((a) => a.key === k);
-  if (act) { fire(act.id); const b = actBtns.find((x) => x.dataset.gesture === act.id); if (b) { b.classList.add("press"); setTimeout(() => b.classList.remove("press"), 140); } return; }
-  if (k === "q") { if (wheelOpen) closeWheel(); else openWheel(); return; }
-  if (k === "escape") { closeWheel(); setPanel(false); }
+  if (act) { if (!e.repeat) fire(act.id); return; }
+  if (k === "q") { if ($("tray").hidden) openWheel(); else closeWheel(); return; }
+
 });
 window.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (held.delete(k)) applyKeys(); });
-window.addEventListener("blur", () => { if (held.size) { held.clear(); applyKeys(); } });
+function releaseInputs(): void {
+  scene.releaseAngry();
+  if (held.size) { held.clear(); applyKeys(); }
+  wheelPointer = null;
+  setHot(null);
+}
+window.addEventListener("blur", releaseInputs);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseInputs(); });
 
 // 1.17.0: on desktop, resting the mouse on any control turns Broski to face forward and pauses cursor tracking.
 // Hover never starts an emote or a state; only a click does, and a clicked action plays out in full.
 const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #railwrap, #joywrap, #actions, #wheel, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope";
+const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #dock, #acttray, #moremenu, #joywrap, #actions, #wheel, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope";
 const view = document.getElementById("view");
 document.addEventListener("pointerover", (e) => {
   if (e.pointerType !== "mouse" || !finePointer.matches) return;
@@ -435,7 +450,7 @@ initEmote(scene);
   });
 }
 
-// Style rail keyboard: arrows move and select, Home/End jump.
+// Keep keyboard selection visible in the horizontally scrolling style list.
 $("styles").addEventListener("keydown", (e) => {
   const ids = RAIL.map((s) => s.id); const i = ids.indexOf(scene.styleId);
   let n = -1;
@@ -445,48 +460,11 @@ $("styles").addEventListener("keydown", (e) => {
   else if (e.key === "End") n = ids.length - 1;
   if (n < 0) return;
   e.preventDefault(); e.stopPropagation();
-  const b = styleBtns.get(ids[n]); b?.click(); b?.focus({ preventScroll: true });
+  const b = styleBtns.get(ids[n]);
+  b?.click();
+  b?.focus({ preventScroll: true });
+  b?.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
-
-// Rail end fades
-const rail = $("styles");
-function railFades(): void { const max = rail.scrollHeight - rail.clientHeight; rail.classList.toggle("fade-t", rail.scrollTop > 4); rail.classList.toggle("fade-b", rail.scrollTop < max - 4); }
-rail.addEventListener("scroll", railFades, { passive: true });
-window.addEventListener("resize", railFades);
-requestAnimationFrame(railFades);
-
-// 1.11.0 style rail hide/show
-const railWrap = $("railwrap"), railTab = $("railtab");
-const RAIL_KEY = "broski-rail";
-function setRailHidden(h: boolean, save = true): void {
-  railWrap.classList.toggle("collapsed", h);
-  railTab.setAttribute("aria-expanded", String(!h));
-  railTab.setAttribute("aria-label", h ? "Show styles" : "Hide styles");
-  $("styles").inert = h;
-  if (save) { try { localStorage.setItem(RAIL_KEY, h ? "hidden" : "shown"); } catch { /* storage blocked */ } }
-}
-try { if (localStorage.getItem(RAIL_KEY) === "hidden") setRailHidden(true, false); } catch { /* storage blocked */ }
-railTab.addEventListener("click", () => { if (railDragged) { railDragged = false; return; } setRailHidden(!railWrap.classList.contains("collapsed")); });
-// Swipe left on the rail hides it; swipe right (or tap) on the tab shows it.
-let railDragged = false;
-for (const el of [railWrap, railTab]) {
-  let sx = 0, sy = 0, pid = -1;
-  el.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; pid = e.pointerId; railDragged = false; });
-  el.addEventListener("pointerup", (e) => {
-    if (e.pointerId !== pid) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) < 30 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    const collapsed = railWrap.classList.contains("collapsed");
-    if (dx < 0 && !collapsed) { setRailHidden(true); railDragged = el === railTab; }
-    else if (dx > 0 && collapsed) { setRailHidden(false); railDragged = el === railTab; }
-  });
-}
-
-$("styles").addEventListener("click", (e) => { if (railDragged) { e.preventDefault(); e.stopImmediatePropagation(); railDragged = false; } }, true);
-
-// 1.11.1 tray close button
-$("trayclose").addEventListener("click", () => closeWheel());
-
 
 // ---------------- 1.12.0 assistant states row, mouth toggle, state caption ----------------
 const SI = (d: string, fill = false): string => '<svg viewBox="0 0 24 24" aria-hidden="true"' + (fill ? ' fill="currentColor" stroke="none"' : ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + ">" + d + "</svg>";
@@ -516,7 +494,7 @@ for (const st of [{ id: "idle", label: "Idle" }, ...ASSIST_STATES] as { id: Assi
     if (st.id === "idle") scene.setAssist(null);
     else scene.setAssist(scene.assist === st.id ? null : st.id);   // sticky: tap again to clear
   });
-  stateRow.appendChild(b); stateBtns.set(st.id, b);
+  (stateBtns.size < 6 ? stateRow : $("morestates")).appendChild(b); stateBtns.set(st.id, b);
 }
 const capEl = $("statecap");
 let capFor: string | null = null;
@@ -524,6 +502,7 @@ function syncStates(): void {
   const cur = scene.assist ?? "idle";
   for (const [id, b] of stateBtns) { const on = id === cur; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   const s = scene.assist;
+  $("captionnow").textContent = ASSIST_STATES.find(x=>x.id === s)?.caption ?? "Idle";
   if (s !== capFor) {
     capFor = s;
     if (s) {
@@ -540,39 +519,15 @@ scene.onChange = () => { prevChange3?.(); syncStates(); syncMouth(); };
 // Mouth toggle (persisted). Default on.
 const MOUTH_KEY = "broski-mouth";
 const mouthBtn = $("mouthtoggle");
-function syncMouth(): void { mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
+function syncMouth(): void {
+  const fixed = scene.styleId === "person";
+  (mouthBtn as HTMLButtonElement).disabled = fixed;
+  $("mouthnote").hidden = !fixed;
+  mouthBtn.title = fixed ? $("mouthnote").textContent! : "Show or hide the mouth";
+  mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
 { let on = true; try { const v = localStorage.getItem(MOUTH_KEY); if (v === "off") on = false; } catch { /* storage blocked */ } scene.setMouth(on); }
 mouthBtn.addEventListener("click", () => { scene.setMouth(!scene.mouthOn); try { localStorage.setItem(MOUTH_KEY, scene.mouthOn ? "on" : "off"); } catch { /* storage blocked */ } });
 syncStates(); syncMouth();
-// Caption under the head, and on phones keep the head framed above the open tray.
-const trayEl = $("tray");
-const bgoptsEl = $("bgopts");
-const scopeEl = $("scope");
-const reportsEl = $("reports");
-let regionByTray = false;
-function placeCaption(): void {
-  const hb = scene.headBox(); const cr = canvas.getBoundingClientRect();
-  const phone = window.innerWidth <= 640;
-  const compact = phone || window.innerWidth < 1000 || window.innerHeight < 560;
-  const optSheet = phone && bgoptsEl.classList.contains("open");
-  const sheetEl = !scopeEl.hidden ? scopeEl : reportsEl;
-  const scopeSheet = phone && !sheetEl.hidden;
-  const trayOpen = optSheet || scopeSheet || (!trayEl.hidden && getComputedStyle(trayEl).display !== "none");
-  const trayTop = trayOpen ? Math.min(scopeSheet ? sheetEl.getBoundingClientRect().top : Infinity, (optSheet ? bgoptsEl : !trayEl.hidden ? trayEl : sheetEl).getBoundingClientRect().top) : Infinity;
-  const typing = document.body.classList.contains("typing") || document.body.classList.contains("emote-on");
-  const regTop = $("topbar").getBoundingClientRect().bottom + 6;
-  if (compact && trayOpen && !typing && (phone || trayTop - 34 - regTop >= 150)) {
-    scene.setHeadRegion(regTop, trayTop - 34); regionByTray = true;
-  } else if (regionByTray) { regionByTray = false; if (!typing) scene.setHeadRegion(null); }
-  if (!capEl.hidden) {
-    let y = cr.top + hb.y + hb.ry * 1.42;
-    y = Math.min(y, trayTop - 30);
-    capEl.style.transform = "translate(" + Math.round(cr.left + hb.x) + "px," + Math.round(y) + "px) translateX(-50%)";
-  }
-  requestAnimationFrame(placeCaption);
-}
-requestAnimationFrame(placeCaption);
-
 // 1.13.0 camera mimic + listen-and-reply
 const live = initLive(scene);
 (window as unknown as { broskiLive: unknown }).broskiLive = live;
@@ -597,4 +552,9 @@ initPip(scene);   /* 1.25.4 */
 // 1.22.1 tooltips
 initTooltips();
 // 1.25.0 Person creator
-initPerson(scene);
+const personEditor = initPerson(scene);
+const studio = initStudio(scene, personEditor);
+$("allbtn").addEventListener("click", () => { if (!$("allfaces").hidden) syncWheel(); });
+initPanelAvailability(scene);
+initMaterials(scene);
+initClips(scene, live.voice, personEditor);

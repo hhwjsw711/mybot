@@ -266,11 +266,10 @@ body.typing .em-actions{margin-top:6px}
 #styles button.on .swatch{box-shadow:inset 0 3px 7px rgba(0,0,0,.5),0 0 0 2.5px #fff}
 #styles button:focus-visible{outline:none}
 #styles button:focus-visible .swatch{box-shadow:0 0 0 2.5px #fff}
-#styles .sw-broski{background:radial-gradient(circle at 50% 30%,#ffdb40,#f7616e 55%,#a187de)}
-#styles .sw-glow{background:radial-gradient(circle at 50% 35%,#8fb8ff,#295eff 55%,#0a1560)}
+#styles .sw-broski,#styles .sw-joystick{--gradient:linear-gradient(#a187de,#db6699 28%,#f7616e 54%,#ff9438 78%,#ffdb40);background:var(--gradient)}
+#styles .sw-broski{background:radial-gradient(circle at 34% 26%,#ffffffe6,transparent 21%),radial-gradient(circle at 35% 30%,transparent 24%,#42153066 85%),var(--gradient)}
 #styles .sw-clay{background:radial-gradient(circle at 50% 30%,#f2c9a0,#d9876a 60%,#a8708a)}
 #styles .sw-feelings{background:radial-gradient(circle at 50% 30%,#e3ec9a,#9bcd3c 55%,#f2c53d)}
-#styles .sw-joystick{background:radial-gradient(circle at 50% 30%,#ffdb40,#f7616e 45%,#6f7fe0)}
 #styles.fade-t{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 100%);mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 100%)}
 #styles.fade-b{-webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 28px),transparent 100%)}
 #styles.fade-t.fade-b{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%)}
@@ -988,15 +987,15 @@ body.clean :is(#person,#personedit){display:none!important}
 #saybox .say-send{height:42px;padding:0 18px;border-radius:21px;border:0;background:#fff;color:#111;font-weight:700;font-size:14px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);transition:transform 120ms ease-out,box-shadow 120ms ease-out}
 #saybox .say-x{flex:none;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:14px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);transition:transform 120ms ease-out,box-shadow 120ms ease-out}
 #saybox button:active{transform:translateY(1px) scale(.96);box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
-/* the avatar's own floating status pill and the Edit person button would sit on the caption: the chip in the dock says the state now */
-body.chat-on #statecap,body.chat-on #personedit{display:none!important}
+/* The header already announces the current chat state. */
+body.chat-on #statecap{display:none!important}
 body.kb-open :is(#joywrap,#actions,#wheelstrip,#hint,#railwrap,#campreview){display:none!important}
 body.chat-on #hint{display:none!important}
 /* narrow portrait screens: the joystick (left) and the emote cluster (right) fill the bottom edge, so the dock rides just above them; typing hides them like Type mode does */
 @media (orientation:portrait) and (max-width:860px){
   #livebar{width:calc(100vw - 24px);bottom:calc(var(--kb-b,0px) + 226px + var(--safe-b))}
   body.say-on #livebar{bottom:calc(var(--kb-b,0px) + 10px + var(--safe-b))}
-  body.say-on :is(#joywrap,#actions,#wheelstrip,#hint){display:none!important}
+
 }
 @media (orientation:portrait) and (max-width:640px){#livebar{bottom:calc(var(--kb-b,0px) + 206px + var(--safe-b));font-size:16px}body.say-on #livebar{bottom:calc(var(--kb-b,0px) + 10px + var(--safe-b))}}
 @media (orientation:landscape) and (max-height:500px){#livebar{bottom:calc(var(--kb-b,0px) + 12px + var(--safe-b));width:min(520px,calc(100vw - 460px));font-size:15px}}
@@ -1052,9 +1051,6 @@ body.demo-on #pipbtn{pointer-events:auto}
 #pipnote button:active{transform:scale(.95);box-shadow:inset 0 2px 5px rgba(0,0,0,.4)}
 #pipnote button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#pipbtn,#pipnote button{transition:none}}
-/* 1.25.5 Person Look switch (Stylized | Realistic), same pressed-in selected state as the focus row */
-#person .pc-look{margin-bottom:2px}
-#person .pc-look-note{margin:0 2px;font-size:12px;line-height:1.35;color:var(--lg-text-2,rgba(255,255,255,.66))}
 
 /* 1.25.9: Realistic-only limits read as clearly off, with a quiet note under the row */
 #person .pc-ch button:disabled{opacity:.38;cursor:not-allowed;box-shadow:none;transform:none}
@@ -1105,3 +1101,36 @@ body.demo-on #pipbtn{pointer-events:auto}
 @media (orientation:landscape) and (max-height:500px){#livemic{min-height:52px;padding:6px 16px}}
 @media (prefers-reduced-motion:reduce){#livemic,#livemic .mic-meter{transition:none}#livemic::after{animation:none!important}}
 @media (max-width:640px){#livemic{width:calc(100vw - 176px);min-width:200px;padding:10px 14px 10px 12px;margin-left:76px}}
+
+#visi-options label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px}
+#visi-options select{width:48%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px;text-transform:capitalize}
+#visi-options input[type=range]{width:46%}
+#visi-options button{width:100%;margin-top:8px}
+#person-load{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:8px 14px;background:var(--card);color:var(--fg);border-radius:16px;pointer-events:none}
+#view[data-loading-person]+#person-load{display:block}
+#styles .sw-visi{background:#52bab0;display:grid;place-items:center}
+#styles .sw-visi::before{content:"";width:4px;height:11px;border-radius:4px;background:white;box-shadow:9px 0 white;transform:translateX(-4px)}
+#visi-options .visi-slot{display:flex;align-items:center;justify-content:space-between}
+#visi-options .visi-slot button{width:auto;margin-left:6px}
+
+#person .pc-portraits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#person .pc-portraits button{padding-inline:2px}
+@media (max-width:359px){#person .pc-portraits{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Keep Record in the first row on compact screens. */
+@media(min-width:641px) and (max-width:1040px){
+  #topbtns .iconbtn,#topbtns #emotebtn{padding:0;width:44px}
+  #topbtns .tb-l{display:none}
+}
+#clip{box-sizing:border-box;margin:auto;width:min(430px,92vw);max-height:90dvh;border:1px solid var(--hud-line);border-radius:24px;padding:20px;background:var(--bg);color:var(--fg);box-shadow:0 16px 64px #0003}
+#clip::backdrop{background:#11151b73}
+#clip header,#clip footer{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#clip h2{font-size:20px;margin:0}
+#clip footer{justify-content:flex-end;flex-wrap:wrap}
+#clip button,#clip a{font:600 14px system-ui;border:1px solid var(--hud-line);border-radius:24px;background:var(--hud-bg);color:var(--hud-fg);padding:11px 15px;text-decoration:none;cursor:pointer}
+#clip #clipStart,#clip #clipShare{background:var(--fg);color:var(--bg)}
+#clip section,#clip video,#clip canvas{margin-top:16px;width:100%;border-radius:14px;max-height:53dvh;object-fit:contain}
+#clip section{max-height:none;font-size:15px}
+#clip textarea{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border-radius:14px;border:1px solid var(--hud-line);background:var(--hud-bg);color:var(--hud-fg);font:16px/1.4 system-ui;resize:vertical;user-select:text}
+#clip p{font-size:14px;line-height:1.45;margin:12px 0}
+#clip [hidden]{display:none}

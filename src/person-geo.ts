@@ -421,12 +421,17 @@ export function hatMesh(s: Shape, rt: RadiusTable, kind: number, hairT: number, 
     const nb = 90, nt = 14, bgd = newGrid(nt, nb);
     const outer: V3[] = [];
     for (let c = 0; c <= nb; c++) {
-      const az = from + (c / nb) * (to - from), waz = az > Math.PI ? az - 2 * Math.PI : az < -Math.PI ? az + 2 * Math.PI : az, k = Math.round(((waz + Math.PI) / (2 * Math.PI)) * NA), e = edge[Math.max(0, Math.min(NA, k))];
+      const az = from + (c / nb) * (to - from), waz = az > Math.PI ? az - 2 * Math.PI : az < -Math.PI ? az + 2 * Math.PI : az;
+      // Follow the actual rim continuously. Rounding to the closest vertex
+      // left a staircase at the sides of the bill.
+      const q = ((waz + Math.PI) / (2 * Math.PI)) * NA, k = Math.min(NA-1, Math.floor(q));
+      const e = edge[k].map((v,i) => mix(v,edge[k+1][i],q-k));
       const rel = (az - (from + to) / 2) / ((to - from) / 2);   // -1 .. 1 across the bill: the sides curl down, so the bill is curved, not flat
       const hx = Math.sin(az), hz = Math.cos(az), L = len(az);
+      const flex = kind === 1 ? sstep(0,.17,L) : 1;
       for (let r = 0; r <= nt; r++) {
         const t = r / nt, i = r * (nb + 1) + c;
-        bgd.pos[i * 3] = e[0] + hx * L * t; bgd.pos[i * 3 + 1] = e[1] + 0.012 - droop * t * t - curl * rel * rel * t + wave * Math.sin(az * 5) * t * t; bgd.pos[i * 3 + 2] = e[2] + hz * L * t;
+        bgd.pos[i * 3] = e[0] + hx * L * t; bgd.pos[i * 3 + 1] = e[1] - flex * (droop * t * t + curl * rel * rel * t) + wave * Math.sin(az * 5) * t * t; bgd.pos[i * 3 + 2] = e[2] + hz * L * t;
         bgd.aux[i * 4] = 1; bgd.aux[i * 4 + 1] = 1 + t; bgd.aux[i * 4 + 2] = kind; bgd.aux[i * 4 + 3] = 0;
         if (r === nt) outer.push([bgd.pos[i * 3], bgd.pos[i * 3 + 1], bgd.pos[i * 3 + 2]]);
       }
@@ -499,19 +504,36 @@ function lensOutline(kind: number, n: number, sc: number): [number, number][] {
   return out;
 }
 export interface GlassesMeshes { frame: PMesh; lens: PMesh }
+// Shared by the lens mesh and the realistic portrait's bridge fit.
+export const lensFront = (s: Pick<Shape, "ez" | "R">) => s.ez + s.R + 0.065;
 export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
   if (kind < 1 || kind > 5) return null;
   const sc = Math.max(0.85, Math.min(1.25, s.R / 0.088)) * (kind === 4 ? 1.03 : 1), N = 72;
   const rf = kind === 2 ? 0.0075 : kind === 4 ? 0.014 : kind === 5 ? 0.014 : 0.011;
-  const zL = s.ez + s.R + 0.065, y0 = s.ey + 0.005;
+  const zL = lensFront(s), y0 = s.ey + 0.005;
   const frames: PMesh[] = [], lenses: PMesh[] = [];
   const ol = lensOutline(kind, N, sc);
-  let innerX = 0, outerPt: V3 = [0, 0, 0];
+  // Leave room for a nose even when the eye size and spacing sliders
+  // disagree. Keep the outer hinges in place and narrow the lenses evenly.
+  const inner = Math.max(...ol.map(([x]) => -x));
+  const shift = Math.max(0, inner + 0.034 + rf - s.ex) / 2;
+  const by = y0 + (kind === 3 ? 0.035 : 0.025);
+  let bx = 0, bz = 0, outerPt: V3 = [0, 0, 0];
   for (const side of [-1, 1]) {
-    const cx = side * s.ex;
-    const pts: V3[] = ol.map(([x, y]) => { const X = cx + side * x; return [X, y0 + y, zL - 0.55 * (X - cx * 0.4) ** 2 * 0.6 - 0.05 * Math.abs(X)]; });
+    const cx = side * (s.ex + shift);
+    const pts: V3[] = ol.map(([x, y]) => { const X = cx + side * x * (1 - shift / inner); return [X, y0 + y, zL - 0.55 * (X - cx * 0.4) ** 2 * 0.6 - 0.05 * Math.abs(X)]; });
     frames.push(tube(pts, true, () => rf, 10, 0));
-    if (side === 1) { let mi = Infinity, mo = -Infinity; for (const p of pts) { if (Math.abs(p[1] - y0) < 0.02) { if (p[0] < mi) mi = p[0]; if (p[0] > mo) { mo = p[0]; outerPt = p; } } } innerX = mi; }
+    if (side === 1) {
+      outerPt = pts[0];
+      for (let i = 1; i < N; i++) {
+        const a = pts[i-1], b = pts[i];
+        if (a[1] >= by && b[1] < by) {
+          const t = (by - a[1]) / (b[1] - a[1]);
+          bx = mix(a[0], b[0], t); bz = mix(a[2], b[2], t);
+          break;
+        }
+      }
+    }
     const lg = newGrid(8, N);
     for (let r = 0; r <= 8; r++) for (let q = 0; q <= N; q++) {
       const p = pts[q % N], t = r / 8, i = r * (N + 1) + q;
@@ -521,13 +543,12 @@ export function glassesMesh(s: Shape, kind: number): GlassesMeshes | null {
     lenses.push(gridMesh(lg, side < 0));
   }
   // bridge over the nose
-  const bx = innerX, by = y0 + (kind === 3 ? 0.035 : 0.025);
-  frames.push(tube(catmull([[-bx, by, zL - 0.01], [-bx * 0.45, by + 0.018, zL + 0.006], [bx * 0.45, by + 0.018, zL + 0.006], [bx, by, zL - 0.01]], 16), false, () => rf * 0.85, 8, 0));
+  frames.push(tube(catmull([[-bx, by, bz], [-bx * 0.45, by + 0.018, zL + 0.006], [bx * 0.45, by + 0.018, zL + 0.006], [bx, by, bz]], 16), false, () => rf * 0.85, 8, 0));
   if (kind === 3) frames.push(tube(catmull([[-bx - 0.01, by + 0.055, zL - 0.012], [0, by + 0.062, zL], [bx + 0.01, by + 0.055, zL - 0.012]], 14), false, () => rf * 0.6, 8, 0));
   // temples: hinge, along the side of the head, over the ear
   for (const side of [-1, 1]) {
     const ox = side * (outerPt[0] + 0.004), oy = outerPt[1], ex = side * (s.sideX + 0.012), eary = s.earPos[1] + 0.07 * s.ear;
-    const pts = catmull([[ox, oy, outerPt[2] - 0.01], [side * (Math.abs(ox) + 0.03), oy + 0.005, outerPt[2] - 0.06], [ex * 0.99, oy + 0.004, 0.18], [ex, eary, s.earPos[2] + 0.01], [ex * 0.97, eary - 0.06, s.earPos[2] - 0.07]], 30);
+    const pts = catmull([[ox, oy, outerPt[2] - 0.002], [side * (Math.abs(ox) + 0.03), oy + 0.005, outerPt[2] - 0.06], [ex * 0.99, oy + 0.004, 0.18], [ex, eary, s.earPos[2] + 0.01], [ex * 0.97, eary - 0.06, s.earPos[2] - 0.07]], 30);
     frames.push(tube(pts, false, () => rf * 0.8, 8, 0));
   }
   return { frame: merge(frames), lens: merge(lenses) };

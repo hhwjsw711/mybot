@@ -1,0 +1,197 @@
+// node scripts/emote-release-test.mjs http://127.0.0.1:45878/
+// Inspect a real app frame with BrowserBear. No mic, camera or conversation requests.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+const origin = new URL(process.argv[2] || "http://127.0.0.1:45878/");
+if (!["localhost", "127.0.0.1"].includes(origin.hostname)) throw Error("Use a local preview");
+const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 45000 }).trim();
+
+async function checkEmotes(phone) {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const find = selector => document.querySelector(selector);
+  const b = window.broski, tray = find("#tray"), more = find("#allfaces");
+  const quick = find("#actions [data-gesture=angry]");
+  const held = () => b.activeGestures().includes("angry");
+  const face = () => b.faceState().id;
+  const pressed = () => quick.matches(".press,.sel,.playing,[aria-pressed=true]");
+  const key = (key, repeat = false) => document.body.dispatchEvent(new KeyboardEvent("keydown", {key,repeat,bubbles:true}));
+  const check = (name, condition) => { if (!condition) throw Error(name); count++; };
+  let count = 0;
+
+  // The old quick button selected a lasting Angry mood and collapsed More on phones.
+  b.setFeeling("warm");
+  find("#wheelbtn").click();
+  if (phone) find("#allbtn").click();
+  quick.click();
+  await wait(300);
+  check("Quick Angry is active", held() && pressed() && face()==="anger" && b.faceState().brow > .5);
+  check("No permanent mood change", b.feeling==="warm" && find("#wheelstrip .sel")?.dataset.feeling==="warm");
+  check("Expanded emotes remain open", !tray.hidden && !more.hidden);
+  await wait(1600);
+  check("Button and face release", !pressed() && !held() && face()==="warm" && b.faceState().brow < .1);
+
+  if (phone) {
+    // Exercise Safari-sized viewports, including a changing bottom inset.
+    for (const [width,height,top=0,bottom=0,side=0] of [
+      [430,823],[390,740,47,34],[375,667],[320,568],
+      [568,320],[667,375],[844,390,0,21,47],[390,844],
+    ]) {
+      frameElement.width = width;
+      frameElement.height = height;
+      const style = document.documentElement.style;
+      for (const [key,value] of Object.entries({t:top,b:bottom,l:side,r:side})) style.setProperty("--safe-"+key,value+"px");
+      await wait(450);
+      window.scrollTo(0,117);
+      const label = width+"×"+height+" ";
+      const box = tray.getBoundingClientRect(), dock = find("#dock").getBoundingClientRect();
+      const head = b.headBox();
+      check(label+"footer stays clear", scrollY===0 && !find("#below").offsetHeight && find("#stage").offsetHeight===innerHeight);
+      check(label+"safe dock", box.bottom<=dock.top && dock.bottom<=innerHeight-bottom+1);
+      check(label+"portrait visible", head.y-head.ry>=top && (width>height ? head.x+head.rx<box.left : head.y+head.ry<box.top));
+      for (const id of ["actrow","wheelstrip"]) {
+        const tab = find("#emote-groups [aria-controls="+id+"]"), group = find("#"+id);
+        tab.click();
+        check(label+id+" active", tab.getAttribute("aria-pressed")==="true" && group.children.length===10 && group.scrollWidth<=group.clientWidth+1);
+        for (const button of group.children) {
+          const r = button.getBoundingClientRect();
+          check(label+id+" "+button.innerText, r.width>=44 && r.height>=44 &&
+            r.left>=box.left && r.right<=box.right && r.top>=box.top && r.bottom<=box.bottom &&
+            button.scrollWidth<=button.clientWidth+1 && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
+        }
+      }
+    }
+  }
+
+  b.setFeeling("deflated");
+  const selected = find("#wheelstrip .sel");
+  const chip = selected.getBoundingClientRect(), row = find("#wheelstrip").getBoundingClientRect();
+  check("External mood updates the open tray", selected.dataset.feeling==="deflated" && selected.getAttribute("aria-pressed")==="true");
+  check("Selected mood is in view", chip.left>=row.left-1 && chip.right<=row.right+1);
+  b.setFeeling("warm");
+
+  quick.click();
+  quick.click();
+  check("Second tap releases immediately", !held() && face()==="warm");
+  quick.click();
+  find("#actions [data-gesture=smile]").click();
+  check("Next gesture replaces Angry", !held() && b.activeGestures().includes("smile"));
+  quick.click();
+  find("#wheelstrip [data-feeling=curious]").click();
+  check("Mood choice wins", !held() && b.feeling==="curious" && face()==="curious");
+  quick.click();
+  find("#trayclose").click();
+  check("Close releases Angry", tray.hidden && !held() && face()==="curious");
+
+  // Synthetic pointers are not registered with the OS, so stub acquisition only.
+  const wheel = find("#wheelbtn");
+  wheel.setPointerCapture = () => {};
+  const drag = (type, point) => wheel.dispatchEvent(new PointerEvent(type, {
+    pointerType: "touch", pointerId: 80, ...point,
+  }));
+  drag("pointerdown");
+  if (more.hidden) find("#allbtn").click();
+  await wait(250);
+  const warm = find("#wheelstrip [data-feeling=warm]");
+  const rect = warm.getBoundingClientRect();
+  drag("pointermove", {clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2});
+  check("Drag highlights mood", warm.matches(".hot"));
+  drag("pointercancel");
+  check("Cancelled drag clears highlight without picking a mood", !find("#tray .hot") && b.feeling==="curious");
+  delete wheel.setPointerCapture;
+  find("#trayclose").click();
+
+  key("3");
+  key("3", true);
+  check("Key 3 ignores autorepeat and leaves tray closed", held() && tray.hidden);
+  window.dispatchEvent(new Event("blur"));
+  check("Blur cancels the emote", !held());
+  key("3");
+  Object.defineProperty(document,"hidden",{configurable:true,value:true});
+  document.dispatchEvent(new Event("visibilitychange"));
+  delete document.hidden;
+  document.dispatchEvent(new Event("visibilitychange"));
+  check("Switching apps releases Angry", !held());
+
+  find("#wheelbtn").click();
+  quick.dispatchEvent(new PointerEvent("pointerdown",{pointerType:"touch",pointerId:81}));
+  quick.dispatchEvent(new PointerEvent("pointercancel",{pointerType:"touch",pointerId:81}));
+  await wait(160);
+  check("Cancelled touches stay off", !held() && !pressed());
+  find("#wheelstrip [data-feeling=angry]").click();
+  await wait(1700);
+  check("Persistent Angry mood is distinct", b.feeling==="angry" && face()==="anger" && !pressed() && !held());
+  find("#wheelstrip [data-feeling=calm]").click();
+  check("Calm clears a deliberate Angry mood", face()==="calm");
+
+  for (const owner of ["demo","camera"]) {
+    const lock = on => {
+      if (owner==="demo") document.body.classList.toggle("demo-on",on);
+      else find("#cambtn").setAttribute("aria-pressed",String(on));
+    };
+    quick.click();
+    lock(true);
+    await wait(70);
+    key("3");
+    check(owner+" blocks a conflicting gesture", quick.disabled && !held());
+    lock(false);
+    await wait(70);
+    check(owner+" releases control", !quick.disabled);
+  }
+  const styles = [...find("#styles").children].map(el=>el.dataset.style);
+  for (const style of styles) {
+    b.setStyle(style);
+    quick.click();
+    check("Keep "+style+" while angry", b.styleId===style && face()==="anger" && b.feeling==="calm");
+    quick.click();
+    check("Return to calm in "+style, b.styleId===style && face()==="calm" && !held());
+  }
+  // Sample the rendered pose with the glasses and bob from the phone report.
+  b.setStyle("person");
+  b.debugFreeze = b.blinkHold = true;
+  const render = async () => {
+    b.debugAdvance(1.2);
+    await new Promise(resolve => {
+      b.onClipFrame = () => { b.onClipFrame = null; resolve(); };
+    });
+  };
+  for (const eyeShape of [0,1,2]) {
+    b.setPerson({...b.getPerson(), eyeShape, hair:3, hairColor:5, glasses:4, tint:0, frame:0});
+    await render();
+    quick.click();
+    await render();
+    const [,left,right] = window.__realExpr;
+    check("Gentle head tilt", face()==="anger" && Math.abs(b.pose.pitch)<.08 && Math.abs(b.pose.lean)<.05);
+    check("Eyes forward, lids slightly narrowed", b.eyeContact>.98 && [left,right].every(v=>v>.08 && v<.28));
+    quick.click();
+    await render();
+    check("Brow relaxes with the face", face()==="calm" && window.__realExpr[8]<.01);
+  }
+  b.setFeeling("angry");
+  b.joystick(.7,.45);
+  await render();
+  check("Joystick overrides gaze during Angry", b.eyeContact<.01 && b.pose.yaw>.3 && b.pose.pitch>.08);
+  return count;
+}
+
+for (const [width,height] of [[390,844],[1440,900]]) {
+  const id = bear("open", new URL("/visi-license.txt",origin).href, "--id");
+  try {
+    const run = expr => bear("eval",id,expr);
+    const ready = run(`(async()=>{
+      const frame=document.createElement("iframe");
+      frame.width=${width}; frame.height=${height}; frame.id="app";
+      frame.src="/?style=person";
+      document.body.replaceChildren(frame);
+      for(let k=0;k<160;k++){
+        if(frame.contentWindow.broski && frame.contentWindow.__personReal?.ready)return true;
+        await new Promise(r=>setTimeout(r,80));
+      }
+      return false;
+    })()`);
+    assert.equal(ready,"true","People is unavailable");
+    const count = run("app.contentWindow.eval("+JSON.stringify("("+checkEmotes+")("+(width===390)+")")+")");
+    assert.ok(Number(count)>=32,count);
+    console.log(width+"×"+height, count, "emote checks passed");
+  } finally { bear("close",id); }
+}

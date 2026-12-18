@@ -1,0 +1,72 @@
+// ElevenLabs returns letters and times. These English sound groups approximate lip poses.
+export interface Cue { start: number; end: number; sound: string }
+export interface LipPose { jaw: number; round: number; stretch: number; press: number }
+export type VoiceSampler = (() => number) & { lips?: LipPose };
+
+export function timedCues(input: unknown): Cue[] {
+  if (!input || typeof input !== "object") return [];
+  const data = input as Record<string, unknown>;
+  const chars = data.characters, starts = data.character_start_times_seconds, ends = data.character_end_times_seconds;
+  if (!Array.isArray(chars) || !Array.isArray(starts) || !Array.isArray(ends) || chars.length > 4096) return [];
+  const cues: Cue[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const start: unknown = starts[i], end: unknown = ends[i], sound: unknown = chars[i];
+    if (typeof sound !== "string" || typeof start !== "number" || typeof end !== "number" ||
+      !Number.isFinite(start + end) || start < (cues.at(-1)?.start ?? 0) || end < start) return [];
+    cues.push({ sound: sound.toLowerCase(), start, end });
+  }
+  return cues;
+}
+
+export function estimateCues(text: string, duration: number): Cue[] {
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  const parts = text.toLowerCase().match(/oo|ee|sh|ch|th|ph|ou|./gu) ?? [];
+  const weights = parts.map(s => /[,.!?]/.test(s) ? 2.2 : /[aeiou]/.test(s) ? 1.5 : 0.8);
+  const step = duration / (weights.reduce((a,b) => a+b,0) || 1);
+  let end = 0;
+  return parts.map((sound,i) => {
+    const start = end;
+    end += step * weights[i];
+    return { sound, start, end };
+  });
+}
+
+function shape(s: string): LipPose {
+  if (/^[mbp]$/.test(s)) return { jaw: 0, round: 0, stretch: 0, press: 1 };
+  if (/^(f|v|ph)$/.test(s)) return { jaw: 0.14, round: 0, stretch: 0.35, press: 0.52 };
+  if (/^(o|oo|ou|u|w|sh|ch)$/.test(s)) return { jaw: 0.56, round: 0.88, stretch: 0, press: 0 };
+  if (/^(i|e|ee|y)$/.test(s)) return { jaw: 0.42, round: 0, stretch: 0.8, press: 0 };
+  if (s === "a") return { jaw: 0.94, round: 0, stretch: 0.25, press: 0 };
+  if (/^[sztdln]$/.test(s)) return { jaw: 0.24, round: 0, stretch: 0.32, press: 0 };
+  return { jaw: /\s|[,.!?]/.test(s) ? 0.08 : 0.52, round: 0, stretch: 0, press: 0 };
+}
+
+export function lipsAt(cues: Cue[], time: number, level: number): LipPose | undefined {
+  const t = time + 0.025;
+  const i = cues.findIndex(c => t >= c.start && t < c.end);
+  if (i < 0) return undefined;
+  const c = cues[i], next = cues[i+1];
+  const a = shape(c.sound);
+  if (next && next.start - c.end < 0.04) {
+    const b = shape(next.sound);
+    const f = Math.max(0, 1 - (c.end - t) / Math.min(0.045, (c.end - c.start) * 0.55));
+    for (const k of ["jaw","round","stretch","press"] as const) a[k] += (b[k] - a[k]) * f;
+  }
+  a.jaw *= Math.min(1, level * 1.6) * (0.6 + level * 0.4);
+  a.round *= Math.min(1, level * 4);
+  a.stretch *= Math.min(1, level * 4);
+  return a;
+}
+
+// Silent previews use a phrase with mixed vowels, lip closures and two pauses.
+// Real playback instead uses the voice's actual alignment and energy.
+const previewCues = estimateCues("Maybe we should go. How about tomorrow?  ", 3.85);
+export function exampleSpeech(seconds: number): LipPose {
+  const t = Math.max(0, seconds) % 4.2;
+  const pose = { jaw: 0, round: 0, stretch: 0, press: 0 };
+  for (const dt of [-0.04, -0.02, 0, 0.02, 0.04]) {
+    const sample = lipsAt(previewCues, t + dt, 0.73 + 0.18 * Math.sin(5.2 * t));
+    if (sample) for (const key of ["jaw","round","stretch","press"] as const) pose[key] += sample[key] / 5;
+  }
+  return pose;
+}

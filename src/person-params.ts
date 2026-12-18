@@ -6,27 +6,32 @@ export const P_DEFS = [
   ["eyeColor", 9, 0], ["eyeSize", 100, 50], ["eyeSpacing", 100, 50], ["iris", 100, 50], ["eyeShape", 2, 0],
   ["brow", 5, 1], ["browColor", 10, 0], ["browThick", 100, 50], ["browHeight", 100, 50],
   ["noseSize", 100, 45], ["noseWidth", 100, 50], ["mouthWidth", 100, 50], ["lips", 100, 50], ["lipColor", 7, 0],
-  ["hair", 8, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
+  ["hair", 12, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
   ["glasses", 5, 0], ["frame", 7, 0], ["tint", 5, 0],
   ["hat", 4, 0], ["hatColor", 7, 0],
   ["age", 100, 35],
   ["shoulders", 100, 50], ["shirt", 9, 7],
   ["hatTurn", 1, 0],   // 1.25.1: Baseball cap worn Forward (0) or Backward (1). Appended last, so older share links still decode.
+  ["stubble", 100, 0], ["liner", 100, 0], ["complexion", 100, 38],
+  ["beard", 3, 0], ["beardLength", 100, 50], ["ridge", 100, 50], ["bridge", 100, 50], ["jawAngle", 100, 50],
 ] as const;
 export type PKey = (typeof P_DEFS)[number][0];
 export type PersonParams = Record<PKey, number>;
 export const P_KEYS = P_DEFS.map((d) => d[0]) as PKey[];
 const MAX = Object.fromEntries(P_DEFS.map((d) => [d[0], d[1]])) as Record<PKey, number>;
+export const MIN_AGE = 21;
+export const pMin = (k: PKey): number => k === "age" ? MIN_AGE : 0;
 export const pMax = (k: PKey): number => MAX[k];
 export function defaultPerson(): PersonParams { return Object.fromEntries(P_DEFS.map((d) => [d[0], d[2]])) as PersonParams; }
 export function clampPerson(p: Partial<Record<string, unknown>>): PersonParams {
   const o = defaultPerson();
-  for (const k of P_KEYS) { const v = Number(p[k]); if (Number.isFinite(v)) o[k] = Math.max(0, Math.min(MAX[k], Math.round(v))); }
+  for (const k of P_KEYS) { const v = Number(p[k]); if (Number.isFinite(v)) o[k] = Math.max(pMin(k), Math.min(MAX[k], Math.round(v))); }
   return o;
 }
 /** Version byte, then one byte per key. base64url without padding: about 50 characters. */
 export function encodePerson(p: PersonParams): string {
-  const b = [1, ...P_KEYS.map((k) => p[k])];
+  const safe = clampPerson(p);
+  const b = [1, ...P_KEYS.map((k) => safe[k])];
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 export function decodePerson(s: string): PersonParams | null {
@@ -45,9 +50,11 @@ export function randomPerson(rnd: () => number = Math.random): PersonParams {
   for (const k of ["head", "width", "length", "jaw", "chin", "cheeks", "ears", "eyeSize", "eyeSpacing", "iris", "browThick", "browHeight", "noseSize", "noseWidth", "mouthWidth", "lips", "shoulders"] as PKey[]) r(k, 20, 80);
   r("stylize", 35, 90); r("eyeColor"); r("eyeShape"); r("brow"); o.browColor = 0; r("lipColor");
   r("hair"); r("hairColor"); o.highlight = rnd() < 0.3 ? 1 + Math.floor(rnd() * 10) : 0;
+  if (rnd() < 0.24) { r("beard", 1); r("beardLength", 20, 85); }
+  r("ridge", 24, 76); r("bridge", 20, 80); r("jawAngle", 18, 82);
   o.glasses = rnd() < 0.4 ? 1 + Math.floor(rnd() * 5) : 0; r("frame"); o.tint = o.glasses === 4 ? 1 + Math.floor(rnd() * 5) : 0;
   o.hat = rnd() < 0.3 ? 1 + Math.floor(rnd() * 4) : 0; r("hatColor");
-  r("age", 5, 95); r("shirt");
+  r("age", MIN_AGE, 95); r("shirt");
   if (o.age > 75 && rnd() < 0.6) o.hairColor = 9;
   return o;
 }
@@ -71,8 +78,49 @@ export const HATC = ["#23314f", "#b83a32", "#d49a2a", "#2f5a3c", "#1c1c1e", "#ee
 export const HATC_NAMES = ["Navy", "Red", "Mustard", "Forest", "Black", "Cream", "Leather", "Sky"];
 export const SHIRT = ["#f1efe9", "#9a9ca1", "#2a2a2d", "#26324f", "#c43d34", "#d6a032", "#3a6b4a", "#79aee0", "#a896d8", "#f08b6e"];
 export const SHIRT_NAMES = ["White", "Grey", "Black", "Navy", "Red", "Mustard", "Forest", "Sky", "Lavender", "Coral"];
-export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves"];   // 1.25.10: Waves (Stylized draws it as Long)
+export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part"];
+export const FACIAL_HAIR = ["None", "Mustache", "Trimmed", "Full beard"];
 export const BROW_STYLES = ["Straight", "Arched", "Soft", "Bold", "Angled", "Thin"];
 export const EYE_SHAPES = ["Round", "Almond", "Soft"];
 export const GLASSES = ["None", "Round", "Rectangle", "Aviator", "Sunglasses", "Cat-eye"];
 export const HATS = ["None", "Baseball cap", "Beanie", "Flight cap", "Sun hat"];
+
+// Keep preset values independent of saved slots, and create a fresh editable copy on selection.
+export const portraits: Record<string, Partial<PersonParams>> = {
+  Andre: {
+    age: 35, skin: 8, under: 58, complexion: 84, stylize: 36, hair: 9, hairColor: 0,
+    beard: 3, beardLength: 68, jawAngle: 83, ridge: 81, bridge: 46, jaw: 72, chin: 65,
+    width: 63, length: 52, eyeShape: 1, eyeSize: 41, iris: 43, eyeColor: 1, brow: 0,
+    browThick: 74, browHeight: 39, cheeks: 44, noseWidth: 73, lips: 58, mouthWidth: 64, shoulders: 78, shirt: 0,
+  },
+  Malik: {
+    age: 28, skin: 9, under: 46, complexion: 91, stylize: 32, hair: 10, hairColor: 0,
+    beard: 2, beardLength: 54, jawAngle: 72, ridge: 74, bridge: 32, jaw: 61, chin: 58,
+    width: 53, length: 60, noseWidth: 79, noseSize: 53, eyeColor: 0, iris: 44, eyeShape: 2,
+    browThick: 69, browHeight: 43, lips: 69, mouthWidth: 61, shoulders: 68, shirt: 7,
+  },
+  Iris: {
+    age: 30, skin: 1, under: 51, blush: 43, complexion: 75, freckles: 53, hair: 11, hairColor: 5,
+    highlight: 10, browColor: 4, brow: 2, browThick: 32, eyeColor: 8, iris: 42, liner: 62,
+    jawAngle: 33, ridge: 46, bridge: 61, length: 53, jaw: 30, chin: 37, cheeks: 62, noseWidth: 38,
+    lips: 44, lipColor: 4, mouthWidth: 63, shirt: 0,
+  },
+  Tess: {
+    age: 39, skin: 2, under: 43, complexion: 87, blush: 54, hair: 12, hairColor: 1, highlight: 10,
+    brow: 1, browThick: 58, eyeColor: 4, iris: 48, liner: 72, eyeSize: 56, eyeShape: 1,
+    jawAngle: 59, ridge: 61, bridge: 62, jaw: 52, cheeks: 71, width: 60, chin: 41,
+    noseWidth: 42, lips: 51, lipColor: 1, mouthWidth: 62, shirt: 0,
+  },
+  Noa: {
+    age: 36, skin: 3, under: 44, blush: 61, freckles: 62, complexion: 91, stylize: 31,
+    hair: 0, hairColor: 1, width: 54, length: 40, jaw: 37, chin: 39, cheeks: 57,
+    brow: 3, browThick: 49, browHeight: 46, eyeColor: 1, iris: 43, eyeSize: 52,
+    eyeShape: 1, liner: 49, noseWidth: 59, noseSize: 47, mouthWidth: 66, lips: 36, shirt: 3,
+  },
+  Mina: { age: 31, skin: 2, under: 39, blush: 48, complexion: 63, hair: 3, hairColor: 1, width: 56, length: 42, jaw: 27, cheeks: 64, noseWidth: 37, noseSize: 40, lips: 30, lipColor: 7, brow: 2, browThick: 60, eyeSize: 54, iris: 41, eyeShape: 2, eyeColor: 1, liner: 56, shirt: 0 },
+  Mara: { complexion: 100, age: 42, skin: 6, under: 46, hair: 6, hairColor: 1, width: 59, length: 42, jaw: 45, cheeks: 57, lips: 46, eyeSize: 42, iris: 37, eyeShape: 2, brow: 2, browColor: 2, browThick: 62, liner: 30, shirt: 3 },
+  Jade: { skin: 6, hair: 8, hairColor: 1, eyeShape: 1, jaw: 31, cheeks: 62, lipColor: 1, liner: 48, shirt: 6, age: 32 },
+  Ellis: { skin: 8, hair: 7, hairColor: 0, eyeColor: 1, browThick: 63, width: 56, jaw: 68, stubble: 64, shirt: 0, age: 43 },
+  Robin: { skin: 2, hair: 3, hairColor: 4, freckles: 64, eyeColor: 4, cheeks: 57, noseWidth: 39, shirt: 3, age: 27 },
+  Sam: { skin: 5, hair: 2, hairColor: 9, eyeColor: 2, glasses: 1, tint: 0, stubble: 46, length: 56, shirt: 2, age: 64 },
+};

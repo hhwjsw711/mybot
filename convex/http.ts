@@ -28,6 +28,56 @@ const FORMAT = "mp3_44100_128";
 const json = (status: number, body: Record<string, unknown>, extra: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Origin", ...extra } });
 
+// The mic sends canonical 16 kHz, mono, 16-bit PCM. Reject containers with
+// extra chunks, misleading duration or alternative encodings before billing.
+const MAX_WAV = 44 + 30 * 32000;
+function voiceClip(bytes: ArrayBuffer): boolean {
+  if (bytes.byteLength < 44 + 6400 || bytes.byteLength > MAX_WAV || bytes.byteLength % 2) return false;
+  const v = new DataView(bytes);
+  const u32 = (pos: number) => v.getUint32(pos, true);
+  const u16 = (pos: number) => v.getUint16(pos, true);
+  return u32(0) === 0x46464952 && u32(4) === bytes.byteLength - 8 && u32(8) === 0x45564157 &&
+    u32(12) === 0x20746d66 && u32(16) === 16 && u16(20) === 1 && u16(22) === 1 &&
+    u32(24) === 16000 && u32(28) === 32000 && u16(32) === 2 && u16(34) === 16 &&
+    u32(36) === 0x61746164 && u32(40) === bytes.byteLength - 44;
+}
+
+http.route({
+  path: "/stt",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!ALLOWED_ORIGINS.includes(request.headers.get("origin") ?? "")) return json(403, { error: "origin" });
+    if (request.headers.get("content-type") !== "audio/wav") return json(415, { error: "content_type" });
+    if (Number(request.headers.get("content-length")) > MAX_WAV) return json(413, { error: "too_long" });
+    const key = process.env.ELEVENLABS_API_KEY;
+    if (!key || process.env.STT_DISABLED === "1" || process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
+    const bytes = await request.arrayBuffer();
+    if (bytes.byteLength > MAX_WAV) return json(413, { error: "too_long" });
+    if (!voiceClip(bytes)) return json(400, { error: "bad_wav" });
+    const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
+    const client = fwd.split(",")[0].trim() || "unknown";
+    const seconds = Math.max(2, Math.ceil((bytes.byteLength - 44) / 32000));
+    const slot = await ctx.runMutation(internal.tts.reserve, { client, chars: seconds, now: Date.now(), speechInput: true });
+    if (!slot.ok) return json(429, { error: slot.reason }, { "retry-after": String(slot.retryAfter) });
+    // Never persist the recording or transcript, or log the provider response.
+    const form = new FormData();
+    form.append("model_id", "scribe_v2");
+    form.append("tag_audio_events", "false");
+    form.append("file", new Blob([bytes], { type: "audio/wav" }), "turn.wav");
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const up = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+        method: "POST", headers: { "xi-api-key": key }, body: form, signal: ctrl.signal,
+      });
+      if (!up.ok) return json(502, { error: "transcription" });
+      const result = await up.json() as { text?: unknown };
+      if (typeof result.text !== "string") return json(502, { error: "transcription" });
+      return json(200, { text: result.text.trim().slice(0, 1000) });
+    } catch { return json(502, { error: "transcription" }); }
+    finally { clearTimeout(timer); }
+  }),
+});
+
 http.route({
   path: "/tts",
   method: "POST",
@@ -37,6 +87,7 @@ http.route({
     if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return json(415, { error: "content_type" });
     const key = process.env.ELEVENLABS_API_KEY;
     if (!key || process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
+    const timed = request.headers.get("accept") === "application/json";
     let text = "";
     try { const b = (await request.json()) as { text?: unknown }; if (typeof b.text === "string") text = b.text; } catch { return json(400, { error: "bad_json" }); }
     text = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -52,11 +103,11 @@ http.route({
     // 1.25.11: each attempt gets its own controller (the old shared one was already aborted after a v4 Turbo timeout, so the Flash
     // fallback failed at once). 6 s + 4 s stays under the browser's 12 s.
     let ctl = new AbortController(); let timer = setTimeout(() => ctl.abort(), 6000);
-    const ask = async (model: string): Promise<ArrayBuffer | null> => {
+    const ask = async (model: string, timing: boolean): Promise<ArrayBuffer | null> => {
       try {
-        const up = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voice) + "?output_format=" + FORMAT, {
+        const up = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voice) + (timing ? "/with-timestamps" : "") + "?output_format=" + FORMAT, {
           method: "POST", signal: ctl.signal,
-          headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
+          headers: { "xi-api-key": key, "content-type": "application/json", accept: timing ? "application/json" : "audio/mpeg" },
           body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
         });
         if (!up.ok) { console.log("tts upstream status", up.status, model); return null; }
@@ -65,13 +116,14 @@ http.route({
     };
     try {
       let used = MODEL;
-      let audio = await ask(MODEL);
+      let aligned = timed;
+      let audio = await ask(MODEL, aligned);
       if (!audio) {
         clearTimeout(timer); ctl = new AbortController(); timer = setTimeout(() => ctl.abort(), 4000);
-        used = FALLBACK_MODEL; audio = await ask(FALLBACK_MODEL);
+        aligned = false; used = FALLBACK_MODEL; audio = await ask(FALLBACK_MODEL, false);
       }
       if (!audio) { await give(); return json(502, { error: "upstream" }); }
-      return new Response(audio, { status: 200, headers: { "content-type": "audio/mpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-tts-model": used, vary: "Origin" } });
+      return new Response(audio, { status: 200, headers: { "content-type": aligned ? "application/json" : "audio/mpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-tts-model": used, vary: "Origin, Accept" } });
     } finally { clearTimeout(timer); }
   }),
 });

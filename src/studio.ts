@@ -1,0 +1,342 @@
+import type { BroskiScene } from "./engine";
+import type { PersonDebug } from "./person-ui";
+
+const byId = (id: string) => document.getElementById(id)!;
+const mobile = matchMedia("(max-width: 899px)");
+const landscape = matchMedia("(min-width: 710px) and (max-width: 899px) and (max-height: 500px)");
+const sideEmotes = matchMedia("(min-width: 540px) and (max-height: 500px)");
+const sheet = () => mobile.matches && !landscape.matches;
+const paths: Record<string, string> = {
+  lookbtn: "M16 21a9 9 0 1 1 5-8c0 2-1 3-3 3h-2c-3 0 2 5 0 5ZM7 12h.1M9 8h.1M14 7h.1M17 11h.1",
+  movebtn: "M12 16V9m3-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 13H5l-3 5v2h20v-2l-3-5h-2",
+  wheelbtn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8.5 10v.3m7-.3v.3M8 14q4 5 8 0",
+  actbtn: "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5ZM19 2v4m-2-2h4",
+  emotebtn: "M4 7V4h16v3m-8-3v16m-4 0h8",
+  scopebtn: "M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m0-4h5l2-4 4 8 2-4h5",
+  cambtn: "M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m12-6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 17q5-6 10 0",
+  gear: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm9 0v16",
+  morebtn: "M5 12h.2m6.7 0h.2m6.7 0h.2",
+  dockhide: "m6 9 6 6 6-6",
+  allbtn: "M5 5h4v4H5zm10 0h4v4h-4zM5 15h4v4H5zm10 0h4v4h-4z",
+  listening: "M6 12a7 7 0 1 1 12 2l-3 3c-1 2 0 4-4 4a3 3 0 0 1-3-3M10 12c-3-5 6-7 6-1m-6 1q4 1 2 3",
+  thinking: "M21 12a9 9 0 1 1-9-9",
+};
+const icon = (id: string) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${id === "morebtn" ? 3.3 : 1.8}" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[id]}"/></svg>`;
+
+const pops = { looktray: "lookbtn", tray: "wheelbtn", acttray: "actbtn", moremenu: "morebtn", joywrap: "movebtn" };
+type Pop = keyof typeof pops;
+function pressed(el: HTMLElement, on: boolean) {
+  el.setAttribute("aria-pressed", String(on));
+  el.setAttribute("aria-expanded", String(on));
+}
+
+export function initStudio(scene: BroskiScene, editor: PersonDebug) {
+  const { body } = document;
+  const panel = byId("panel"), dock = byId("dock"), more = byId("moremenu"), handle = byId("handle");
+  const minimize = byId("dockhide"), restore = byId("dockshow");
+  const styles = byId("styles"), look = byId("lookbtn");
+  const scroll = panel.querySelector<HTMLElement>(".panel-scroll")!;
+  const tabs = [...panel.querySelectorAll<HTMLButtonElement>("#tabs button")];
+  const person = byId("person"), gear = byId("gear");
+  const groups = byId("emote-groups").querySelectorAll("button");
+  function showGroup(group: HTMLButtonElement) {
+    for (const tab of groups) tab.setAttribute("aria-pressed", String(tab === group));
+    byId("allfaces").classList.toggle("gestures", group.getAttribute("aria-controls") === "actrow");
+  }
+  for (const group of groups) group.onclick = () => showGroup(group);
+  let pop: Pop | null = null, open = false, snap = 0;
+  scroll.append(person);
+  byId("styles").after(byId("personedit"));
+  for (const b of dock.querySelectorAll("button")) {
+    if (!paths[b.id]) continue;
+    b.innerHTML = icon(b.id) + '<span>' + b.textContent!.trim() + '</span>';
+  }
+  byId("allbtn").querySelector(".ico")!.innerHTML = icon("allbtn");
+  const shortcuts = ["demobtn","resetbtn","info"].map(id => {
+    const target = byId(id), shortcut = document.createElement("button");
+    shortcut.innerHTML = target.innerHTML;
+    shortcut.addEventListener("click", () => { hidePop(); target.click(); });
+    return shortcut;
+  });
+  function layout() {
+    if (pop !== "joywrap") hidePop();
+    // Move the live buttons so long presses, camera status and focus stay intact.
+    if (mobile.matches) more.append(gear, byId("movebtn"),byId("scopebtn"),byId("cambtn"),...shortcuts);
+    else {
+      look.after(byId("movebtn"));
+      byId("morebtn").before(byId("scopebtn"),byId("cambtn"),gear);
+    }
+    settle(snap);
+  }
+  // The phone sheet shows only part of each row. Keep the selected chips in view
+  // without scrolling the page or moving the sheet itself.
+  function revealSelections() {
+    if (!open || !sheet() || byId("pane-look").hidden) return;
+    for (const row of [styles, byId("feelbtns")]) {
+      const current = row.querySelector<HTMLElement>("button.on");
+      if (!current || row.scrollWidth <= row.clientWidth) continue;
+      const chip = current.getBoundingClientRect(), rail = row.getBoundingClientRect();
+      row.scrollLeft += Math.min(0, chip.left - rail.left) + Math.max(0, chip.right - rail.right);
+    }
+  }
+  function panelState(on: boolean) {
+    if (on) { showDock(); hidePop(); }
+    if (!on) {
+      if (editor.isOpen()) editor.close();
+      if (body.classList.contains("bgo-open")) byId("bgo-close").click();
+    }
+    open = on;
+    body.classList.toggle("panel-open", on);
+    panel.inert = !on;
+    panel.setAttribute("aria-hidden", String(!on));
+    pressed(gear, on);
+    if (on) { settle(snap); revealSelections(); }
+    syncMore();
+  }
+  function syncMore() {
+    pressed(byId("morebtn"), pop === "moremenu" || open);
+    byId("morebtn").setAttribute("aria-expanded", String(pop === "moremenu"));
+  }
+  function hidePop() {
+    if (!pop) return;
+    if (pop === "tray") scene.releaseAngry();
+    byId(pop).hidden = true;
+    if (pop === "looktray") byId("personedit").before(styles);
+    pressed(byId(pops[pop]),false);
+    pop = null;
+    delete body.dataset.pop;
+    syncMore();
+  }
+  // The joystick is independent of the dock, so it stays usable in a clear view.
+  function showDock() {
+    if (!dock.hidden) return;
+    dock.hidden = false;
+    restore.hidden = true;
+    minimize.focus({ preventScroll: true });
+  }
+  minimize.onclick = () => {
+    if (pop !== "joywrap") hidePop();
+    if (open) panelState(false);
+    dock.hidden = true;
+    restore.hidden = false;
+    restore.focus({ preventScroll: true });
+  };
+  restore.onclick = showDock;
+  function show(id: Pop) {
+    showDock();
+    hidePop();
+    if (open) panelState(false);
+    pop = id;
+    body.dataset.pop = id;
+    const box = byId(id), trigger = byId(pops[id]);
+    // Share the editor's style radios, including the current selection and shortcuts.
+    if (id === "looktray") box.prepend(styles);
+    box.hidden = false;
+    pressed(trigger,true);
+    if (id === "tray") {
+      showGroup(groups[0]);
+      box.scrollTop = 0;
+      byId("allfaces").hidden = mobile.matches;
+      byId("allbtn").setAttribute("aria-expanded",String(!mobile.matches));
+    }
+    const anchor = mobile.matches && ["movebtn","gear"].includes(trigger.id) ? byId("morebtn") : trigger;
+    const r = anchor.getBoundingClientRect(), p = box.getBoundingClientRect();
+    box.style.transformOrigin = Math.min(p.width, Math.max(0, r.left + r.width/2 - p.left)) + "px bottom";
+  }
+  for (const id of ["acttray","moremenu","joywrap","looktray"] as const) {
+    byId(pops[id]).addEventListener("click", () => pop === id ? hidePop() : show(id));
+  }
+  look.addEventListener("click", e => {
+    if (pop === "looktray" && !e.detail) styles.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({preventScroll:true});
+  });
+  styles.addEventListener("click", e => {
+    // Arrow keys preview via a programmatic click. Only a direct choice dismisses the tray.
+    if (pop !== "looktray" || !e.isTrusted || !(e.target as Element).closest("button")) return;
+    hidePop();
+    look.focus({preventScroll:true});
+  });
+  byId("lookedit").onclick = e => {
+    snap = 1;
+    select(tabs[0]);
+    panelState(true);
+    if (scene.styleId === "person") editor.open();
+    if (!e.detail) (editor.isOpen() ? person.querySelector<HTMLElement>(".pc-done")! : tabs[0]).focus({preventScroll:true});
+  };
+  byId("allbtn").onclick = () => {
+    const all = byId("allfaces");
+    all.hidden = !all.hidden;
+    byId("allbtn").setAttribute("aria-expanded",String(!all.hidden));
+  };
+  byId("actclose").onclick = hidePop;
+  byId("trayclose").onclick = hidePop;
+  gear.addEventListener("click", e => {
+    if (!open) snap = 0;
+    panelState(!open);
+    if (open && e.isTrusted && !e.detail) tabs.find(b=>b.tabIndex===0)?.focus({preventScroll:true});
+  });
+  byId("panelclose").onclick = () => {
+    panelState(false);
+    (mobile.matches ? byId("morebtn") : gear).focus({preventScroll:true});
+  };
+  function select(tab: HTMLButtonElement) {
+    if (editor.isOpen()) editor.close();
+    if (body.classList.contains("bgo-open")) byId("bgo-close").click();
+    for (const b of tabs) {
+      const active = tab === b;
+      b.setAttribute("aria-selected", String(active));
+      b.tabIndex = active ? 0 : -1;
+      byId(b.getAttribute("aria-controls")!).hidden = !active;
+    }
+    scroll.scrollTop = 0;
+    if (open && sheet() && snap === 0) settle(1);
+    revealSelections();
+  }
+  tabs.forEach((b,i) => {
+    b.onclick = () => select(b);
+    b.onkeydown = e => {
+      const to = ({ ArrowRight: (i+1)%4, ArrowLeft: (i+3)%4, Home: 0, End: 3 } as Record<string, number>)[e.key];
+      if (to === undefined) return;
+      e.stopPropagation(); e.preventDefault(); select(tabs[to]); tabs[to].focus();
+    };
+  });
+  select(tabs[0]);
+  person.addEventListener("editoropen", () => {
+    if (!open) panelState(true);
+    scroll.scrollTop = 0;
+    if (sheet() && snap === 0) settle(1);
+  });
+
+  // The full-height sheet slides by transform. Scroll only the exposed content.
+  const levels = () => {
+    const full = panel.offsetHeight;
+    return [Math.min(214,full),Math.min(470,Math.round(full*0.73)),full];
+  };
+  function settle(n: number) {
+    snap = Math.max(0,Math.min(2,n));
+    const heights = levels(), height = heights[snap];
+    panel.dataset.snap = String(snap);
+    panel.style.setProperty("--offset", (heights[2]-height)+"px");
+    handle.setAttribute("aria-label", ["Expand panel","Expand panel fully","Collapse panel"][snap]);
+    scroll.inert = sheet() && snap === 0;
+  }
+  byId("peek").onclick = () => settle(1);
+  let drag: {id:number; start:number; height:number; last:number; time:number; v:number} | undefined;
+  handle.onpointerdown = e => {
+    if (drag || e.button !== 0) return;
+    drag = {id:e.pointerId,start:e.clientY,height:innerHeight-panel.getBoundingClientRect().top,last:e.clientY,time:e.timeStamp,v:0};
+    if (e.isTrusted) handle.setPointerCapture(e.pointerId);
+    panel.classList.add("dragging");
+    panel.style.setProperty("--offset", (panel.offsetHeight-drag.height)+"px");
+  };
+  handle.onpointermove = e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dt = e.timeStamp-drag.time;
+    if (dt>0) drag.v = (drag.last-e.clientY)/dt;
+    drag.last = e.clientY; drag.time = e.timeStamp;
+    panel.style.setProperty("--offset", Math.max(0,panel.offsetHeight-drag.height+e.clientY-drag.start)+"px");
+  };
+  function release(e: PointerEvent) {
+    if (!drag || drag.id !== e.pointerId) return;
+    const d = drag; drag = undefined;
+    panel.classList.remove("dragging");
+    if (e.type !== "pointerup") return settle(snap);
+    const distance = d.start-e.clientY;
+    if (Math.abs(distance)<5) return settle((snap+1)%3);
+    const projected = d.height+distance+(e.timeStamp-d.time<90 ? Math.max(-120,Math.min(120,d.v*125)) : 0);
+    // Momentum can advance a snap, but only a drag below the peek closes it.
+    if (projected < 115 && d.height + distance < 170) { panelState(false); return; }
+    const h = levels();
+    const target = h.reduce((best,v,i) => Math.abs(projected-v)<Math.abs(projected-h[best]) ? i : best,0);
+    settle(target === snap && Math.abs(d.v)>0.11 && e.timeStamp-d.time<90 ? snap+Math.sign(d.v) : target);
+  }
+  handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = release;
+  handle.onclick = e => { if (!e.detail) settle((snap+1)%3); };
+  handle.onkeydown = e => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault(); e.stopPropagation(); settle(snap+(e.key === "ArrowUp" ? 1 : -1));
+    }
+  };
+  addEventListener("resize", () => {
+    if (mobile.matches !== (gear.parentElement === more)) layout();
+    else settle(snap);
+  });
+  layout();
+  const closeTools = () => { hidePop(); if (open) panelState(false); };
+  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","info","reportsopen","earbtn"]) {
+    byId(id).addEventListener("click",closeTools,true);
+  }
+  byId("livemic").addEventListener("pointerdown",closeTools,true);
+  byId("view").addEventListener("pointerdown",hidePop);
+  addEventListener("keydown",e=>{
+    if (e.key !== "Escape" || body.matches(".clean,.emote-on") || document.querySelector("dialog[open]") || byId("livemic").getAttribute("aria-pressed")==="true") return;
+    if (dock.hidden && !body.matches(".say-on,.kb-open")) showDock();
+    else if (body.classList.contains("bgo-open")) byId("bgo-close").click();
+    else if (pop) {
+      const id = pops[pop]; hidePop();
+      byId(mobile.matches && id==="movebtn" ? "morebtn" : id).focus({preventScroll:true});
+    } else if (editor.isOpen()) editor.close();
+    else if (open) byId("panelclose").click();
+    else if (body.classList.contains("say-on")) byId("sayclose").click();
+    else if (body.classList.contains("chat-on")) byId("endchat").click();
+    else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  },true);
+  initStatus(scene);
+  frameStage(scene);
+  return { show, hidePop };
+}
+
+function initStatus(scene: BroskiScene) {
+  const status = byId("status"), live = byId("livebar"), camera = byId("cambtn");
+  function update() {
+    const chat = document.body.classList.contains("chat-on");
+    const scope = document.body.classList.contains("scope-on");
+    const copy = camera.getAttribute("aria-pressed") === "true";
+    const state = chat ? live.dataset.vstate || "listening" : scope ? "scope" : copy ? "copy" : scene.assist ?? "idle";
+    const label = ({"mic-off":"Mic off","hearing-you":"Hearing you","tap-to-resume":"Tap to resume","no-microphone":"No microphone","mic-blocked":"Mic blocked","connection-lost":"Connection lost","voice-limit":"Voice limit",scope:"Scope on",copy:"Copy face on","your-turn":"Your turn",error:"Error"} as Record<string,string>)[state] ?? state[0].toUpperCase()+state.slice(1);
+    if (status.dataset.state === state) return;
+    status.dataset.state = state;
+    byId("statusword").textContent = label;
+    byId("statusnote").textContent = state === "scope" ? "Reading cues from your camera" : state === "copy" ? "Emily mirrors your face" : "";
+    byId("statusicon").innerHTML = state === "scope" ? icon("scopebtn") : state === "copy" ? icon("cambtn") : paths[state] ? icon(state) : "";
+    if (state === "listening" && byId("livemic").dataset.ptt !== "live") status.append(byId("livemic").querySelector(".wave")!.cloneNode(true));
+    else status.querySelector(".wave")?.remove();
+  }
+  const observe = new MutationObserver(update);
+  for (const el of [document.body,live,camera,byId("staterow"),byId("morestates")]) {
+    observe.observe(el,{attributes:true,attributeFilter:["class","data-vstate","aria-pressed"],subtree:el.id.endsWith("row") || el.id==="morestates"});
+  }
+  update();
+}
+
+// Keep the renderer's original zoom, framing and pointer math for Type and recording.
+function frameStage(scene: BroskiScene) {
+  const body = document.body;
+  const stage = byId("stage"), emotes = byId("tray"), topbar = byId("topbar");
+  let ownsFrame = false;
+  function frame() {
+    const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideEmotes.matches);
+    const inset = body.matches(".panel-open:not(.clean)") && !sheet() ? (mobile.matches ? 334 : 424) :
+      sideTray ? (mobile.matches ? stage.clientWidth - emotes.offsetLeft : Math.max(0, 1240 - innerWidth)) : 0;
+    scene.setSideInset(inset, matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (body.matches(".typing,.emote-on")) { ownsFrame = false; return; }
+    const sheetOpen = sheet() && body.classList.contains("panel-open");
+    const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el.id === "tray") && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
+    const panel = byId("panel");
+    // Measure the open space in canvas coordinates, independent of page scroll
+    // and the scale animation used when a tray first opens.
+    const bottom = sheetOpen ? stage.clientHeight - panel.offsetHeight + parseFloat(panel.style.getPropertyValue("--offset")) :
+      tray?.offsetParent === byId("hud") ? tray.offsetTop : tray?.getBoundingClientRect().top;
+    if (bottom && !body.matches(".clean") && bottom>100) {
+      const top = mobile.matches ? Math.max(48, topbar.offsetTop + topbar.offsetHeight + 10) : 60;
+      scene.setHeadRegion(top, Math.max(180,bottom-8)); ownsFrame = true;
+    } else if (ownsFrame) { scene.setHeadRegion(null); ownsFrame = false; }
+  }
+  addEventListener("resize",frame);
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",frame);
+  const resize = new ResizeObserver(frame);
+  for (const id of ["stage","topbar","looktray","tray","acttray","demobar","livebar","scope","reports","panel"]) resize.observe(byId(id));
+  new MutationObserver(frame).observe(byId("panel"),{attributes:true,attributeFilter:["data-snap"]});
+  new MutationObserver(frame).observe(body,{attributes:true,attributeFilter:["class","data-pop"]});
+  frame();
+}

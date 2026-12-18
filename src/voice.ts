@@ -1,3 +1,4 @@
+import { estimateCues, timedCues, lipsAt, type Cue, type VoiceSampler } from "./speech-shapes";
 // 1.19.1 Emily's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
 // a Convex env var, never in the browser). Playback uses one reusable <audio> element that is unlocked inside a tap, so iOS Safari
 // does not leave it suspended or "interrupted" after the microphone was used (the 1.19.0 AudioContext could stay that way).
@@ -21,6 +22,7 @@ export function setAudioSession(t: AudioSessionType): void {
 export interface VoiceState { mode: VoiceMode; last: "eleven" | "device" | null; cooldownMs: number; why: string; ctx: string; level: number; calls: number; playing: boolean; timings: Record<string, number> }
 
 export class Voice {
+  private speech = new WeakMap<ArrayBuffer, { text: string; cues: Cue[] }>();
   mode: VoiceMode = "eleven";
   last: "eleven" | "device" | null = null;
   calls = 0;
@@ -29,6 +31,7 @@ export class Voice {
   private ctl: { pause: () => void; resume: () => void } | null = null;
   /** Last reply timings in ms (fetch, decode, start), for tests. */
   timings: Record<string, number> = {};
+  conversation = false;
   private el: HTMLAudioElement | null = null;
   private unlocked = false;
   /** 1.25.1: the silent unlock clip is still starting (unlocking) or a reply is being prepared or played (busy). */
@@ -70,6 +73,10 @@ export class Voice {
   get reason(): string { return this.why; }
   private cool(ms: number, why: string): void { this.cooldownUntil = Date.now() + ms; this.why = why; this.changed(); window.setTimeout(() => this.changed(), ms + 60); }
 
+  clipCues(data: ArrayBuffer, text: string, duration: number): Cue[] {
+    const cues = this.speech.get(data)?.cues;
+    return cues?.length ? cues : estimateCues(text, duration);
+  }
   /** Ask /api/tts for the audio. Returns null (and starts a short cooldown) when it fails or a limit is hit. */
   async fetchAudio(text: string): Promise<ArrayBuffer | null> {
     if (!this.wants()) return null;
@@ -77,8 +84,21 @@ export class Voice {
     const ctl = new AbortController(); const timer = window.setTimeout(() => ctl.abort(), 12000);   // 1.25.11: the server tries v4 Turbo (6 s) then Flash (4 s)
     this.calls++;
     try {
-      const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal: ctl.signal });
-      if (res.ok) { const b = await res.arrayBuffer(); this.timings.fetch = Math.round(performance.now() - t0); if (this.why) { this.why = ""; this.changed(); } return b; }
+      const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ text }), signal: ctl.signal });
+      if (res.ok) {
+        let audio: ArrayBuffer;
+        let cues: Cue[] = [];
+        if (res.headers.get("content-type")?.includes("application/json")) {
+          const body = await res.json() as { audio_base64?: unknown; normalized_alignment?: unknown; alignment?: unknown };
+          if (typeof body.audio_base64 !== "string") throw new Error("Missing voice audio");
+          audio = Uint8Array.from(atob(body.audio_base64), c => c.charCodeAt(0)).buffer;
+          cues = timedCues(body.normalized_alignment ?? body.alignment);
+        } else audio = await res.arrayBuffer();
+        this.speech.set(audio, { text, cues });
+        this.timings.fetch = Math.round(performance.now() - t0);
+        if (this.why) { this.why = ""; this.changed(); }
+        return audio;
+      }
       let err = ""; let retry = 0;
       try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
       if (res.status === 429) {
@@ -93,7 +113,7 @@ export class Voice {
   }
 
   /** Loudness per 20 ms step, scaled so this clip's loud parts reach 1. Null when the browser can't decode it here. */
-  private async envelope(data: ArrayBuffer): Promise<{ step: number; v: Float32Array } | null> {
+  async envelope(data: ArrayBuffer): Promise<{ step: number; v: Float32Array } | null> {
     if (!OffAC) return null;
     try {
       const oc = new OffAC(1, 1, 44100);
@@ -123,7 +143,7 @@ export class Voice {
     if (this.url) URL.revokeObjectURL(this.url);
     const head = new Uint8Array(data, 0, Math.min(4, data.byteLength)); const wav = head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46;   // "RIFF"
     this.url = URL.createObjectURL(new Blob([data], { type: wav ? "audio/wav" : "audio/mpeg" }));
-    setAudioSession("playback");
+    setAudioSession(this.conversation ? "play-and-record" : "playback");
     el.muted = false; el.volume = 1; el.src = this.url;
     let lvl = 0; let started = false; let anchorCt = -1, anchorWall = 0;
     return new Promise((resolve) => {
@@ -140,8 +160,10 @@ export class Voice {
       const arm = (): void => { clearTimeout(guard); guard = window.setTimeout(() => fin("done"), ((el.duration && isFinite(el.duration)) ? Math.max(0, el.duration - el.currentTime) * 1000 : 30000) + 1500); };
       this.ctl = { pause: () => { if (finished) return; clearTimeout(guard); try { el.pause(); } catch { /* ok */ } }, resume: () => { if (finished) return; void el.play().catch(() => { /* ok */ }); if (started) arm(); } };
       // If the sound has not started within 4 s (blocked, stalled), give up so the device voice can answer.
-      const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap the ear or Hear Emily to allow it."); fin(null); } }, 4000);
-      const sample = (): number => {
+      const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap Hear Emily in Settings to allow sound."); fin(null); } }, 4000);
+      const speech = this.speech.get(data);
+      let cues = speech?.cues ?? [];
+      const sample: VoiceSampler = (): number => {
         if (finished) return 0;
         // Some browsers update currentTime in coarse steps (up to about 250 ms). Between steps, run the clock forward from the last
         // step so the mouth keeps moving with the sound instead of freezing and then jumping.
@@ -152,6 +174,8 @@ export class Voice {
         if (env) { const i = Math.round(pos / env.step); target = i < env.v.length ? env.v[i] : 0; }
         else target = el.paused ? 0 : 0.2 + 0.8 * Math.abs(Math.sin(pos * 12.5));
         lvl += (target - lvl) * (target > lvl ? 0.9 : 0.6);
+        if (speech && !cues.length) cues = estimateCues(speech.text, env ? env.v.length * env.step : el.duration);
+        sample.lips = lipsAt(cues, pos, lvl);
         this.level = lvl; return lvl;
       };
       el.onplaying = () => {
@@ -170,7 +194,7 @@ export class Voice {
           if (finished) return;
           // 1.25.1: an AbortError means something paused or reloaded the element a moment after play(); try once more before giving up.
           if (e && e.name === "AbortError" && !retried && !started) { retried = true; try { const q = el.play(); if (q) q.catch(onFail); } catch { fin(null); } return; }
-          if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap the ear or Hear Emily to allow it.");
+          if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap Hear Emily in Settings to allow sound.");
           else if (!started) this.cool(8 * 1000, "Emily could not play that audio, so the device voice is used for a moment.");
           fin(null);
         };

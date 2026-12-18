@@ -139,7 +139,13 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       ac = new AC(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
       ac.createMediaStreamSource(mic).connect(an);
-      void ac.resume();
+      const context = ac;
+      // A quick stop can close the context while the browser resumes it.
+      void context.resume().catch(() => {
+        if (ac !== context) return;
+        an = null;
+        if (phase === "on") setStatus("No microphone. Face signals only.");
+      });
     } catch { mic = null; ac = null; an = null; }
     if (phase !== "starting") { cleanup(); return; }
     try { await live.hub.loadLandmarker(); }

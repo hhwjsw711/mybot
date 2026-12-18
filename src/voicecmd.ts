@@ -51,8 +51,8 @@ const CORE_STATE = new Set(["idle", "loading", "searching", "enter", "listening"
 const STATE_RE = new RegExp("^(?:(?:go|be|show|do|act|start|keep|play|switch to|enter|set|put|get|go back|back|back to|return to|reset)(?: back)?(?: into| to| in| on)?(?: the)?(?: like)?(?: you're| you are| you)?\\s+)?(?:the )?(" + Object.keys(STATE_WORDS).join("|") + ")(?:\\s+(state|mode|animation))?$");
 const STATE_RE2 = new RegExp("^(?:set )?(?:the )?state(?: to| as)? (" + Object.keys(STATE_WORDS).join("|") + ")$");
 
-const STYLE_NAMES: [string, StyleId][] = [["emily 3d", "broski"], ["emily", "broski"], ["broski 3d", "broski"], ["broski", "broski"], ["blue glow", "glow"], ["glow", "glow"], ["clay", "clay"], ["feelings", "feelings"], ["feeling", "feelings"], ["joystick", "joystick"], ["orb", "orb"], ["the orb", "orb"], ["person", "person"]];
-const STYLE_LABEL: Record<StyleId, string> = { broski: "Emily 3D", glow: "Blue glow", clay: "Clay", feelings: "Feelings", joystick: "Joystick", orb: "Orb", person: "Person" };
+const STYLE_NAMES: [string, StyleId][] = [["gloss", "broski"], ["emily 3d", "broski"], ["emily", "broski"], ["broski 3d", "broski"], ["broski", "broski"], ["visi", "visi"], ["vizzy", "visi"], ["blue glow", "visi"], ["clay", "clay"], ["feelings", "feelings"], ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["orb", "orb"], ["the orb", "orb"], ["visor", "visor"], ["black visor", "visor"], ["people", "person"], ["person", "person"]];
+const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", orb: "Orb", visor: "Visor", person: "Person" };
 const STYLE_ALT = STYLE_NAMES.map(([n]) => esc(n)).sort((a, b) => b.length - a.length).join("|");
 const STYLE_RE = new RegExp("^(?:(?:switch|change|go|swap|turn|set|flip|jump|move|show|use|give|try|be|become|look like|put on|pick|select|choose|make it|make yourself|make you)(?: it| yourself| him| me| back| over| the style)?(?: back)?(?: over)?(?: to| into| as)?\\s+)?(?:the |a |an |your )?(" + STYLE_ALT + ")(?: style| look| avatar| version| mode| theme)$|^(?:(?:switch|change|go|swap|turn|set|flip|jump|move)(?: it| yourself| him| me| back| over)?(?: back)?(?: over)?(?: to| into| as)\\s+)(?:the |a |an |your )?(" + STYLE_ALT + ")$|^(?:show|use|try|be|become|pick|select|choose|give)(?: me)?(?: the| a| an| your)?\\s+(" + STYLE_ALT + ")$");
 const STYLE_NEXT = /^(?:(?:change|switch|swap|next|new|another|different|other|cycle|shuffle|flip)(?: to)?(?: the| your| a)?(?: different| new| next| another| other)? ?style|(?:change|switch|swap|try|show|give me|go to)(?: me)?(?: to)?(?: a| the| your)? ?(?:different|new|next|another|other) (?:style|look|avatar|version))$/;
@@ -78,8 +78,9 @@ export function parseVoiceCommands(raw: string, bgs: BgName[] = []): Parsed {
   for (const seg of segs) {
     let s = seg.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
     if (!s) continue;
-    for (let i = 0; i < 8; i++) { const n = s.replace(LEAD, ""); if (n === s) break; s = n; }
-    for (let i = 0; i < 6; i++) { const n = s.replace(TRAIL, ""); if (n === s) break; s = n; }
+    // Keep Emily and Broski when they name a look rather than address the assistant.
+    for (let i = 0; i < 8; i++) { const n = s.replace(LEAD, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
+    for (let i = 0; i < 6; i++) { const n = s.replace(TRAIL, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     s = s.trim();
     if (!s) continue;
     const c = NOT_CMD.test(s + " ") ? null : one(s, bgRe, bgs);

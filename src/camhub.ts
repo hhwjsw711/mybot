@@ -4,7 +4,7 @@
 // 1.25.13: frames come from requestVideoFrameCallback where the browser has it (rAF polling otherwise), detection pauses while the tab
 // is hidden, and every detect is timed for the ?trackdebug=1 HUD (stats).
 const MP_VERSION = "0.10.14";
-const MP_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + MP_VERSION;
+export const MP_BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + MP_VERSION;
 const MP_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 export interface Category { categoryName: string; score: number }

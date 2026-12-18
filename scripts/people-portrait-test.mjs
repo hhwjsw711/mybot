@@ -1,0 +1,122 @@
+// Run with a preview port or "prod". No camera, microphone or remote writes.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { defaultPerson, encodePerson, decodePerson, portraits, SKIN } from "../src/person-params.ts";
+
+async function measure(look, tones) {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  for (let i = 0; i < 100 && !window.__personReal?.ready; i++) await wait(50);
+  if (!window.__personReal?.ready) throw Error("People renderer unavailable");
+  const scene = window.broski;
+  scene.debugFreeze = true;
+  scene.debugStill = true;
+  scene.debugMask = true;
+  scene.blinkHold = true;
+  scene.setFeeling("calm");
+  scene.focus("face");
+  scene.setCamera(0,0,3.3);
+  const canvas = document.createElement("canvas");
+  canvas.width = 720;
+  canvas.height = 800;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  async function capture() {
+    await new Promise(resolve => {
+      scene.onClipFrame = () => {
+        const view = scene.canvas, width = view.width * 800 / view.height;
+        // Clear the previous frame or it would fill in a hole on a moving face.
+        ctx.clearRect(0,0,720,800);
+        ctx.drawImage(view, (720-width)/2, 0, width, 800);
+        scene.onClipFrame = null;
+        resolve();
+      };
+    });
+    if (scene.canvas.getContext("webgl2").getError()) throw Error("WebGL error");
+    if (ctx.getImageData(360,10,1,1).data[3]) throw Error("Expected transparent background");
+    const head = ctx.getImageData(300,270,120,240).data;
+    for (let i=3; i<head.length; i+=4) {
+      if (head[i] < 255) throw Error("Background visible through head at pixel "+(i>>2));
+    }
+  }
+  const results = [];
+  for (let skin = 0; skin < tones; skin++) {
+    const builds = scene.personStats().builds;
+    scene.setPerson({ ...look, skin });
+    for (let i = 0; i < 50 && scene.personStats().builds === builds; i++) await wait(40);
+    if (scene.personStats().builds === builds) throw Error("Portrait did not update");
+    for (const yaw of [.32, -.32]) {
+      scene.setTracking({yaw, pitch:0, roll:0, blinkL:0, blinkR:0, jaw:.34});
+      scene.setRawFace({jawOpen:.34, mouthSmileLeft:.74, mouthSmileRight:.74});
+      scene.debugAdvance(3);
+      await capture();
+      if (window.__realExpr[0] < .32 || window.__realExpr[3] < .6) throw Error("Expected a talking smile");
+      // A fine black seam is darker than BOTH sides of the jaw. A genuine
+      // shadow under the chin stays dark for more than four pixels.
+      const pixels = ctx.getImageData(yaw>0 ? 294 : 386, 544, 40, 60).data;
+      let count = 0;
+      for (let i = 40*4; i < 40*56; i++) {
+        const near = Math.min(pixels[4*(i-160)],pixels[4*(i+160)]);
+        if (!pixels[4*i+3]) throw Error("Camera missed the jaw");
+        if (pixels[4*i] < near*.64 && near-pixels[4*i] > 22) count++;
+      }
+      results.push(count);
+    }
+  }
+  // Inspect the same head from the front, three-quarter, profile and back.
+  scene.setTracking(null);
+  scene.setRawFace(null);
+  scene.debugAdvance(4);
+  for (const yaw of [0, Math.PI/4, Math.PI/2, Math.PI]) {
+    scene.setCamera(yaw,0,3.3);
+    await capture();
+  }
+  return results;
+}
+
+function controls(names) {
+  const ui = window.broskiPerson;
+  ui.open();
+  ui.tab("skin");
+  const click = selector => document.querySelector("#person "+selector).click();
+  const links = names.map(name => {
+    click('[data-portrait="'+name+'"]');
+    return ui.link();
+  });
+  ui.tab("hair");
+  for (const beard of [0,1,2,3]) {
+    click('[data-key=beard] [data-v="'+beard+'"]');
+    const slider = document.querySelector("#person [data-key=beardLength] input");
+    if (!slider || slider.disabled !== !beard || ui.get().beard !== beard) throw Error("Facial hair control");
+    if (!slider.disabled) {
+      slider.value = "79";
+      slider.dispatchEvent(new Event("input"));
+      if (ui.get().beardLength !== 79) throw Error("Length control");
+    }
+  }
+  ui.tab("face");
+  for (const key of ["ridge","bridge","jawAngle"]) {
+    const slider = document.querySelector('#person [data-key="'+key+'"] input');
+    slider.value = "24";
+    slider.dispatchEvent(new Event("input"));
+    if (ui.get()[key] !== 24) throw Error(key);
+  }
+  return links;
+}
+
+const browser = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 45000 }).trim();
+const look = { ...defaultPerson(), ...portraits.Mara, hair:0, skin:3, freckles:76, brow:3, iris:39, complexion:93, liner:48, eyeColor:0 };
+const host = process.argv[2] === "prod" ? "https://secret-bass-765.convex.site" : `http://localhost:${Number(process.argv[2] ?? 5173)}`;
+const tab = browser("open", `${host}/?style=person#p=${encodePerson(look)}`, "--id");
+try {
+  const results = JSON.parse(browser("eval", tab, `(${measure})(${JSON.stringify(look)},${SKIN.length})`));
+  console.log("Dark seam pixels for each left/right pair", results);
+  assert.ok(results.length === SKIN.length*2 && results.every(n => n < 3));
+  const names = Object.keys(portraits);
+  const links = JSON.parse(browser("eval", tab, `(${controls})(${JSON.stringify(names)})`));
+  for (const [i,name] of names.entries()) {
+    const params = new URLSearchParams(new URL(links[i]).hash.slice(1));
+    assert.deepEqual(decodePerson(params.get("p")), { ...defaultPerson(), ...portraits[name] }, name);
+  }
+  console.log(`Jaw and opacity passed at both angles on ${SKIN.length} tones plus four neutral views. All ${names.length} portraits, links and new controls passed.`);
+} finally {
+  browser("close", tab);
+}

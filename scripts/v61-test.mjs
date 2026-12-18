@@ -1,0 +1,406 @@
+// npm run build && npm run preview -- --port 4521
+// node scripts/v61-test.mjs http://localhost:4521/ [desktop|iphone|both] [ui|avatars|voice]
+// BrowserBear drives the real build in isolated, same-origin viewport frames.
+// Simulate device APIs and the voice gateway. Nothing goes to a live account.
+import { execFile } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import { setTimeout as sleep } from "node:timers/promises";
+import { checkExpressions, checkVoice } from "./controls-regression.mjs";
+const run = promisify(execFile);
+const base = new URL(process.argv[2] ?? "http://localhost:4521/");
+if (!["localhost","127.0.0.1"].includes(base.hostname)) throw Error("Use a local preview");
+const out = resolve(process.env.SHOTS || "../broski-3d-site-shots");
+await mkdir(out,{recursive:true});
+
+function fixtures() {
+  if (location.search.includes("safariInput")) Object.defineProperty(navigator,"userAgent",{value:"iPhone Safari"});
+  window.errors = [];
+  addEventListener("error", e => errors.push(e.message));
+  addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
+  window.__broskiStubLandmarker = { detectForVideo: () => ({faceLandmarks:[],faceBlendshapes:[]}) };
+  window.recQueue = [];
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    start() {
+      if (window.speech) throw new DOMException("Already listening","InvalidStateError");
+      const mode=recQueue.shift();
+      if(mode==="denied")throw new DOMException("Permission denied","NotAllowedError");
+      window.speech = this;
+      if(mode==="silent")return;
+      setTimeout(()=>{
+        if(window.speech!==this)return;
+        if(mode){this.onerror?.({error:mode});this.stop();}
+        else this.onstart?.();
+      },10);
+    }
+    stop() { if(window.speech!==this)return; window.speech=null; setTimeout(()=>this.onend?.(),10); }
+    abort() { this.stop(); }
+  };
+  if(location.search.includes("nospeech")) window.SpeechRecognition=window.webkitSpeechRecognition=undefined;
+  // The audio element plays real WAV fixtures. Keep device-voice fallback quiet.
+  Object.defineProperty(window,"speechSynthesis",{value:{
+    speak(u){if(u.text){window.deviceSpoken=u.text;u.onstart?.();} setTimeout(()=>u.onend?.(),250);},
+    cancel(){},getVoices(){return [];}
+  }});
+  window.say = text => speech.onresult({ resultIndex:0,results:[{isFinal:false,0:{transcript:text}}] });
+  navigator.mediaDevices.getUserMedia = async opts => {
+    if (opts.video) return document.querySelector("#view").captureStream(12);
+    const ac = new AudioContext();
+    return ac.createMediaStreamDestination().stream;
+  };
+  Object.defineProperty(window,"documentPictureInPicture",{value:{async requestWindow(){
+    const frame = document.createElement("iframe");
+    frame.hidden=true;document.body.append(frame);
+    return frame.contentWindow;
+  }}});
+  window.el = id => document.getElementById(id);
+  window.click = id => el(id).click();
+  window.box = id => el(id).getBoundingClientRect();
+  window.canTap = target => {
+    const r=target.getBoundingClientRect();
+    return r.width>=44 && r.height>=44 && target.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  };
+  window.vis = id => !!el(id)?.offsetWidth && !el(id).closest("[inert]") && getComputedStyle(el(id)).visibility!=="hidden";
+  window.css = id => getComputedStyle(el(id));
+  window.key = (key,type="keydown") => document.body.dispatchEvent(new KeyboardEvent(type,{key,code:key===" "?"Space":key,bubbles:true,cancelable:true}));
+  window.dragSheet = distance => {
+    const y=box("handle").top+10;
+    for (const kind of ["down","move","up"]) {
+      el("handle").dispatchEvent(new PointerEvent("pointer"+kind,{pointerId:44,pointerType:"touch",bubbles:true,clientY:kind==="down"?y:y-distance}));
+    }
+  };
+  window.ptr = (type,away=false) => {
+    const r=box("livemic");
+    el("livemic").dispatchEvent(new PointerEvent("pointer"+type,{pointerId:73, pointerType:"touch",bubbles:true,cancelable:true,clientX:r.x+r.width/2,clientY:r.y+(away?-160:22)}));
+  };
+}
+const sent=[];
+const server=createServer(async (req,res)=>{
+  try {
+    const url = new URL(req.url,base);
+    if(url.origin!==base.origin) return res.writeHead(400).end();
+    const html = body => res.writeHead(200,{"content-type":"text/html; charset=utf-8"}).end(body);
+    if(url.pathname==="/suite") return html(`<!doctype html><body style="margin:0;overflow:hidden"><iframe id="app" style="border:none;transform-origin:top left;display:block"></iframe>
+    <script>window.setup=(w,h)=>{const scale=Math.min(1,innerWidth/w,innerHeight/h);app.width=w;app.height=h;app.style.transform="scale("+scale+")";return [Math.round(w*scale*devicePixelRatio),Math.round(h*scale*devicePixelRatio)]}</script>`);
+    if(url.pathname==="/api/chat"){
+      let body="";for await (const part of req) body+=part;
+      sent.push(JSON.parse(body).messages.at(-1).text);
+      await sleep(1800);
+      return res.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({reply:"I can hear you.",feeling:"warm"}));
+    }
+    if(url.pathname==="/api/tts"){
+      const wav=Buffer.alloc(8044);
+      wav.write("RIFF");wav.writeUInt32LE(8036,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);
+      wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);
+      wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(8000,40);
+      return res.writeHead(200,{"content-type":"audio/wav"}).end(wav);
+    }
+    const source=await fetch(url);
+    if(url.pathname==="/") return html((await source.text()).replace("<head>",`<head><script>(${fixtures})()</script>`));
+    res.writeHead(source.status,{"content-type":source.headers.get("content-type")||"application/octet-stream"}).end(Buffer.from(await source.arrayBuffer()));
+  } catch(e){res.writeHead(500).end(String(e));}
+});
+await new Promise(r=>server.listen(0,"127.0.0.1",r));
+const bear=async(...args)=>(await run("browserbear",[...args,"--profile","agent"],{timeout:30000})).stdout.trim();
+let passed=0,failed=0;
+async function suite(phone){
+  const tag=phone?"iphone":"desktop";
+  const id=await bear("open","http://127.0.0.1:"+server.address().port+"/suite","--id");
+  const outer=expr=>bear("eval",id,expr);
+  const js=expr=>outer("app.contentWindow.eval("+JSON.stringify(expr)+")");
+  const until=async expr=>{for(let i=0;i<32;i++){if(await js("!!("+expr+")")==="true")return true; await sleep(125);}return false;};
+  const check=async(name,expr)=>{
+    const ok=typeof expr==="string"?await js("!!("+expr+")")==="true":expr;
+    if(ok)passed++;else {failed++; console.error("FAIL",tag,name);}
+  };
+  const act=async(expr,ms=310)=>{await js(expr+";void 0");await sleep(ms);};
+  // Dispatch both ends in Chrome. A second CLI launch under CPU load can
+  // stretch a short tap beyond the microphone's 350 ms hold threshold.
+  const micTap=async duration=>{
+    const elapsed=await js(`(async()=>{const start=performance.now(); ptr("down");
+      await new Promise(r=>setTimeout(r,${duration})); ptr("up");
+      return Math.round(performance.now()-start);})()`);
+    console.log(tag,"mic tap",elapsed,"ms");
+  };
+  const click=(name,ms)=>act("click("+JSON.stringify(name)+")",ms);
+  const menu=async name=>{if(phone)await click("morebtn"); await click(name);};
+  let size;
+  const resize=async(w,h)=>{size=JSON.parse(await outer("setup("+w+","+h+")"));await sleep(400);};
+  async function regression(test, query) {
+    if(test===checkVoice) query += "&legacyMic"; // Keep exercising browser-recognition fallback.
+    await outer("localStorage.clear();app.src='/"+query+"'");
+    if(!await until("location.search==='"+query+"' && window.broskiLive && window.__personReal?.ready")) throw Error("People not ready");
+    // A real click is needed to authorize HTML audio in Chrome.
+    if(test===checkVoice) await bear("click",id,"--css","#wheelbtn");
+    await js("window.result=null;("+test+")().then(data=>window.result={data},e=>window.result={error:String(e),log:broskiLive.voiceLog().slice(-8)});void 0");
+    for(let i=0;i<240;i++) {
+      const raw=await js("window.result||false");
+      if(raw!=="false"){
+        const result=JSON.parse(raw);
+        if(result.error) throw Error(tag+" "+JSON.stringify(result));
+        for(const [label,ok,measurement] of result.data){
+          console.log(tag,ok?"PASS":"FAIL",label,measurement??"");
+          await check(label,ok);
+        }
+        return;
+      }
+      await sleep(400);
+    }
+    throw Error(test.name+" timed out");
+  }
+  const shot=async(name)=>{
+    const path=resolve(out,"pick-a-v2-build-"+name+"-"+tag+".png");
+    await bear("shot",id,path);
+    await run("magick",[path,"-crop",size.join("x")+"+0+0","+repage",path]);
+  };
+  try {
+    await resize(...(phone?[390,844]:[1440,900]));
+    const group=process.argv[4];
+    if(group && !["avatars","voice","ui"].includes(group))throw Error("Unknown test group "+group);
+    if(!group || group==="avatars") await regression(checkExpressions,"?style=person");
+    if(!group || group==="voice"){
+      await regression(checkVoice,"?style=person&voice"+(phone?"&taptalk":""));
+      await regression(checkVoice,"?style=person&nospeech");
+      if(phone){
+        // The iOS touch path starts on pointerup, even if the browser never sends click.
+        await outer("app.src='/?safariInput&legacyMic'");
+        if(!await until("location.search==='?safariInput&legacyMic' && window.broskiLive")) throw Error("iOS fixture not ready");
+        await check("iPhone prompts for tap","/Tap to talk/.test(livemic.ariaLabel) && canTap(livemic)");
+        await act("ptr('down');ptr('cancel')");
+        await check("cancel cannot activate mic","!window.speech && broskiLive.recStats().made===0");
+        await act("ptr('down')",450);
+        await check("no request before touch activation","!window.speech && broskiLive.recStats().made===0");
+        await check("start inside release","(ptr('up'),window.speech && livemic.dataset.ptt==='latched')");
+        await act("click('livemic');say('Can you hear me now');speech.stop()",1400);
+        await check("no duplicate request or automatic send","broskiLive.recStats().made===1 && !window.speech && livemic.dataset.ptt==='latched'");
+        const n=sent.length;
+        await act("ptr('down');ptr('up');click('livemic')",400);
+        await check("touch send once",sent.length===n+1 && sent.at(-1)==="Can you hear me now");
+        await act("click('endchat');recQueue.push('not-allowed');ptr('down');ptr('up')");
+        await check("iOS permission help and typing","vis('sayin') && /Siri/.test(livetext.textContent) && !window.speech");
+        await act("click('sayclose');recQueue.push('denied');ptr('down');ptr('up')");
+        await check("iOS immediate denial opens typing","vis('sayin') && /Siri/.test(livetext.textContent) && !window.speech");
+        await act("click('sayclose');ptr('down');ptr('up')");
+        await check("iOS retry","!!window.speech && livemic.dataset.ptt==='latched'");
+        await act("click('endchat')");
+        await check("iOS ends cleanly","!window.speech && !errors.length");
+      }
+    }
+    if(group && group!=="ui")return;
+    await outer("localStorage.clear(); app.src='"+(phone?"/?taptalk&legacyMic":"/?legacyMic")+"'");
+    if(!await until("window.broskiLive && window.el && document.fonts.status==='loaded'")) throw Error("Studio not ready");
+    await sleep(800);
+    await check("fresh visitor","broski.styleId==='feelings'");
+    await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
+    await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===17");
+    await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
+    await check("status only","!topbar.innerText.includes('Emily') && vis('statusword') && Math.abs(box('status').left + box('status').width/2 - innerWidth/2)<2");
+    await check("quiet Idle",`(()=>{
+      const word=css('statusword'), [r,g,b,alpha]=word.color.match(/[0-9.]+/g).map(Number);
+      return el('statusword').textContent==='Idle' && word.fontWeight==='400' && parseFloat(word.fontSize)<=13 &&
+        r===g && g===b && alpha>0 && alpha<=0.3 && !vis('statusicon');
+    })()`);
+    await check("rest tint","css('livemic').backgroundColor==='rgba(127, 174, 44, 0.1)' && css('livemic').fontWeight==='500'");
+    await check("corner controls",`[...document.querySelectorAll("button:not([hidden]),input")].filter(b=>b.offsetWidth && !b.closest("[inert]") && getComputedStyle(b).visibility!=="hidden").every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=innerHeight || r.bottom<0 || r.top>=60 && r.bottom<=innerHeight-60 ||
+        r.left>=60 && r.right<=innerWidth-60 || !!b.closest("#dock");
+    })`);
+    await shot(phone?"m1-rest":"d1-rest");
+    await click("lookbtn");
+    await check("all styles at launch","styles.closest('#looktray') && styles.children.length===8 && [...styles.children,lookedit].every(canTap)");
+    await check("finish names",`[['broski','Gloss'],['joystick','Flat'],['visor','Visor']].every(([id,name])=>{
+      const button=styles.querySelector('[data-style='+id+']');
+      return button.textContent===name && button.getAttribute('aria-label')===name;
+    })`);
+    await shot(phone?"m-look":"d-look");
+    await bear("click",id,"--css","#looktray button[data-style=clay]");
+    await check("direct style choice","!vis('looktray') && broski.styleId==='clay' && localStorage.getItem('broski-style')==='clay' && styles.closest('#pane-look')");
+    await click("lookbtn");await click("lookedit");
+    await check("open editor directly","vis('styles') && vis('pane-look') && styles.closest('#pane-look')");
+    await act("key('Escape')");
+    await click("wheelbtn");
+    await check("emotes","vis('tray') && actions.querySelectorAll('[data-gesture]').length===4 && !/\\p{Extended_Pictographic}/u.test(tray.textContent)");
+    await shot(phone?"m9-emote":"d2-emote");
+    await click("dockhide");
+    await check("hide closes tray","!vis('tray') && !vis('dock') && canTap(dockshow) && vis('statusword')");
+    await act("key('q')");
+    await check("Q","vis('tray') && vis('dock') && !vis('dockshow')");
+    await act("key('Escape');window.played=[];window.original=broski.perform.bind(broski);broski.perform=g=>{played.push(g);original(g)};['1','2','3','4'].forEach(k=>key(k))");
+    await check("1 to 4","played.join()==='smile,nod,angry,winkRight' && !broski.activeGestures().includes('angry') && !vis('tray')");
+    await act("key('Escape');broski.setFeeling('calm');if(bgswitch.getAttribute('aria-pressed')==='true')click('bgswitch');click('actbtn')");
+    if(!phone)await shot("d3-act");
+    for(const group of ["quickacts","panelacts"]){
+      if(group==="panelacts")await click("tab-act");
+      await act(`played.length=0;[...el('${group}').children].forEach(b=>b.click())`,80);
+      await check(group,"new Set(played).size===10");
+      await act("if(broski.isAsleep())original('sleep');key('Escape')");
+      if(group==="quickacts"){
+        if(phone){
+          await click("morebtn");
+          await check("More","[...moremenu.children].filter(b=>b.offsetWidth).length===7");
+          await shot("m2-more");
+        }
+        await click("gear");
+        await check("Panel","vis('panel') && gear.getAttribute('aria-pressed')==='true'");
+        if(phone){
+          await check("peek","innerHeight-box('panel').top===214 && vis('peek')");
+          await shot("m3-peek");await click("peek");
+          await check("half","innerHeight-box('panel').top===470");
+          await shot("m4-half");
+          await act("dragSheet(-240)");
+          await check("drag down","innerHeight-box('panel').top===214");
+          await act("dragSheet(250)");
+          await check("drag up","innerHeight-box('panel').top===470");
+          await click("handle");
+          await check("full","innerHeight-box('panel').top===770 && document.elementFromPoint(195,780)?.closest('#dock')");
+        }else{
+          await check("center","Math.abs(box('dock').x+box('dock').width/2-508)<2 && Math.abs(broski.sideShift-424)<5");
+          await shot("d4-look");
+          await resize(900,720);
+          await check("compact desktop","box('dock').left>=0 && box('dock').right<=box('panel').left && livemic.scrollWidth<=livemic.clientWidth+1");
+          await resize(390,844);
+          await check("change to phone","gear.parentElement===moremenu && dock.scrollWidth<=dock.clientWidth+1");
+          await resize(1440,900);
+          await check("return to desktop","gear.parentElement===dock && box('panel').width===392");
+        }
+      }
+    }
+    await menu("gear");await click("tab-state");if(phone)await click("handle");
+    await act("el('pane-state').querySelector('[data-state=thinking]').click()");
+    await check("active status stays prominent","el('statusword').textContent==='Thinking' && vis('statusicon') && css('statusword').fontWeight==='700'");
+    await shot(phone?"m5-state":"d5-state");
+    await check("13 states","[...el('pane-state').querySelectorAll('button')].filter(b=>{b.click();return (broski.assist??'idle')===b.dataset.state}).length===13");
+    await act("el('staterow').firstElementChild.click();click('tab-settings')");
+    await check("Mouth","(()=>{const old=broski.mouthOn;click('mouthtoggle');return old!==broski.mouthOn})()");
+    await act("click('mouthtoggle');click('bgswitch')");
+    await shot(phone?"m6-settings":"d6-settings");
+    await check("Background placement","box('bghead').top>=box('tabs').bottom && box('bghead').bottom<=box('bgpick').top");
+    await check("backgrounds","[...bgpick.children].filter(b=>{if(b.getAttribute('aria-checked')!=='true')b.click();return b.getAttribute('aria-checked')==='true'}).length===13");
+    await act("click('bgopt')"); await check("background options","document.body.classList.contains('bgo-open')");
+    await act("click('bgo-close');click('bgswitch');click('tab-look')");
+    for (const style of ["broski","visi","clay","person","joystick","orb","visor","feelings"]){
+      await act(`document.querySelector('[data-style="${style}"]').click()`,350);
+      await check(style,`broski.styleId==='${style}'`);
+      if(style==="person"){
+        await check("People",await until("window.__personReal?.ready && vis('person') && broskiPerson.link().includes('#p=')"));
+        await act("document.querySelector('#person [data-focus=eyes]').click()",650);
+        await check("eyes centred","broski.focusId==='eyes' && Math.abs(broski.camT.c[0])<.001");
+        await act("document.querySelector('#person [data-focus=full]').click()");
+        await act("document.querySelector('#person [data-act=done]').click()");
+      }
+    }
+    await check("moods","[...feelbtns.children].filter(b=>{b.click();return broski.feeling===b.dataset.feeling}).length===10");
+    await check("colours","[...swatches.children].every(b=>{b.click();return b.getAttribute('aria-pressed')==='true'})&&pickers.children.length===9");
+    await act("broski.setFeeling('calm');swatches.firstElementChild.click();click('tab-settings');click('camprevtoggle');click('cleanbtn')");
+    await check("Clean","document.body.classList.contains('clean') && !vis('dock')");
+    await act("broskiClean.set(false)");
+    await menu("movebtn");
+    await check("Move at lower left",`vis('joy') && box('joywrap').left>=0 && box('joywrap').left<=24 &&
+      ${phone?"box('joywrap').bottom < box('dock').top":"box('joywrap').right < box('dock').left && box('joywrap').bottom===box('dock').bottom"}`);
+    await shot("move");
+    await click("dockhide");
+    await check("minimize keeps Move",`!vis('dock') && vis('joy') && canTap(dockshow) && document.activeElement===dockshow &&
+      box('joywrap').right < box('dockshow').left && box('joywrap').bottom >= innerHeight-26 && box('dockshow').height>=44`);
+    await shot("move-minimized");
+    await js("window.trustedRestore=false;dockshow.addEventListener('click',e=>window.trustedRestore=e.isTrusted,{once:true});void 0");
+    await bear("click",id,"--css","#dockshow");
+    await check("pointer reached Controls","window.trustedRestore");
+    await check("restore keeps Move","vis('dock') && !vis('dockshow') && vis('joy') && document.activeElement===dockhide && movebtn.getAttribute('aria-pressed')==='true'");
+    await act("click('dockhide');key('Escape')");
+    await check("Escape restores dock","vis('dock') && !vis('dockshow') && vis('joy')");
+    await act("key('Escape');click('emotebtn')");
+    await check("Type","vis('emote') && vis('em-input')");
+    await click("em-close");
+    await menu("cambtn");
+    await check("Copy face",await until("broskiLive.camera()==='on'"));
+    await check("self-view toggle","el('cambtn').getAttribute('aria-pressed')==='true' && statusnote.textContent.includes('mirrors')");
+    await menu("cambtn");
+    await menu("scopebtn");
+    await check("Scope",await until("vis('scope') && vis('campreview') && css('campreview').opacity!=='0'"));
+    if(!phone){
+      await check("self view","box('campreview').left===36 && box('campreview').width===208 && box('campreview').bottom<box('dock').top");
+      await shot("d8-scope");
+    }
+    await act("click('sc-stop');if(vis('sc-stop'))click('sc-stop')");
+    await act("ptr('down')");
+    await check("hold","css('livemic').backgroundColor==='rgb(185, 214, 126)' && css('livemic').boxShadow.includes('inset') && livemic.dataset.release==='true'");
+    await act("say('Tell me something about the ocean')",120);
+    await shot(phone?"m7-hold":"d7-chat");
+    await act("ptr('up')",500);
+    await check("release",await until("livebar.dataset.vstate==='thinking'"));
+    if(phone)await shot("m8-thinking");
+    const n=sent.length;
+    await check("send",sent.at(-1)==="Tell me something about the ocean");
+    await act("ptr('down');ptr('move',true);ptr('up',true)",550);
+    await check("cancel",n===sent.length && livemicReady(await js("livemic.dataset.ptt")));
+    await act("key(' ')");await check("Space","livemic.dataset.ptt==='held'");
+    await act("say('What about the moon');key(' ','keyup')",750);
+    await check("second turn",sent.length===n+1);
+    await click("livekb");await check("text","vis('sayin')");
+    await act("click('sayclose');click('endchat')");
+    await check("Chat off","broskiLive.phase()==='off' && !window.speech && vis('livemic')");
+    // A quick tap waits for a second tap. Test a broken connection before
+    // the next utterance, including the iPhone path that requires a gesture.
+    const drop="speech.onerror({error:'network'}); speech?.stop()";
+    await micTap(70);
+    await sleep(310);
+    await check("tap to send","livemic.dataset.ptt==='latched' && !!window.speech");
+    await act(drop,500);
+    if(!phone){
+      await check("desktop reconnect",await until("!!window.speech"));
+      await act(drop,500);
+    }
+    await check("retry available",await until("broskiLive.phase()==='tap' && !window.speech && /try again/i.test(livemic.ariaLabel)"));
+    const beforeRetry=sent.length;
+    await micTap(80);
+    await act("say('Tell me about the tide')",1550);
+    await check("wait for second tap",sent.length===beforeRetry && await js("livemic.dataset.ptt")==="latched");
+    await act("ptr('down');ptr('up')",600);
+    await check("retry sends once",sent.length===beforeRetry+1 && sent.at(-1)==="Tell me about the tide");
+    await check("reply completed",await until(phone?"broskiLive.phase()==='tap' && !window.speech":"broskiLive.phase()==='listening' && !!window.speech"));
+    await click("endchat");
+    await menu("gear");await click("tab-settings");await click("recordbtn");
+    await check("Record","document.querySelector('dialog[open]')");await act("document.querySelector('dialog[open]')?.close()");
+    await menu("gear");await click("tab-settings");await click("pipbtn");
+    await check("PiP",await until("broskiPip.mode()==='doc'"));
+    await act("broskiPip.close()");
+    await menu("gear");await click("tab-settings");await click("demobtn");
+    await check("Demo","vis('demobar')");await act("click('demobtn');click('resetbtn')");
+    await check("reset","!vis('demobar') && broski.cam.tYaw===0");
+    if(phone){
+      await resize(844,390);await menu("gear");
+      await check("landscape","box('panel').width===310 && box('dock').right<box('panel').left");
+      await shot("m10-landscape");
+      await resize(710,375);
+      await check("compact landscape","box('dock').right<box('panel').left && box('dockhide').right<box('dock').right");
+    }
+    // Exercise the built reduced-motion rules in this isolated tab only.
+    await act(`for(const sheet of document.styleSheets) for(const r of sheet.cssRules) if(r instanceof CSSMediaRule && r.conditionText.includes('prefers-reduced-motion')) r.media.mediaText='all'`);
+    await check("reduced motion","css('panel').transitionProperty==='opacity' && css('statusicon').animationName==='none' && css('dock').transitionProperty==='opacity'");
+    if(phone){
+      await act("key('Escape')");
+      await resize(320,640);
+      await check("narrow phone","box('dock').left>=0 && box('dock').right<=320 && box('dockhide').right<=320 && box('wheelbtn').left>=0 && livemic.scrollWidth<=livemic.clientWidth+1 && livemic.scrollHeight<=livemic.clientHeight+1");
+      await menu("movebtn");await click("dockhide");
+      await check("narrow phone pad and restore","box('joywrap').right<box('dockshow').left && box('dockshow').right<=innerWidth && canTap(dockshow)");
+      await click("dockshow");await act("key('Escape')");
+    }
+    await act("click('info')");
+    await check("About","el('guide').open");
+    await check("errors","!errors.length && view.getContext('webgl2').getError()===0");
+    console.log(tag,await js("errors.slice(0,4)"));
+    await js("localStorage.setItem('broski-style','clay')");
+    await outer("app.src='/?returning=1'");
+    await check("saved choice",await until("window.broski?.styleId==='clay'"));
+    await outer("app.src='/?style=person'");
+    await check("link overrides saved choice",await until("window.broski?.styleId==='person' && window.__personReal?.ready"));
+  }finally{await bear("close",id);}
+}
+function livemicReady(s){return /ready|busy/.test(s);}
+try {
+  for(const mode of process.argv[3] && process.argv[3]!=="both"?[process.argv[3]]:["desktop","iphone"])await suite(mode==="iphone");
+}finally{server.close();console.log({passed,failed,out});}
+if(failed)process.exitCode=1;

@@ -1,7 +1,12 @@
+import { neckBase, neckPose, skullBase } from "./neck";
+import VISOR_FS from "./visor.frag.glsl?raw";
+import VISOR_BODY_FS from "./visor-body.frag.glsl?raw";
+import { exampleSpeech, type VoiceSampler } from "./speech-shapes";
+import { MOUTH_GLSL, steadyJaw, type MouthFrame } from "./mouth";
 import { PersonRenderer } from "./person-gl";
 import type { RealisticRenderer } from "./person-real";
 import type { FaceWeights } from "./person-gl";
-import { defaultPerson } from "./person-params";
+import { clampPerson, defaultPerson } from "./person-params";
 import type { PersonParams } from "./person-params";
 // Broski 3D engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
 // github.com/joeblau/broski (Shaders.metal, make-head.swift, PersonaGesture.swift, PersonaEngine.swift).
@@ -9,7 +14,7 @@ export type RGB = [number, number, number];
 export type ColorKey = "headStart" | "headMid" | "headEnd" | "neck" | "body" | "haze" | "eye" | "glow" | "bg";
 export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep";
 
-export type StyleId = "broski" | "glow" | "orb" | "clay" | "feelings" | "joystick" | "person";
+export type StyleId = "broski" | "visi" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor";
 /** 1.12.0: assistant / web / chat states (sticky, looping, combine with feelings). */
 export type AssistState = "loading" | "searching" | "thinking" | "enter" | "listening" | "speaking" | "typing" | "reading" | "done" | "error" | "offline" | "waiting";
 export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[] = [
@@ -75,12 +80,12 @@ const NEUTRAL: Record<NumKey, number> = {
   lidTop: 0, brow: 0, spikes: 0, dots: 0, swirl: 0, eyeY: 0, gap: 1, core: 0, dither: 0,
 };
 export const STYLES: StyleDef[] = [
-  { id: "broski", name: "Emily 3D", bodyMode: "3d",
-    blurb: "The real palette and head shape, with the SDF body extruded into a soft 3D torso.",
+  { id: "broski", name: "Gloss", bodyMode: "3d",
+    blurb: "Soft shading and glossy highlights give the gradient depth.",
     colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#fbfaf8" },
     nums: { shading: 0.5, gloss: 0.35, glowAmt: 0.75 } },
-  { id: "glow", name: "Blue glow", bodyMode: "3d",
-    blurb: "Dark mode: white-hot chin into deep blue, rim sheen, glowing eyes.",
+  { id: "visi", name: "Visi", bodyMode: "3d",
+    blurb: "Choose a Visi character, then try a feeling or open Chat.",
     colors: { s0: "#dbedff", s1: "#5c94ff", s2: "#295eff", s3: "#1f4ff5", s4: "#193deb", neck: "#1f57ff", throat: "#e0f0ff", body: "#0d2ed9", haze: "#0a2090", eye: "#ffffff", glow: "#cde6ff", bg: "#02030a" },
     nums: { dark: 1, shading: 0.25, gloss: 0.6, glowAmt: 0.95 } },
   { id: "clay", name: "Clay", bodyMode: "3d",
@@ -91,8 +96,8 @@ export const STYLES: StyleDef[] = [
     blurb: "After Josh Kim's take: ten moods, follows the cursor, melts into a ball when thinking or working.",
     colors: { s0: "#c8d640", s1: "#9bcd3c", s2: "#8fbf3a", s3: "#b4a15a", s4: "#9db83a", neck: "#9bcd3c", throat: "#e3ec9a", body: "#b4a15a", haze: "#cfe08a", eye: "#ffffff", glow: "#ffffff", bg: "#ffffff" },
     nums: { shading: 0.2, gloss: 0.15, glowAmt: 0.8 } },
-  { id: "joystick", name: "Joystick", bodyMode: "3d",
-    blurb: "After Alan's original: one joystick drives both the head and the body, on a rigid rig.",
+  { id: "joystick", name: "Flat", bodyMode: "3d",
+    blurb: "A smooth, even gradient with glowing eyes and no surface shine.",
     colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#ffffff" },
     nums: { shading: 0, gloss: 0, glowAmt: 0.75 } },
   { id: "orb", name: "Orb", bodyMode: "3d",
@@ -104,9 +109,14 @@ export const STYLES: StyleDef[] = [
 // 1.25.0 Person (Wayne, pt53u): a human head and shoulders you build like a game character. Its own renderer (src/person-gl.ts);
 // the colours here only set the backdrop.
 STYLES.push({ id: "person", name: "Person", bodyMode: "3d",
-  blurb: "A human head and shoulders you design: skin, face shape, eyes, brows, mouth, hair, glasses, hats and age. Stylized 3D, sharp at any zoom.",
+  blurb: "A human head and shoulders you design: skin, face shape, eyes, brows, mouth, hair, glasses, hats and age. Use Copy face to follow your head and shoulders.",
   colors: { s0: "#f0c8a8", s1: "#e8b896", s2: "#dfa57f", s3: "#d39566", s4: "#c18153", neck: "#dfa57f", throat: "#f0c8a8", body: "#79aee0", haze: "#a9c8ea", eye: "#ffffff", glow: "#ffffff", bg: "#eef0f2" },
   nums: { shading: 0.5, gloss: 0.3, glowAmt: 0 } });
+
+STYLES.push({ id: "visor", name: "Visor", bodyMode: "3d",
+  blurb: "A curved black glass face with twin lenses and a light display that reacts to expressions and speech.",
+  colors: { ...STYLES[0].colors, eye: "#f5faff", bg: "#e9e9e6" },
+  nums: { gloss: 0.82, glowAmt: 0.7 } });
 
 // Feeling looks: read off Josh Kim's "ten feelings" still; colours and eye shapes are approximations.
 const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, number>> }> = {
@@ -125,7 +135,6 @@ const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, nu
 export interface Swatch { name: string; colors: Partial<Record<ColorKey, string>> }
 export const SWATCHES: Swatch[] = [
   { name: "Sunrise", colors: { headStart: "#ffdb40", headMid: "#f7616e", headEnd: "#a187de", neck: "#ff8f38", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#fbfaf8" } },
-  { name: "Blue glow", colors: { headStart: "#dbedff", headMid: "#295eff", headEnd: "#193deb", neck: "#1f57ff", body: "#0d2ed9", haze: "#0a2090", eye: "#ffffff", glow: "#cde6ff", bg: "#02030a" } },
   { name: "Mint", colors: { headStart: "#e8ffd6", headMid: "#58d6b0", headEnd: "#2a8fbd", neck: "#7fe3c0", body: "#2f6f9f", haze: "#9ad6e8", eye: "#ffffff", glow: "#e6fff5", bg: "#eefaf6" } },
   { name: "Bubblegum", colors: { headStart: "#fff1a8", headMid: "#ff7ab8", headEnd: "#b86bff", neck: "#ffb0c8", body: "#ff7ab8", haze: "#ffd0ec", eye: "#ffffff", glow: "#ffe6f6", bg: "#fff3fa" } },
   { name: "Mono", colors: { headStart: "#f5f5f5", headMid: "#a8a8a8", headEnd: "#4a4a4a", neck: "#d0d0d0", body: "#6a6a6a", haze: "#9a9a9a", eye: "#ffb020", glow: "#ffd27a", bg: "#1b1b1b" } },
@@ -228,6 +237,21 @@ function headSurface(u: number, v: number): number[] {
   const depth = facing >= 0 ? 0.44 - 0.085 * jaw : 0.48 - 0.13 * jaw;
   return [0.41 * radius * Math.sin(phi), y, centerZ + depth * radius * facing];
 }
+// Taller, straighter temples and a rounded chin. The glass and the rear
+// housing share one continuous surface, even in profile.
+function visorSurface(u: number, v: number): number[] {
+  const y = -0.02 + 0.58 * Math.cos(Math.PI * u);
+  const phi = 2 * Math.PI * v, jaw = smooth(0.08, -0.58, y);
+  const h = y > 0.15 ? (y - 0.15) / 0.41 : (0.15 - y) / 0.75;
+  const radius = Math.sqrt(Math.max(0, 1 - Math.pow(h, y > 0.15 ? 2.12 : 3.35)));
+  const sn = Math.sin(phi), cs = Math.cos(phi);
+  const round = Math.pow(Math.abs(sn) ** 2.28 + Math.abs(cs) ** 2.28, -1 / 2.28);
+  return [
+    (0.367 - 0.046 * jaw) * radius * sn * round,
+    y,
+    -0.025 + 0.118 * jaw + (0.422 - 0.054 * jaw) * radius * cs * round,
+  ];
+}
 const K = 2.762; // head object units per block unit (headHeight 1.16 / 0.42)
 const BLOCK_Y0 = -0.02;
 function profileWidth(y: number, ax: number, ay: number, bx: number, by: number, sa: number, sb: number): number {
@@ -323,9 +347,9 @@ in vec3 vObj; in vec3 vNor; in vec3 vWorld; layout(location = 0) out vec4 outCol
 uniform mat4 uModel;
 uniform vec3 uCam; uniform vec3 uStops[5]; uniform vec3 uEyeC; uniform vec3 uGlowC;
 uniform vec4 uBlink; uniform vec4 uGaze; uniform vec4 uP1; uniform vec4 uP2; uniform vec4 uP3; uniform vec4 uLook; uniform vec4 uFx; uniform vec4 uFace;
-uniform vec4 uMouth; uniform vec4 uOrb; uniform vec4 uRing; uniform vec4 uTint; uniform vec4 uFx2; uniform float uMask;
+uniform vec4 uOrb; uniform vec4 uRing; uniform vec4 uTint; uniform vec4 uFx2; uniform float uMask;
 ` + LIGHTING + DITHER_FN + `
-float sdRoundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+${MOUTH_GLSL}
 float sdArc(vec2 p, float radius, float thickness, float halfAngle){
   p.x = abs(p.x); vec2 sc = vec2(sin(halfAngle), cos(halfAngle));
   float d = (sc.y * p.x > sc.x * p.y) ? length(p - sc * radius) : abs(length(p) - radius);
@@ -352,27 +376,10 @@ float eyeDist(vec2 p, float side, float blink, vec2 sc, float scale){
   float dS = sdArc(q + vec2(0.0, 0.05 * scale), 0.092 * scale, 0.0085 + 0.013 * uFace.y, 1.15 + 0.12 * uFace.y);
   return mix(d, dS, smoothstep(0.0, 1.0, smile));
 }
-// 1.12.0 mouth, 1.12.1: wider, thicker, lower (about 3/4 of the way from the top of the eyes to the chin).
-// Closed: a curved stroke (smile / frown). Talking: the stroke opens into a tall rounded "O",
-// bowed by the mood curve so a smile stays a smiling open mouth.
 float mouthDist(vec2 p){
   const float MY = -0.36;
   vec2 q = p - vec2(uGaze.x * 0.024, MY + uP3.x * 0.7 + uGaze.y * 0.016);
-  float w = uMouth.w, open = clamp(uMouth.y, 0.0, 1.0);
-  float xn = clamp(q.x / max(w, 1e-3), -1.0, 1.0);
-  float bow = uMouth.z * (1.0 - xn * xn);
-  float th = 0.012;
-  float ws = w * (1.0 - 0.30 * open);
-  vec2 qc = q; qc.y += bow * 0.062 * (1.0 - 0.35 * open);
-  float dClosed = sdRoundBox(qc, vec2(w, th), th * 0.98);
-  // open shape: a rounded box whose corner radius is its half-height (round ends), bowed by the curve.
-  // The mouth opens downward from the closed stroke; the upper lip lifts a little.
-  float hO = th + 0.074 * open;
-  float cy = -0.30 * (hO - th) + bow * 0.030;
-  vec2 qo = q - vec2(0.0, cy);
-  qo.y += bow * 0.036;
-  float dOpen = sdRoundBox(qo, vec2(ws, hO), hO * 0.98);
-  return mix(dClosed, dOpen, smoothstep(0.0, 0.30, open));
+  return mouthShape(q);
 }
 vec3 ramp5(float t){
   vec3 c = uStops[0];
@@ -677,6 +684,8 @@ const FACES: Record<Axis, FacePose> = {
   neutral: face({ w: 0 }),
 };
 const FACE_KEYS: (keyof FacePose)[] = ["w", "smile", "squint", "slant", "halfMoon", "lidTop", "brow", "elw", "elh", "erw", "erh", "eyeScale", "lookX", "lookY", "lookW", "pitch", "roll", "slowBlink", "droop", "lean", "lift", "bounce", "yaw"];
+// Keep the chin tucked without the graphic styles' big forward lunge.
+const PERSON_ANGER = { ...FACES.anger, pitch: -2.4 * deg2, lean: 0.04 };
 
 class Prog {
   p: WebGLProgram; locs = new Map<string, WebGLUniformLocation | null>(); gl: WebGL2RenderingContext;
@@ -721,20 +730,23 @@ function copyLook(l: Look): Look {
 
 export class BroskiScene {
   canvas: HTMLCanvasElement; gl: WebGL2RenderingContext;
-  styleId: StyleId = "feelings"; feeling: FeelingId = "calm"; meltOnThinking = true;
+  styleId: StyleId = "broski"; feeling: FeelingId = "calm"; meltOnThinking = true;
   onChange: (() => void) | null = null;
   /** Called at the end of every rendered frame (the WebGL buffer is still readable here). */
   onFrame: (() => void) | null = null;
   private head: Prog; private body: Prog; private flat: Prog;
+  private visor?: { head: Prog; body: Prog; mesh: GpuMesh };
   private headMesh: GpuMesh; private bodyMesh: GpuMesh;
   private cur: Look; private tgt: Look;
   private raf = 0; private last = 0; private disposed = false;
   /** 1.25.4 picture-in-picture: the window whose requestAnimationFrame and devicePixelRatio drive the loop (the PiP window while the stage lives there). */
   private frameWin: Window = window;
   /** Called synchronously right after each frame is drawn, while the WebGL drawing buffer is still valid (used to copy frames for video PiP). */
+  onClipFrame: (() => void) | null = null;
   onDrawn: (() => void) | null = null;
   private time = 0; private clips: { g: GestureId; start: number }[] = []; private asleep = false; private sleepStart = 0;
   private target: [number, number] | null = null; private targetSetAt = 0; private attention = "idle";
+  private eyeContact = 0;
   private nextBlink = 1.5; private nextSaccade = 0.8; private saccade: [number, number] = [0, 0];
   private sp = { eyeX: new Spring(), eyeY: new Spring(), yaw: new Spring(), pitch: new Spring(), roll: new Spring(), lift: new Spring(), lean: new Spring(), body: new Spring(), ox: new Spring(), oy: new Spring(), bx: new Spring(), leanB: new Spring(), smile: new Spring(), squint: new Spring(), eyeScale: new Spring(1), glow: new Spring(0.75), melt: new Spring(0), moodLook: new Spring(0) };
   move: [number, number] = [0, 0];
@@ -745,17 +757,37 @@ export class BroskiScene {
   private baseAnchor = { y: 0, unit: 100 };
   private frameRegion: { top: number; bottom: number } | null = null;
   private frameMaxScale = 1;
+  private sideInset = 0;
+  private sideShift = 0;
+  setSideInset(width: number, immediate: boolean): void {
+    this.sideInset = width;
+    if (immediate) this.sideShift = width;
+  }
   private faceId: Axis = "neutral";
   private mix: Partial<Record<FeelingId, number>> | null = null; private mixFace: FacePose | null = null;
   private faceCur: FacePose = { ...NEUTRAL_FACE };
   // 1.12.0 mouth + assistant states
-  mouthOn = false; assist: AssistState | null = null; bgOn = false;
+  private mouthPreference = false;
+  get mouthOn(): boolean { return this.styleId === "person" || this.mouthPreference; }
+  material = { layer: 0, previous: 0, start: 0 };
+  setMaterial(layer: number, sweep = false): void {
+    this.material = { layer, previous: sweep ? this.material.layer : layer, start: this.time };
+  }
+  assist: AssistState | null = null; bgOn = false;
   private stateStart = 0; private talkUntil = 0; private voiceLevel: number | null = null;
+  private shoulders: { roll: number; x: number } | null = null;
+  private torsoRoll = new Spring();
+  private torsoX = new Spring();
+  setShoulders(pose: { roll: number; x: number } | null): void { this.shoulders = pose; }
   private track: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number } | null = null; private trackW = 0;
   private fx = { eyeVis: 1, dim: 1, tint: [1, 1, 1, 0] as number[], orb: [0, 0.24, 0.05, 0] as number[], ring: [0, -0.03, 0.13, 0] as number[], ringA: 0, mouthVis: 0, mouthOpen: 0, mouthCurve: 0.3, mouthW: 0.05 };
   /** 1.22.8: Chat voice commands. A look-direction override that expires, and eyes held shut until opened. */
   private lookHold: [number, number] | null = null; private lookHoldUntil = 0; eyesClosed = false;
   holdLook(x: number | null, y = 0, seconds = 6): void { if (x === null) { this.lookHold = null; return; } this.lookHold = [x, y]; this.lookHoldUntil = this.time + seconds; }
+  visiGaze(): [number, number] | null {
+    if (this.track) return [this.track.yaw, this.track.pitch];
+    return this.attention === "joystick" ? this.target : this.lookHold;
+  }
   getLookHold(): [number, number] | null { return this.lookHold; }
   setEyesClosed(on: boolean): void { this.eyesClosed = on; }
   blinkHold = false; // Emote with me: no random blinks while a mood shows or a clip records
@@ -805,7 +837,7 @@ export class BroskiScene {
     this.bodyMesh = this.upload(gridMesh(90, 72, bodySurface, false, false, false));
     this.cur = makeLook(STYLES[0]); this.tgt = copyLook(this.cur);
     this.faceId = FEELING_FACE[this.feeling]; // 1.10.0: start on the calm face so the selected Calm token matches
-    this.setStyle(this.styleId);   // 1.7.1: default style (Feelings) unless overridden by URL or saved choice
+    this.setStyle(this.styleId);
     this.bindInput();
     this.last = performance.now();
     const loop = (now: number): void => {
@@ -838,6 +870,9 @@ export class BroskiScene {
 
   // ----- public API -----
   setStyle(id: StyleId): void {
+    this.releaseAngry();
+    this.canvas.removeAttribute("data-loading-person");
+    if (id !== "person") this.setMaterial(0);
     this.styleId = id;
     const def = STYLES.find((s) => s.id === id)!;
     const t = makeLook(def);
@@ -901,23 +936,37 @@ export class BroskiScene {
     if (!document.body.classList.contains("emote-on")) { this.faceId = FEELING_FACE[f]; this.angryHoldUntil = -1; }
     this.onChange?.();
   }
-  setMouth(on: boolean): void { this.mouthOn = on; this.onChange?.(); }
+  setMouth(on: boolean): void { this.mouthPreference = on; this.onChange?.(); }
   /** 1.13.0 camera mimic: head angles in radians (Broski's frame, already mirrored), eye blinks and jaw 0..1. null releases. */
   setTracking(t: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number } | null): void {
+    if (!t) this.setShoulders(null);
     this.track = t ? { ...t } : null;
     if (t && this.asleep) this.asleep = false;
   }
   isTracking(): boolean { return this.track !== null; }
   /** 1.25.13 Copy face: calibrated ARKit-style weights (0..1, already mirrored) that drive the face directly, over the feelings mix. null releases. */
   private raw: Record<string, number> | null = null;
-  setRawFace(w: Record<string, number> | null): void { this.raw = w ? { ...w } : null; }
+  setRawFace(w: Record<string, number> | null, elapsedMs = 0): void {
+    const face = w ? { ...w } : null;
+    if (this.styleId === "person" && face?.jawOpen !== undefined && this.raw?.jawOpen !== undefined) {
+      face.jawOpen = steadyJaw(face.jawOpen, this.raw.jawOpen, elapsedMs);
+    }
+    this.raw = face;
+  }
   rawFace(): Record<string, number> | null { return this.raw ? { ...this.raw } : null; }
   /** Flap the mouth for a short while (Emote with me typing and playback). */
   talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
   /** 1.19.0: drive the mouth from real audio. level 0..1 follows the voice loudness; null returns to the built-in lip-flap. */
   setVoiceLevel(level: number | null): void { this.voiceLevel = level === null ? null : Math.max(0, Math.min(1, level)); }
   /** 1.19.1: pull the voice loudness inside the render frame (no extra frame of delay between the sound and the mouth). */
-  private voiceSrc: (() => number) | null = null;
+  private voiceSrc: VoiceSampler | null = null;
+  private heardAt = -Infinity;
+  // React once when speech is confirmed, before a transcript or reply arrives.
+  acknowledgeSpeech(): void {
+    if (this.styleId !== "person" || this.assist !== "listening" || this.time - this.heardAt < 2.4 ||
+        this.track || this.asleep || this.debugStill || this.clips.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this.heardAt = this.time;
+  }
   setVoiceSource(fn: (() => number) | null): void { this.voiceSrc = fn; if (!fn) this.voiceLevel = null; }
   isTalking(): boolean { return this.talkUntil > this.time || this.assist === "speaking"; }
   setAssist(s: AssistState | null): void {
@@ -928,8 +977,8 @@ export class BroskiScene {
   mouthState(): { vis: number; open: number; curve: number } { return { vis: this.fx.mouthVis, open: this.fx.mouthOpen, curve: this.fx.mouthCurve }; }
   fxState(): { eyeVis: number; dim: number; tint: number; orb: number; ring: number } { return { eyeVis: this.fx.eyeVis, dim: this.fx.dim, tint: this.fx.tint[3], orb: this.fx.orb[3], ring: this.fx.ring[3] }; }
   /** Set the sustained face used by Emote with me (null = neutral). Blends smoothly. */
-  setFace(id: Axis | null): void { this.faceId = id ?? "neutral"; }
-  faceState(): FacePose & { id: Axis } { return { ...this.faceCur, id: this.faceId }; }
+  setFace(id: Axis | null): void { this.releaseAngry(); this.faceId = id ?? "neutral"; }
+  faceState(): FacePose & { id: Axis } { return { ...this.faceCur, id: this.angryActive ? "anger" : this.faceId }; }
   getColors(): Record<ColorKey, string> {
     const c = this.tgt.c;
     return { headStart: rgbToHex(c.s0), headMid: rgbToHex(c.s2), headEnd: rgbToHex(c.s4), neck: rgbToHex(c.neck), body: rgbToHex(c.body), haze: rgbToHex(c.haze), eye: rgbToHex(c.eye), glow: rgbToHex(c.glow), bg: rgbToHex(c.bg) };
@@ -954,13 +1003,22 @@ export class BroskiScene {
   getNum(k: "shading" | "glowAmt" | "gloss"): number { return this.tgt.n[k]; }
   setNum(k: "shading" | "glowAmt" | "gloss", v: number): void { this.tgt.n[k] = v; this.cur.n[k] = v; }
   private angryHoldUntil = -1;
-  /** Diamond "Angry": hold the strong angry face for a few seconds (ignored while Emote with me drives the face). */
-  holdAngry(seconds = 3.2): void {
+  // A quick expression temporarily covers the chosen mood without changing it.
+  private get angryActive(): boolean {
+    return this.angryHoldUntil > 0 && performance.now() / 1000 < this.angryHoldUntil;
+  }
+  releaseAngry(): void { this.angryHoldUntil = -1; }
+  holdAngry(seconds = 1.5): void {
     if (document.body.classList.contains("emote-on")) return;
-    this.angryHoldUntil = performance.now() / 1000 + seconds; this.faceId = "anger"; this.mix = null; this.mixFace = null;
+    this.angryHoldUntil = performance.now() / 1000 + seconds;
   }
   perform(g: GestureId): void {
-    if (g === "angry") { this.holdAngry(); return; }   // 1.25.10: "angry" is a held face, not a timed clip (perform("angry") used to stop the frame loop)
+    if (g === "angry" && !this.asleep) {
+      if (this.angryActive) this.releaseAngry();
+      else this.holdAngry();
+      return;
+    }
+    this.releaseAngry();
     if (g === "sleep") { if (this.asleep) this.wake(); else { this.clips = []; this.asleep = true; this.sleepStart = this.time; } return; }
     if (this.asleep) { this.wake(); return; }
     this.clips = this.clips.filter((c) => c.g !== g); this.clips.push({ g, start: this.time });
@@ -982,7 +1040,12 @@ export class BroskiScene {
   runTask(seconds: number): void { this.taskUntil = this.time + seconds; }
   meltAmount(): number { return this.sp.melt.value; }
   joystick(x: number, y: number): void { this.attend([x, y], "joystick"); }
-  activeGestures(): string[] { const out: string[] = this.clips.map((c) => c.g); if (this.asleep) out.push("sleep"); return out; }
+  activeGestures(): string[] {
+    const out: string[] = this.clips.map((c) => c.g);
+    if (this.asleep) out.push("sleep");
+    if (this.angryActive) out.push("angry");
+    return out;
+  }
   joystickRelease(): void { if (this.attention === "joystick") { this.target = null; this.attention = "idle"; } this.move = [0, 0]; }
   /** Debug/test hook: head turn and joystick body offset. */
   poseState(): { yaw: number; pitch: number; x: number; y: number } { return { yaw: this.pose.yaw, pitch: this.pose.pitch, x: this.pose.bx, y: 0 }; }
@@ -994,23 +1057,24 @@ export class BroskiScene {
   focusId: "full" | "face" | "eyes" | "mouth" = "full";
   private camT = { c: [0, -0.62, 0], t: [0, -0.62, 0] };
   private fw: FaceWeights = {};
-  setPerson(p: PersonParams, coarse = false): void { this.personP = { ...p }; this.personDirty = true; this.realDirty = true; this.personCoarse = coarse; this.onChange?.(); }
+  setPerson(p: PersonParams, coarse = false): void { this.personP = clampPerson(p); this.personDirty = true; this.realDirty = true; this.personCoarse = coarse; this.onChange?.(); }
   getPerson(): PersonParams { return { ...this.personP }; }
-  // 1.25.5 Realistic look: lazy-loaded module + assets, drawn once ready; the stylized renderer stays the fallback while it loads
-  private personReal = false; private realR: RealisticRenderer | null = null; private realLoading = false; private realDirty = true;
-  setPersonReal(on: boolean): void {
-    this.personReal = on; this.realDirty = true; this.onChange?.();
-  }
+  visi?: (width: number, height: number, voice: number | null, mouth: MouthFrame, pose: Pick<BroskiScene["pose"], "yaw" | "pitch" | "roll" | "blinkL" | "blinkR" | "smile">, frame: Float32Array) => void;
+  private realR: RealisticRenderer | null = null; private realLoading = false; private realDirty = true;
+  private realFailed = false;
   /** Fetches the realistic module only once Realistic is on and the Person style is actually drawn. */
+  preparePeople(): void {
+    if (!this.realR && !this.realLoading && !this.realFailed) this.loadReal(this.gl);
+  }
   private loadReal(gl: WebGL2RenderingContext): void {
     { this.realLoading = true;
       import("./person-real").then((m) => { this.realR = new m.RealisticRenderer(gl); this.realDirty = true; this.onChange?.(); })
-        .catch((e) => { console.warn("Realistic Person unavailable", e); (window as unknown as { __personReal?: unknown }).__personReal = { ready: false, error: String(e) }; })
+        .catch((e) => { this.realFailed = true; console.warn("Realistic Person unavailable", e); (window as unknown as { __personReal?: unknown }).__personReal = { ready: false, error: String(e) }; })
         .finally(() => { this.realLoading = false; }); }
   }
-  isPersonReal(): boolean { return this.personReal; }
-  private realActive(): boolean { return this.personReal && !!this.realR && this.realR.ready; }
-  personStats(): { builds: number; lastBuildMs: number; tris: number; coarse: boolean } | null { return this.personR ? { ...this.personR.stats } : null; }
+  isPersonReal(): boolean { return true; }
+  realActive(): boolean { return !!this.realR && this.realR.ready; }
+  personStats(): { builds: number; lastBuildMs: number; tris: number; coarse: boolean } | null { return this.realR ? { ...this.realR.stats } : null; }
   /** Shared face state: ARKit-style blendshape weights (plus gaze, mouth curve and width) built every frame from feelings, gestures,
    *  assistant states, lip-sync and camera mimic. The Person renderer reads only this. */
   faceWeights(): FaceWeights { return { ...this.fw }; }
@@ -1022,8 +1086,7 @@ export class BroskiScene {
     const pt = a ? (id === "eyes" ? a.eyes : id === "mouth" ? a.mouth : a.face) : [0, 0, 0.4];
     const w = [pt[0] * hs, -0.45 + (pt[1] + 0.45) * hs, pt[2] * hs];
     this.camT.t = [0, w[1], id === "face" ? 0 : w[2] * 0.5];
-    { const asp0 = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); this.camT.t[0] = id === "eyes" && asp0 < 0.8 ? -0.1 * hs : 0; }   // 1.25.10: phones keep the style rail on the left; nudge the Eyes view right so the left eye clears it
-    this.cam.tYaw = 0; this.cam.tPitch = id === "mouth" ? -0.02 : 0.02; this.cam.tDist = id === "face" ? 2.3 : id === "eyes" ? 1.25 : 1.35;
+    this.cam.tYaw = 0; this.cam.tPitch = id === "mouth" ? -0.02 : 0.02; this.cam.tDist = id === "face" ? 2.85 : id === "eyes" ? 1.25 : 1.35;
     // 1.25.10: on narrow portrait screens the horizontal field is small, so the Eyes zoom cropped one eye off the side. Pull back until
     // both eyes plus the outer corners fit with a margin (about 0.5 world units across, scaled with the head).
     if (id === "eyes" || id === "mouth") { const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight); const need = (id === "eyes" ? 0.95 : 0.6) * hs; this.cam.tDist = Math.max(this.cam.tDist, need / (2 * Math.tan((17 * Math.PI) / 180) * asp)); }
@@ -1075,9 +1138,13 @@ export class BroskiScene {
     const lid = mixF(L.n.lidTop, fc.lidTop), half = mixF(L.n.halfMoon, fc.halfMoon), brow = mixF(L.n.brow, fc.brow), slant = mixF(L.n.slant, fc.slant);
     const wideL = c01((elh - 1) / 0.9 + (es - 1) * 2.6), wideR = c01((erh - 1) / 0.9 + (es - 1) * 2.6);
     const hide = c01((1 - F.eyeVis) * 1.1);
+    // The human lid morph closes much farther than the graphic styles at rest.
+    const restingLid = this.styleId === "person"
+      ? Math.max(lid * 0.14, brow * (this.personP.eyeShape === 0 ? 0.15 : 0.085))
+      : lid * 0.6;
     const droop = fc.droop * w;
     this.fw = {
-      eyeBlinkLeft: c01(Math.max(p.blinkL, lid * 0.6, hide)), eyeBlinkRight: c01(Math.max(p.blinkR, lid * 0.6, hide)),
+      eyeBlinkLeft: c01(Math.max(p.blinkL, restingLid, hide)), eyeBlinkRight: c01(Math.max(p.blinkR, restingLid, hide)),
       eyeSquintLeft: c01(Math.max(p.squint, brow * 0.45)), eyeSquintRight: c01(Math.max(p.squint, brow * 0.45)),
       eyeWideLeft: wideL, eyeWideRight: wideR,
       cheekSquintLeft: c01(Math.max(half * 0.85, p.smile * 0.5)), cheekSquintRight: c01(Math.max(half * 0.85, p.smile * 0.5)),
@@ -1089,6 +1156,27 @@ export class BroskiScene {
       jawOpen: c01(F.mouthOpen), noseSneerLeft: c01(brow * 0.5), noseSneerRight: c01(brow * 0.5),
       eyeLookX: p.eye[0], eyeLookY: p.eye[1], eyeSlant: slant, mouthCurve: F.mouthCurve, mouthWidth: F.mouthW,
     };
+    // A spoken consonant and a surprised face should not compete for the jaw.
+    const person = this.styleId === "person";
+    const preview = person && !this.voiceSrc && this.voiceLevel === null && this.isTalking() && !this.track;
+    const lips = this.voiceSrc?.lips ?? (preview ? exampleSpeech(this.time - this.stateStart) : undefined);
+    if (person && this.voiceLevel !== null && !lips) {
+      // During speech gaps let the jaw return to rest, even with a wide-eyed mood.
+      this.fw.jawOpen = Math.min(this.fw.jawOpen, this.voiceLevel) * 0.48;
+      this.fw.mouthWidth = .105;
+    }
+    if (person && this.faceId === "unsure" && !this.mixFace && !this.angryActive) {
+      this.fw.browOuterUpLeft = Math.max(this.fw.browOuterUpLeft, 0.54 * w);
+      this.fw.mouthFrownRight = Math.max(this.fw.mouthFrownRight, 0.36 * w);
+    }
+    if (lips) {
+      // Jaw rotation, a lip seal (m/b/p), and rounding have separate limits.
+      this.fw.jawOpen = person ? Math.min(lips.jaw * .52, .52 * (1 - lips.press)) : lips.jaw;
+      if (person) this.fw.mouthWidth = 0.105;
+      this.fw.mouthPucker = lips.round;
+      this.fw.mouthStretch = person ? lips.stretch * (1 - lips.round) : lips.stretch;
+      this.fw.lipPress = lips.press;
+    }
     // 1.25.13: with Copy face on, the user's own calibrated blendshapes replace the canned feeling pose key by key (any Person face, either look).
     // Blinks keep the max of both so the idle blink still shows; the talking jaw keeps the larger opening.
     const R = this.raw, tw = this.trackW;
@@ -1198,12 +1286,29 @@ export class BroskiScene {
       this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
     }
     if (!still && time >= this.nextSaccade) { this.saccade = [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.36]; this.nextSaccade = time + 0.6 + Math.random() * 1.8; }
-    if (this.angryHoldUntil > 0 && performance.now() / 1000 >= this.angryHoldUntil) { this.angryHoldUntil = -1; if (!document.body.classList.contains("emote-on") && this.faceId === "anger") this.faceId = FEELING_FACE[this.feeling]; }
-    const fT = this.mixFace ?? FACES[this.faceId]; const fc = this.faceCur; const fk = 1 - Math.exp(-dt * 14);
+    const faceTarget = this.angryActive ? FACES.anger : this.mixFace ?? FACES[this.faceId];
+    const fT = this.styleId === "person" && faceTarget === FACES.anger ? PERSON_ANGER : faceTarget;
+    const fc = this.faceCur; const fk = 1 - Math.exp(-dt * 14);
     for (const key of FACE_KEYS) fc[key] += (fT[key] - fc[key]) * fk;
     const fw = fc.w;
     if (fc.lookW > 0.001) look = [look[0] + (fc.lookX - look[0]) * fc.lookW, look[1] + (fc.lookY - look[1]) * fc.lookW];
     if (fc.slowBlink > 0.05) { const cyc = (time % 3.4) / 1.1; if (cyc < 1) { const sb = Math.sin(Math.PI * cyc) * fc.slowBlink; d.blinkL = Math.max(d.blinkL, sb); d.blinkR = Math.max(d.blinkR, sb); } }
+    if (this.styleId === "person" && !still && !this.track && !this.asleep && !this.clips.length && !this.target && !this.uiFace) {
+      const listening = this.assist === "listening";
+      d.pitch += deg * (0.45 * Math.sin(time * 1.52) + 0.27 * Math.sin(time * 0.83));
+      d.yaw += deg * 0.65 * Math.sin(time * 0.94);
+      if (listening) d.lean += 0.035;
+    }
+    // A directed look always wins over automatic attention.
+    const contact = this.styleId === "person" && !this.track && !this.target && !this.lookHold &&
+      !this.asleep && !still && !d.look && !this.debugPose;
+    // Steady the automatic gaze during a scowl. Deliberate turns still win.
+    if (contact && fc.brow > 0.001) {
+      const drift = 1 - 0.82 * fc.brow;
+      look = [look[0] * drift, look[1] * drift];
+    }
+    const focus = contact ? (1 - fc.lookW) * (this.assist === "listening" ? 1 : 0.90 + 0.1 * fc.brow) : 0;
+    this.eyeContact += (focus - this.eyeContact) * (1 - Math.exp(-dt * (contact ? 8 : 22)));
     const headYaw = Math.max(-35 * deg, Math.min(35 * deg, look[0] * 34 * deg + fc.yaw)) + d.yaw, headPitch = Math.max(-20 * deg, Math.min(20 * deg, Math.max(-20 * deg, Math.min(20 * deg, look[1] * 20 * deg)) + fc.pitch)) + d.pitch;
     const headRoll = -look[0] * 4 * deg + d.roll + (still ? 0 : Math.sin(time * 0.5) * 1.2 * deg) + fc.roll;
     const sac = (this.target ? 0.3 : 1) * (this.lookHold ? 0.15 : 1) * (1 - 0.7 * fc.lookW) * (1 - 0.8 * this.uiW);
@@ -1213,6 +1318,9 @@ export class BroskiScene {
     p.eye = [s.eyeX.step(eye[0], dt, 18), s.eyeY.step(eye[1], dt, 18)];
     this.trackW += ((this.track ? 1 : 0) - this.trackW) * (1 - Math.exp(-dt * 6));
     const TR = this.track, tw = this.trackW;
+    const torso = this.styleId === "person" && TR ? this.shoulders : null;
+    this.torsoRoll.step(torso?.roll ?? 0, dt, 14);
+    this.torsoX.step(torso?.x ?? 0, dt, 14);
     const cl = (v: number, m: number): number => Math.max(-m, Math.min(m, v));
     const tY = TR ? headYaw + (cl(TR.yaw, 40 * deg) + d.yaw - headYaw) * tw : headYaw;
     const tP = TR ? headPitch + (cl(TR.pitch, 25 * deg) + d.pitch - headPitch) * tw : headPitch;
@@ -1244,7 +1352,11 @@ export class BroskiScene {
       F.mouthCurve += (curveT - F.mouthCurve) * kf(9);
       const surpriseOpen = Math.max(0, (fc.eyeScale - 1) * fc.w * 2.2, d.eyeScale * 1.6);
       const flap = this.voiceLevel !== null ? this.voiceLevel : talking ? 0.12 + 0.88 * Math.abs(Math.sin(time * 12.5)) * (0.6 + 0.4 * Math.sin(time * 4.1 + 0.7)) : 0;
-      const openT = Math.min(1, Math.max(flap, Math.min(0.8, surpriseOpen), this.track ? Math.min(1, this.track.jaw * 1.25) : 0));
+      // People already gets the calibrated lip gap in jawOpen. Feeding it
+      // through the slower generic mouth too kept the jaw open after speech.
+      const directJaw = this.styleId === "person" && this.raw?.jawOpen !== undefined;
+      const tracked = directJaw ? 0 : (this.track?.jaw ?? 0) * 1.25;
+      const openT = Math.min(1, Math.max(flap, Math.min(0.8, surpriseOpen), tracked));
       F.mouthOpen += (openT - F.mouthOpen) * kf(talking ? 32 : 10);
       const wT = 0.105 + 0.013 * p.smile - 0.013 * Math.min(1, surpriseOpen);
       F.mouthW += (wT - F.mouthW) * kf(10);
@@ -1279,9 +1391,21 @@ export class BroskiScene {
         const c = (st % 2.8) / 2.8; const nod = c < 0.32 ? Math.sin(c / 0.32 * Math.PI * 2) * Math.sin(c / 0.32 * Math.PI) : 0;
         add({ smile: 0.62, pitch: -6 * deg * nod + 3 * deg, lean: 0.045, eyeScale: 0.05, glow: 0.25 }); curve = 0.15; break;
       }
-      case "listening":
-        add({ lean: 0.085, roll: 7 * deg, eyeScale: 0.09, glow: 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(time * 4)), pitch: 2 * deg }); break;
+      case "listening": {
+        if (this.styleId === "person") {
+          const since = time - this.heardAt;
+          const nod = since < .72 && !this.track && !this.target && !this.lookHold && !this.clips.length ?
+            Math.sin(Math.PI * since / .72) ** 2 : 0;
+          add({ lean: .036 + .024 * nod, roll: 1.2 * deg, pitch: deg * (.65 - 3.8 * nod) });
+        } else add({ lean: 0.085, roll: 7 * deg, eyeScale: 0.09, glow: 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(time * 4)), pitch: 2 * deg });
+        break;
+      }
       case "speaking":
+        if (this.styleId === "person") {
+          const accent = this.voiceLevel ?? exampleSpeech(st).jaw;
+          add({ pitch: deg * (1.3 * Math.sin(st * 3.6) - 1.7 * accent), roll: 1.35 * deg * Math.sin(st * 1.73), yaw: deg * 1.1 * Math.sin(st * 2.2) });
+          break;
+        }
         add({ pitch: 2.4 * deg * Math.sin(time * 7.3) + 2 * deg, roll: 2.5 * deg * Math.sin(time * 1.3), glow: 0.12 + 0.18 * Math.abs(Math.sin(time * 6.2)), smile: 0.15 }); break;
       case "typing":
         add({ look: [-0.12, -0.6], lookW: 0.88, pitch: -5 * deg, lift: 0.004 * Math.abs(Math.sin(time * 13)), roll: 1.5 * deg * Math.sin(time * 9) }); break;
@@ -1348,11 +1472,22 @@ export class BroskiScene {
     cam.yaw += (cam.tYaw - cam.yaw) * kk; cam.pitch += (cam.tPitch - cam.pitch) * kk; cam.dist += (cam.tDist - cam.dist) * kk;
     { const T = this.camT; for (let i = 0; i < 3; i++) T.c[i] += (T.t[i] - T.c[i]) * kk; }
     const target = this.camT.c;
-    const eyePos = [target[0] + cam.dist * Math.sin(cam.yaw) * Math.cos(cam.pitch), target[1] + cam.dist * Math.sin(cam.pitch), target[2] + cam.dist * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
+    // A longer portrait lens reduces the close-up distortion of the nose and jaw.
+    const lens = this.styleId === "person" ? 1.32 : 1;
+    const distance = cam.dist * lens;
+    const eyePos = [target[0] + distance * Math.sin(cam.yaw) * Math.cos(cam.pitch), target[1] + distance * Math.sin(cam.pitch), target[2] + distance * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
     const view = lookAt(eyePos, target);
-    const proj = perspective((34 * Math.PI) / 180, W / H, Math.min(0.1, cam.dist * 0.04), 60);
+    const proj = perspective(2 * Math.atan(Math.tan(17 * Math.PI / 180) / lens), W / H, Math.min(0.1, cam.dist * 0.04), 60);
     const vpRaw = mul(proj, view);
     let tS = 1, tY = 0;
+    // Keep the eyes near the upper third in landscape. Ease back to full
+    // framing for narrow screens, manual zoom and the editor's focus views.
+    if (this.styleId === "person" && !this.frameRegion && this.focusId === "full" && !this.debugPose) {
+      const c01 = (x: number): number => Math.max(0, Math.min(1, x));
+      const crop = c01((W / H - 0.62) / 0.48) * c01((cam.dist - 3) / 2.2);
+      tS += 0.42 * crop;
+      tY -= 0.37 * crop;
+    }
     if (this.frameRegion) {
       const bq = xform(vpRaw, 0, -0.02, 0), bq1 = xform(vpRaw, 0, 0.98, 0);
       const by = (1 - (bq[1] / bq[3] * 0.5 + 0.5)) * H, bunit = Math.abs((1 - (bq1[1] / bq1[3] * 0.5 + 0.5)) * H - by) * K;
@@ -1369,13 +1504,30 @@ export class BroskiScene {
     }
     this.fr.s += (tS - this.fr.s) * kk; this.fr.y += (tY - this.fr.y) * kk;
     const F = ident(); F[0] = this.fr.s; F[5] = this.fr.s; F[13] = this.fr.y;
+    // Shift the projection, keeping the backdrop and input canvas full width.
+    this.sideShift += (this.sideInset - this.sideShift) * (1 - Math.exp(-dt * 19));
+    F[12] = -this.sideShift / cw;
     const vp = mul(F, vpRaw);
     const p = this.pose; const L = this.cur;
     const pivot = [0, -0.42, -0.05];
     // Rigid body: small whole-body translate + lean of a few degrees around the base. Shared by the head, so the neck joint never opens.
-    const bodyM = mul(translate(p.bx, 0, 0), mul(translate(0, -2.0, 0), mul(rotZ(-p.leanB), translate(0, 2.0, 0))));
-    const rot = mul(mul(rotY(p.yaw), rotX(-p.pitch)), rotZ(p.roll));
-    const model = mul(mul(bodyM, translate(0, p.lift, p.lean)), mul(translate(pivot[0], pivot[1], pivot[2]), mul(rot, translate(-pivot[0], -pivot[1], -pivot[2]))));
+    const people = this.styleId === "person" && !this.debugPose;
+    const shoulderRoll = people ? this.torsoRoll.value : 0;
+    const bodyM = mul(translate(p.bx + (people ? this.torsoX.value : 0), 0, 0), mul(translate(0, -2.0, 0), mul(rotZ(-p.leanB), translate(0, 2.0, 0))));
+    let torsoM = bodyM, model: M4;
+    if (this.styleId === "person") {
+      // Hair, eyes and glasses share the skull transform even on a tilted torso.
+      const n = neckPose(p, shoulderRoll);
+      const base = mul(bodyM, translate(0, neckBase.y + n.lift, neckBase.z + n.lean));
+      const collar = mul(base, mul(rotZ(shoulderRoll), rotY(n.torsoYaw)));
+      torsoM = mul(collar, translate(0, -neckBase.y, -neckBase.z));
+      const joint = mul(collar, translate(n.x, n.y, n.z));
+      const turn = mul(mul(rotY(n.yaw), rotX(-n.pitch)), rotZ(n.roll));
+      model = mul(joint, mul(turn, translate(0, -skullBase.y, -skullBase.z)));
+    } else {
+      const rot = mul(mul(rotY(p.yaw), rotX(-p.pitch)), rotZ(p.roll));
+      model = mul(mul(bodyM, translate(0, p.lift, p.lean)), mul(translate(pivot[0], pivot[1], pivot[2]), mul(rot, translate(-pivot[0], -pivot[1], -pivot[2]))));
+    }
     const neckW = xform(model, 0, -0.2, 0.02);
     const proj2px = (x: number, y: number, z: number): number[] => { const q = xform(vp, x, y, z); return [(q[0] / q[3] * 0.5 + 0.5) * W, (1 - (q[1] / q[3] * 0.5 + 0.5)) * H]; };
     const a0 = proj2px(0, -0.02, 0), a1 = proj2px(0, 0.98, 0);
@@ -1401,26 +1553,37 @@ export class BroskiScene {
       gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
-    if (this.styleId === "person") {
-      if (this.personReal && !this.realR && !this.realLoading) this.loadReal(gl);
-      if (this.personReal && this.realR && this.realDirty) { this.realR.setParams(this.personP); this.realDirty = false; }
+    if (this.styleId === "visi") {
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      this.visi?.(useFbo ? rw : W, useFbo ? rh : H, this.voiceLevel, this.fx, p, F);
+    } else if (this.styleId === "person") {
+      this.preparePeople();
+      if (this.realR && this.realDirty) { this.realR.setParams(this.personP); this.realDirty = false; }
       const useReal = this.realActive();
+      const fallback = this.realFailed || !!this.realR?.state.error;
+      this.canvas.toggleAttribute("data-loading-person", !useReal && !fallback);
       if (!this.personR) this.personR = new PersonRenderer(gl);
-      const needAcc = useReal && this.personP.glasses > 0;   // 1.25.9: glasses refit onto the realistic head; hats are Stylized only for now
-      if (this.personDirty && (!useReal || needAcc)) { this.personR.setParams(useReal ? { ...this.personP, hat: 0 } : this.personP, this.personCoarse); this.personDirty = false; }
+      const needAcc = useReal && (this.personP.glasses > 0 || this.personP.hat > 0);
+      if (this.personDirty && (fallback || needAcc)) { this.personR.setParams(this.personP, this.personCoarse); this.personDirty = false; }
       const rotL = (v: number[]): number[] => { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch * 0.5), sp = Math.sin(cam.pitch * 0.5);
         const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; const x = v[0] * cy + z1 * sy, z = -v[0] * sy + z1 * cy; const l = Math.hypot(x, y1, z); return [x / l, y1 / l, z / l]; };
       const FX = this.fx;
-      const PF = { vp, cam: eyePos, model, bodyM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
-        lights: [rotL([-0.5, 0.55, 0.72]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
+      const PF = { material: this.material, orbit: cam, contact: this.debugPose ? 0 : this.eyeContact, vp, cam: eyePos, model, bodyM: torsoM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
+        lights: [rotL([-0.72, 0.46, 0.64]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
       if (useReal) {
         this.realR!.draw(PF);
         const st = needAcc ? this.personR.accShape() : null; const am = st ? this.realR!.accMatrix(model, st) : null;
         if (am) this.personR.draw(PF, am);
-      } else this.personR.draw(PF);
+      } else if (fallback) this.personR.draw(PF);
     } else {
+    // Compile the extra materials only when this look is first requested.
+    const visor = this.styleId === "visor" ? (this.visor ??= {
+      head: new Prog(gl, HEAD_VS, VISOR_FS),
+      body: new Prog(gl, BODY_VS, VISOR_BODY_FS),
+      mesh: this.upload(gridMesh(104, 144, visorSurface, true, true, true)),
+    }) : null;
     if (this.bodyMode() === "3d") {
-      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); const b = this.body; b.use();
+      gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); const b = visor?.body ?? this.body; b.use();
       b.m4("uVP", vp); b.v3("uCam", eyePos); b.m4("uBodyM", bodyM);
       b.v4("uMotion", neckW[0], neckW[2] - 0.02, p.bodyShift, p.breath); b.f("uMelt", melt);
       b.v3("uHeadRot", [p.yaw, p.pitch, p.roll]); b.v3("uHeadT", [0, p.lift, p.lean]); b.v3("uPivot", pivot);
@@ -1431,7 +1594,7 @@ export class BroskiScene {
       gl.bindVertexArray(this.bodyMesh.vao); gl.drawElements(gl.TRIANGLES, this.bodyMesh.count, gl.UNSIGNED_INT, 0);
     }
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
-    const h = this.head; h.use();
+    const h = visor?.head ?? this.head; h.use();
     h.m4("uVP", vp); h.m4("uModel", model); h.v3("uCam", eyePos); h.f("uTime", this.debugPose ? 7.3 : this.time);
     gl.uniform3fv(h.l("uStops"), this.stopsArr());
     h.v3("uEyeC", L.c.eye); h.v3("uGlowC", L.c.glow);
@@ -1451,7 +1614,8 @@ export class BroskiScene {
     h.v4("uRing", FX.ring[0], FX.ring[1], FX.ring[2], FX.ring[3]);
     h.v4("uTint", FX.tint[0], FX.tint[1], FX.tint[2], FX.tint[3]);
     h.v4("uFx2", FX.eyeVis, L.n.core, FX.dim, FX.ringA); h.f("uMask", this.debugMask ? 1 : 0);
-    gl.bindVertexArray(this.headMesh.vao); gl.drawElements(gl.TRIANGLES, this.headMesh.count, gl.UNSIGNED_INT, 0);
+    const mesh = visor?.mesh ?? this.headMesh;
+    gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
     if (useFbo) {
@@ -1472,5 +1636,6 @@ export class BroskiScene {
     if (this.capReq) { const cb = this.capReq; this.capReq = null; const px = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); cb(px, W, H); }
     this.onFrame?.();
     this.onDrawn?.();
+    this.onClipFrame?.();
   }
 }

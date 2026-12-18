@@ -1,6 +1,6 @@
 // 1.25.13 One emotion space for the camera, typed text and the chat model: PAD (pleasure, arousal, dominance, each -1..1).
 // Model: Mehrabian and Russell's PAD emotional state model (https://en.wikipedia.org/wiki/PAD_emotional_state_model).
-// Inspired by visi (https://github.com/joshkim456/visi, MIT), which gives agents feelings as PAD points. No visi code is used:
+// Inspired by visi (https://github.com/joshkim456/visi, MIT), which gives agents feelings as PAD points. For Emily’s original styles,
 // the points, the face mapping and the Gaussian blend below are our own.
 import type { FeelingId } from "./engine";
 

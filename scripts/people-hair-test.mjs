@@ -1,0 +1,182 @@
+// Run with Node 24. Exercise real guides without browser or GPU dependencies.
+import assert from "node:assert/strict";
+import { looseHair, hairShade, hairMotion } from "../src/person-hair.ts";
+
+function measure(cut, width) {
+  const skull = new Float32Array([0, .15, 0, width, .06, 0, 0, .06, .098]);
+  let seed = 17;
+  const random = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
+  let maxX = 0, minY = 1, triangles = 0;
+  const front = [], nape = [];
+  const shade = hairShade();
+  looseHair(cut, skull, random, (points, sides, widths, _seed, layer) => {
+    triangles += (points.length - 1)*2;
+    assert.equal(points.length, widths.length);
+    assert.equal(points.length, sides.length);
+    if (layer === 0) {
+      const ratio = widths.at(-1)/Math.max(...widths);
+      // Long side locks can finish behind the shoulder. Group by root.
+      if (points[0][2] > .03) front.push(ratio);
+      if (points[0][2] < -.06) nape.push(ratio);
+    }
+    shade.mark(points, widths);
+    points.forEach(([x,y,z],i) => {
+      assert.ok(Number.isFinite(x+y+z));
+      assert.ok(widths[i] > 0 && widths[i] < .02);
+      assert.ok(Math.abs(Math.hypot(...sides[i])-1) < .001);
+      maxX = Math.max(maxX, Math.abs(x));
+      minY = Math.min(minY, y);
+    });
+  });
+  assert.ok(triangles > 0 && triangles < 80000);
+  // Keep the cut full at the back without square ends beside the face.
+  assert.ok(front.length && nape.length);
+  assert.ok(Math.max(...front) < Math.min(...nape));
+  assert.ok(Math.max(...nape) < .3);
+  if (["bob","shag","swept"].includes(cut)) assert.ok(minY > -.13 && minY < -.07);
+  else assert.ok(minY < -.23);
+  const zones = new Float32Array(24);
+  shade.bake(new Float32Array([0,.147,0, 0,-.045,.097]),new Float32Array([0,1,0, 0,0,1]),zones);
+  assert.ok(zones[10] > zones[22] && zones[10] <= 1);
+  return { minY, maxX, triangles };
+}
+for (const cut of ["bob","long","waves","shag","swept"]) {
+  const fit = measure(cut,.075);
+  assert.deepEqual(measure(cut,.075), fit);
+  assert.ok(measure(cut,.08).maxX > fit.maxX);
+}
+console.log("Hair fit, length, repeatability, shadow coverage and triangle limits passed");
+
+// Same motion at very different refresh rates. Include pauses, a reset,
+// a frame rendered twice, a camera orbit and lateral movement.
+function yaw(angle, x = 0) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return [c,0,-s,0, 0,1,0,0, s,0,c,0, x,0,0,1];
+}
+function turn(fps) {
+  const update = hairMotion();
+  const rotating = fps / 2;
+  let peak = 0;
+  for (let k=0; k<=rotating; k++) {
+    const frame = update(yaw(k/rotating), k/fps);
+    peak = Math.max(peak,frame.bend[1]);
+    assert.ok(Math.abs(frame.trail[1]) <= peak);
+    assert.equal(frame.bend[0],0);
+    assert.equal(frame.bend[2],0);
+  }
+  assert.ok(peak>0.05 && peak<0.10);
+  const pose = structuredClone(update(yaw(1),0.5));
+  assert.deepEqual(update(yaw(0.1),0.5),pose);
+  const decel = update(yaw(1),0.5+1/fps);
+  assert.ok(decel.trail[1] > decel.bend[1]);
+  for (let k=2; k<=fps; k++) update(yaw(1),0.5+k/fps);
+  const rest = update(yaw(1),1.5);
+  assert.ok([...rest.bend,...rest.trail].every(v=>Math.abs(v)<0.00001));
+  return peak;
+}
+const peaks = [24,30,60,120].map(turn);
+assert.ok(Math.max(...peaks)-Math.min(...peaks)<0.004);
+const update = hairMotion();
+const zero = structuredClone(update(yaw(0),0));
+assert.ok(update(yaw(0,.005),.02,{yaw:0.1,pitch:0.07}).shift[0]<0);
+const orbit = update(yaw(0,.005),.04,{yaw:0.16,pitch:0.12});
+assert.ok(orbit.bend[1]<0 && orbit.bend[0]>0);
+assert.deepEqual(update(yaw(1.2),.06),zero);
+update(yaw(1),.08);
+assert.deepEqual(update(yaw(1),1),zero);
+console.log("Hair inertia, orbit, duplicate frames, settling and reset passed at 24–120 fps");
+
+import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptProfile, strandRoots } from "../src/person-groom.ts";
+import { defaultPerson, portraits } from "../src/person-params.ts";
+for (const width of [.814,1,1.186]) {
+  const field = (x,y,lip=0) => beardCoverage(width*x,y,.094,lip,width,-.04);
+  assert.ok(field(.006,-.026)<0);
+  assert.ok(field(.01,-.074)>.9);
+  assert.equal(field(.025,-.04),0);
+  for (let mm=-35; mm<=35; mm++) assert.equal(field(mm*.001,-.04,.5),0);
+}
+for (const coils of [false,true]) {
+  assert.equal(fadeDensity(.03,.02,.028,coils),0);
+  assert.equal(fadeDensity(.1,.02,.028,coils),1);
+  assert.ok(fadeDensity(.047,-.08,.028,coils)>fadeDensity(.047,0,.028,coils));
+}
+const mesh = new Float32Array([.031,.028,.08, 0,-.04,.096, 0,.018,.095, .05,-.05,.05]);
+const original = mesh.slice();
+sculptProfile(mesh,defaultPerson());
+assert.deepEqual(mesh,original);
+sculptProfile(mesh,{...defaultPerson(),...portraits.Andre});
+assert.deepEqual(mesh.slice(0,6),original.slice(0,6));
+assert.ok(mesh[8]<original[8] && mesh[9]>original[9]);
+console.log("Fade height, beard and lip separation, profile and landmarks passed");
+
+// The first triangle is on the chin, the second on the hairline. Motion
+// offsets are an affine field, so interpolation has an exact expected value.
+const seedFor = seed => () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+const positions = new Float32Array([
+  .002,-.071,.092, .012,-.071,.091, .002,-.061,.091,
+  .002,.091,.080, .012,.091,.080, .002,.094,.078,
+]);
+const zones = new Float32Array(6*12);
+for (const index of [0,1,2]) zones[index*12+11]=-1;
+const head = {
+  indices:new Uint16Array([0,1,2,3,4,5]), pos:positions,
+  normal:new Float32Array(positions.length).map((_,i)=>i%3===2 ? 1 : 0),
+  shapes:[positions.map(n=>n*.12+.003)], scalp:new Float32Array([0,0,0,1,1,1]), zones,
+};
+const roots = (overrides={},style=3) => strandRoots({...head,...overrides},style,1,-.04,true,seedFor);
+const stride=ROOT_DATA+3, empty=new Float32Array(6);
+const both=roots(), beard=roots({scalp:empty}), line=roots({},0);
+assert.ok(line.length>=5*stride && beard.length>=30*stride);
+assert.deepEqual(both,roots());
+assert.deepEqual(both,Float32Array.from([...beard,...line]));
+assert.equal(roots({scalp:empty},1).length,0);
+assert.equal(roots({scalp:empty},0).length,0);
+assert.ok(new Set(Array.from({length:beard.length/stride},(_,i)=>beard[i*stride+10])).size>30);
+for (let k=0; k<both.length; k+=stride) {
+  for (let j=0; j<3; j++) assert.ok(Math.abs(both[k+j]*.12+.003-both[k+ROOT_DATA+j])<1e-7);
+  assert.equal(both[k+8],k>=beard.length ? 1 : 0);
+}
+const sealed=zones.slice(); sealed[11]=1;
+assert.deepEqual(roots({zones:sealed}),line);
+const lips=zones.slice(); lips[0]=lips[12]=lips[24]=.3;
+assert.deepEqual(roots({zones:lips}),line);
+const crowded=new Uint16Array(350*6);
+for(let i=0;i<crowded.length;i+=6) crowded.set(head.indices,i);
+const dense=roots({indices:crowded});
+assert.equal(dense.length,16000*stride);
+assert.deepEqual(dense.slice(0,13600*stride),roots({indices:crowded,scalp:empty}));
+for (const width of [.814,1,1.186]) {
+  const edge = fadeEdge(.03*width,.028,width);
+  const density = (cut,offset) => hairlineDensity(cut,.03*width,edge+offset,.075,.028,width,offset);
+  assert.equal(density("bald",.002),0);
+  for (const cut of ["fade","coils","buzz","bun","shag"]) {
+    assert.equal(density(cut,-.008),0);
+    assert.ok(density(cut,0)>0 && density(cut,0)<density(cut,.002));
+    assert.equal(density(cut,.015),0);
+  }
+}
+console.log("Strand attachment, coverage, stability, lip exclusion and root budgets passed");
+
+// Sample matching skin patches on both sides. Growth follows the face's
+// proportions even when the editor stretches the head or moves the mouth.
+for (const width of [.814,1,1.186]) for (const sign of [-1,1]) {
+  const mouthY = -.04 + .008*sign;
+  function tags(x,h) {
+    const pos = new Float32Array([
+      sign*x*width, mouthY+h, .094,
+      sign*(x+.006)*width, mouthY+h, .094,
+      sign*x*width, mouthY+h+.003, .094,
+    ]);
+    const patch = { ...head, pos, indices:head.indices.slice(0,3), scalp:empty, shapes:[] };
+    const data = strandRoots(patch,3,width,mouthY,true,seedFor);
+    assert.ok(data.length > 0);
+    return Array.from({length:data.length/ROOT_DATA},(_,i)=>data[i*ROOT_DATA+9]);
+  }
+  const low=tags(.003,.010), high=tags(.003,.016);
+  assert.ok(Math.min(...low)>=1 && Math.max(...high)<=2);
+  assert.ok(Math.max(...low)<Math.min(...high));
+  const cheek=tags(.043,.006), jaw=tags(.043,-.025), chin=tags(.003,-.042);
+  assert.ok(Math.max(...cheek)<0 && Math.min(...chin)>=-1);
+  assert.ok(Math.min(...cheek)>Math.max(...jaw) && Math.min(...jaw)>Math.max(...chin));
+}
+console.log("Upper-lip rows and cheek, jaw and chin lengths passed on both sides and three widths");

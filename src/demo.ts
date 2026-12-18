@@ -1,4 +1,4 @@
-// 1.22.8: Demo mode. A scripted tour of about 28 s: Broski says hi, then shows styles, faces and feelings, backgrounds and gestures,
+// 1.22.8: Demo mode. A scripted tour of about 25 s: Broski says hi, then shows styles, faces and feelings, backgrounds and gestures,
 // with a caption for each. Pause/Resume, Stop (or Esc), a progress bar and the time left. Stopping or finishing puts back the style, colours,
 // feeling, mouth and background exactly as they were. It is one of the one-at-a-time modes (Chat, Scope, Type and Copy face turn it off and it turns them off).
 import type { BroskiScene, FeelingId, GestureId, StyleId, ColorKey } from "./engine";
@@ -10,7 +10,7 @@ import { claimMode, registerMode, toast } from "./modes";
 
 const INTRO = "Hi, welcome to the demo. Let me show you what I can do. Sit back and enjoy.";
 const OUTRO = "That's me. Your turn.";
-const INTRO_END = 6.2, TOTAL = 28, OUTRO_AT = 25.1, MAX_HOLD = 3.5;
+const INTRO_END = 6.2, TOTAL = 25, OUTRO_AT = 22.2, MAX_HOLD = 3.5;
 
 type Kind = "style" | "feeling" | "bg" | "gesture" | "title";
 interface Step { at: number; kind: Kind; id: string; section: string; label: string }
@@ -21,16 +21,18 @@ const bgLabel = (id: string): string => BGS.find((b) => b.id === id)?.name ?? id
 
 function script(reduce: boolean): Step[] {
   const s: Step[] = [];
-  s.push({ at: 0, kind: "style", id: "feelings", section: "Welcome", label: "Hi, I'm Emily" });
+  s.push({ at: 0, kind: "style", id: "broski", section: "Welcome", label: "Hi, I'm Emily" });
   s.push({ at: 0.05, kind: "feeling", id: "warm", section: "Welcome", label: "Hi, I'm Emily" });
   s.push({ at: 3.4, kind: "feeling", id: "delighted", section: "Welcome", label: "Hi, I'm Emily" });
   if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Hi, I'm Emily" });
-  ["broski", "glow", "clay", "orb"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
+  s.push({ at: 3.9, kind: "style", id: "person", section: "People", label: "People" });
+  if (!reduce) s.push({ at: 4.7, kind: "gesture", id: "nod", section: "People", label: "People" });
+  ["visi", "clay", "joystick", "orb"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
   s.push({ at: 11.2, kind: "style", id: "feelings", section: "Faces and feelings", label: "Style: Feelings" });
-  ["curious", "startled", "unsure", "delighted", "angry"].forEach((id, i) => s.push({ at: 11.2 + i * 1, kind: "feeling", id, section: "Faces and feelings", label: "Feeling: " + feelLabel(id) }));
-  ["aurora", "synth", "warp", "mercury"].forEach((id, i) => s.push({ at: 16.2 + i * 1.3, kind: "bg", id, section: "Backgrounds", label: "Background: " + bgLabel(id) }));
-  if (reduce) ["warm", "calm", "thinking", "delighted"].forEach((id, i) => s.push({ at: 21.4 + i * 0.9, kind: "feeling", id, section: "Expressions", label: "Feeling: " + feelLabel(id) }));
-  else ["winkRight", "nod", "tilt", "surprised"].forEach((id, i) => s.push({ at: 21.4 + i * 0.9, kind: "gesture", id, section: "Expressions", label: "Gesture: " + gestureLabel[id] }));
+  ["curious", "startled", "unsure", "delighted", "angry"].forEach((id, i) => s.push({ at: 11.2 + i * 0.8, kind: "feeling", id, section: "Faces and feelings", label: "Feeling: " + feelLabel(id) }));
+  ["aurora", "synth", "warp", "mercury"].forEach((id, i) => s.push({ at: 15.2 + i * 0.95, kind: "bg", id, section: "Backgrounds", label: "Background: " + bgLabel(id) }));
+  if (reduce) ["warm", "calm", "thinking", "delighted"].forEach((id, i) => s.push({ at: 19 + i * 0.78, kind: "feeling", id, section: "Expressions", label: "Feeling: " + feelLabel(id) }));
+  else ["winkRight", "nod", "tilt", "surprised"].forEach((id, i) => s.push({ at: 19 + i * 0.78, kind: "gesture", id, section: "Expressions", label: "Gesture: " + gestureLabel[id] }));
   s.push({ at: OUTRO_AT, kind: "feeling", id: "delighted", section: "Done", label: "That's me. Your turn." });
   s.push({ at: OUTRO_AT, kind: "title", id: "outro", section: "Done", label: "That's me. Your turn." });
   return s;
@@ -194,6 +196,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     voice.unlock();                                   // inside the tap, so iOS lets sound play
     if (document.body.classList.contains("bgo-open")) $("bgopt").click();
     snap = take(); scene.setMouth(true);
+    scene.preparePeople();
     running = true; paused = false; elapsed = 0; holdT = 0; introGate = false; outroGate = false; idx = 0; shownLeft = -1; dev = null;
     steps = script(reduceMq.matches);
     document.body.classList.add("demo-on"); bar.hidden = false; btn.setAttribute("aria-pressed", "true"); btn.classList.add("live");

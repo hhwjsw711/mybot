@@ -2,6 +2,140 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+## [Static release 7eee8075] - 2026-12-18
+
+### Fixed
+
+- Mobile Emotes keeps the portrait in view while controls are open. More groups the choices into Moods and Gestures so the last labels stay visible. Short landscape screens place Emotes beside the portrait.
+- People glasses now fit the brow, nose and temples. Angry keeps the eyes focused and softens the forward tilt so the face stays clear of the upper rims.
+
+## [Static release 9be9745c] - 2026-12-18
+
+### Added
+
+- Choose Visor under Look. Its curved black glass has two lenses, expressive lights and a five-bar speech meter. Choose White, Ice, Amber or Rose and adjust the glass shine in Edit look.
+
+### Fixed
+
+- Release the quick Angry emote after 1.5 seconds. Tap again to cancel early or choose a different gesture. Keep the chosen mood and leave expanded Emotes open.
+- Keep the mood row in sync when the expression changes outside the tray. Reveal the selected style and mood when opening the phone editor.
+
+## [Static release ccc4e1ec] - 2026-12-18
+
+### Added
+
+- Start a hands-free conversation with Talk. Listen between turns, interrupt a reply, mute, resume after leaving the tab and release the microphone with End.
+- Detect speech locally with Silero and transcribe bounded speech clips through Convex and ElevenLabs Scribe. Limit requests and transcription time separately from spoken replies.
+- Inspect People in six moving views under Look → Material breakdown. Select a layer or play the sequence.
+
+### Changed
+
+- Make Edit People the primary action. Put Emotes to the right on larger displays and start with a short row on phones.
+- Soften speaking and Angry, let the lips close on pauses, respond to confirmed speech with a small listening nod and give loose hair more follow-through.
+- Build on the Mac source that reproduced all 19 files of the prior release, including `index-DXX5AIx5.js`. GitHub main at `4293873` lacked the current dock, phone voice controls, People refinements and Gloss and Flat names.
+- Refresh the locked Convex and WebSocket dependencies.
+
+### Fixed
+
+- Keep the People mouth visible, switch out of a staged assistant state on mood selection and leave real chat in charge of turn timing.
+- Separate camera views from feature tabs and explain disabled hat, glasses, hair and beard settings. Hide generic appearance controls in People and Visi.
+
+## [Static release 8d397005] - 2026-12-17
+
+### Changed
+
+- Rename the Emily and Joystick looks to Gloss and Flat. Show the difference in surface shine in both pickers.
+- Make Idle small, faint and neutral. Hide the dot at rest and keep active statuses prominent.
+
+### Fixed
+
+- Recognize the old and new look names in voice commands, including “switch to Emily” and the older “Blue Glow” name for Visi.
+
+## [Static release 2176a970] - 2026-12-17
+
+### Fixed
+
+- Close the lips promptly in People when Copy face detects a closed mouth and steady small jaw movements during held vowels.
+
+## [Static release 80e6e07c] - 2026-12-17
+
+### Changed
+
+- Taper loose hair beside the face, blend the bob and shag into the temples and vary moustache and beard growth along the lips, cheeks and chin in realistic People.
+
+## [Static release b1666b44] - 2026-12-17
+
+### Added
+- Open Look from the dock to switch between all seven avatars or choose Edit look for the full editor.
+
+### Changed
+- Reduced the microphone icon to 17 px. On iPhone and iPad, tap once to talk and again to send. Desktop still supports holding the button or Space.
+
+### Fixed
+- Controls now receives taps after hiding the dock, including while Move is open.
+- Start iPhone speech recognition when the finger lifts. Keep the first microphone request alive through a quick tap and offer typing when permission is denied.
+
+## [Static release 40c1efef] - 2026-12-17
+
+### Added
+- Hide minimizes the dock and keeps Move available. Select Controls or press Escape to restore it.
+
+### Changed
+- Removed the name from the upper left. The live status stays centered above the avatar.
+- Move places the joystick at the lower left. On narrow screens it sits above the dock and moves down when the dock is hidden.
+- People fades, beards and moustaches now mix short growth with finer tapered strands that follow the face during speech.
+
+### Fixed
+- Softened the angular edge of the skin texture and the bright stripe under the jaw during nods and turns.
+
+## [Static release 8289f0ce] - 2026-12-17
+
+### Added
+- People adds five editable looks named Andre, Malik, Iris, Tess and Noa. Choose a low fade, coil fade, shag or side part. Adjust facial hair style and length, brow depth, nose bridge and jaw angle.
+- Mina joins the editable starting looks in People with a chin-length bob and bangs.
+- People includes Mara, a synthetic adult portrait, and a Skin detail slider for every look.
+- Record lets visitors turn a script into a downloadable avatar video with Emily’s voice and optional timed captions. Supported browsers can share the file directly.
+- People has six editable starting looks, eyeliner and stubble. Copy face tracks shoulder tilt and side movement on the device.
+- Speech uses character timing when available and estimates lip poses for plain MP3 replies. Visi shares the mouth toggle.
+
+### Changed
+- People keeps fine skin detail attached to the moving face. Light follows changes to the cheeks and eyelids as the person smiles or speaks. Updated the eyes, lashes, eyebrows, lips and teeth.
+- The microphone hint now explains that a second tap sends the message. The local walkthrough covers connection loss, retry and ending Chat on desktop and phone layouts.
+- Published the new dock, phone sheet, People editor, portraits and neck movement to the live Emily 3D site. The backend stayed unchanged.
+- People turns from the base of the neck and the joint below the skull. The shoulders share part of a turn, the collar stays with the torso and combined tilts ease into a limit. Neck cross sections retain their width when twisting.
+- Rebuilt controls from the Pick A v2 guide on the same source as the static release. Replaced the rail and corner controls with a bottom dock, status line, trays and four panel tabs. The reference PNGs and generator from /workspace were unavailable.
+
+#### Pick A v2 controls
+- Self-host Bricolage Grotesque with its OFL. Use drawn icons, a sage pressed state and a quiet idle view with the old hint line removed.
+- Keep the seven working avatars in Wayne’s order of Emily, Visi, Clay, People, Feelings, Joystick and Orb. Start new visitors in Feelings per the new guide. Shared links and saved choices take priority. Keep Emily 3D as the product name.
+- Start Chat with the first hold or tap on the talk button. End chat is in the caption controls. Keep Chat in Camera and voice settings, plus the existing interrupt, latch, cancel, retry and text paths. Cancel and busy use the rest tint with their own labels.
+- Move opens the existing joystick above the dock. Keep arrows, WASD, Q, 1–4, Space, Escape and P. Keep the ten actions and ten moods in All emotes. Both Act surfaces use the real actions without invented shortcut letters.
+- Look holds styles, moods, four presets, nine colour inputs, surface sliders, Feelings extras and Visi options. Choosing People opens its editor in the same panel. Done returns to Look. Keep camera focus, saved looks and sharing.
+- Settings holds Mouth, all 13 backgrounds, options, seed, Clean view, picture in picture, Record, Reset, Demo, About and camera and voice controls. Put the smaller phone self-view above the dock on the left. Scope also shows its tracked feed.
+- Use the desktop panel at 900 px and above. Below that, use More and a draggable sheet with three stops. At 710–899 px wide and 500 px tall or shorter use the landscape split. Keep tap and keyboard resizing available.
+
+#### People and other avatars
+- Refined all eight People hairstyles with fuller coverage, softer highlights and tapered ends. The bob, waves, long hair and ponytail sway gently on turns and settle at rest. Reduced motion keeps the ends steady.
+- Bob, Long and Waves follow the shape of the head and fall around the shoulders. Curly uses coiled locks. Hair casts soft shadows on skin.
+- Refined People hat fit, eyelid symmetry, iris lighting, resting lips, enamel and sleeve silhouettes.
+- People uses a longer lens and tighter landscape framing. Cheeks, lips and skin folds respond to smiles, squints and sneers. Refined iris reflections, hair and cloth.
+- People uses softer studio lighting, finer hair and lashes, shaded enamel and a ribbed shirt collar.
+- People looks toward the viewer between glances. Lids and lashes follow the eyes, and brows use individual tapered hairs.
+- The live sidebar opens Emily for new visitors and keeps saved choices. The demo visits all seven styles and restores the previous selection.
+- Refined eyes, brows, skin lighting, mouth depth and how loose hair moves over the shoulders.
+- Person now opens in Realistic with hats, updated skin lighting, eye reflections and tapered lashes. Age runs from 21 to 100, including saved looks and shared links.
+- Visi replaces Blue glow. Open Settings to choose a character, mix compatible parts, adjust colours and motion, or save a character.
+
+### Fixed
+- Chat waits for the second tap even if the browser stops listening. Switching to the keyboard clears the pending voice draft. A new press can interrupt a pending response immediately. A blocked microphone offers text input again on the next chat.
+- Closed lips now meet in a softer line at the corners. Fine lip creases and pore highlights follow the moving face and fade at small sizes.
+- Removed the black seam on the jaw and dark patches on skin seen edge-on. Kept the baseball cap bill attached and adjusted the fit over curls.
+- People keeps the mouth interior behind the lips when talking or opening wide. Dark spots no longer appear on either cheek.
+- Tilting the head in People no longer pulls open the shoulder seam.
+- Chat keeps the mic open on press and retains words across recognition restarts. The dock keeps the talk button available between turns.
+
 ## [1.25.15] - 2026-12-15
 (Wayne pt91u: "ok do the hair and let me know what else we can do to make emily better". Hair realism pass, ideas from mesh-2-hair (MIT), no code taken; raw WebGL2, no three.js. Astra 6.3 (gpt-6.3-astra) drafted and reviewed; notes in research/astra-hair-notes.md.)
 - Flow field: every hair style now follows one scalp flow (off-centre crown whorl, soft side part, coherent low-frequency variation) instead of radial-from-crown plus jitter.

@@ -4,8 +4,9 @@
 
 const TIPS: Record<string, string> = {
   emotebtn: "Type a line and Emily acts it out. Turns off Copy face, Chat and Scope.",
+  recordbtn: "Create a video with your avatar, Emily’s voice and optional captions.",
   resetbtn: "Puts Emily and the view back to the start",
-  gear: "Colors, background, camera and voice",
+  gear: "Appearance, actions, states and settings",
   cambtn: "Emily copies your head and expressions from the camera. Turns off Type.",
   earbtn: "Talk to Emily and she answers out loud. Turns off Type.",
   scopebtn: "Your own face and voice signals, live, while Emily copies your face. Turns off Type.",
@@ -20,7 +21,7 @@ export function initTooltips(): void {
   tip.innerHTML = '<strong></strong><span></span>';
   document.body.appendChild(tip);
   const strong = tip.querySelector("strong")!, sub = tip.querySelector("span")!;
-  const targets = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#topbtns button")].filter((b) => (b.id in TIPS) || (!b.textContent!.trim() && !!b.getAttribute("aria-label")));
+  const targets = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#dock button:not(#livemic), #panel .utility button")].filter((b) => (b.id in TIPS) || (!b.textContent!.trim() && !!b.getAttribute("aria-label")));
 
   for (const b of targets()) {
     b.removeAttribute("title");           // the custom tooltip replaces the native one

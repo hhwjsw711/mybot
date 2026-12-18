@@ -1,0 +1,134 @@
+// Run with a local Vite port. Compare the same still pose across the range of
+// each People control, including settings that only show during an expression.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { P_DEFS, defaultPerson, encodePerson, pMin } from "../src/person-params.ts";
+
+async function test(look, ranges) {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = document.createElement("iframe");
+  frame.width = 428;
+  frame.height = 532;
+  document.body.replaceChildren(frame);
+  frame.src = "/?style=person#p=" + look;
+  const win = frame.contentWindow;
+  for (let i=0;i<150 && !win.__personReal?.ready;i++) await wait(60);
+  if (!win.__personReal?.ready) throw Error("Realistic renderer unavailable");
+  const scene = win.broski, ui = win.broskiPerson;
+  scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
+  scene.debugScale = 1;
+  scene.setFeeling(null);
+  scene.setCamera(0,0,4.2);
+  scene.debugAdvance(3);
+  const base = scene.getPerson();
+  const counts = {};
+  const values = (lo, hi) => hi === 100 ? [lo, hi] : Array.from({length:hi+1}, (_,i) => i);
+  const errors = [];
+  const expect = (ok, msg) => { if (!ok) errors.push(msg); };
+  const diff = (a,b) => {
+    let n = 0;
+    for (let i = 0; i<a.length; i+=4) {
+      if (Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2])) > 2) n++;
+    }
+    return n;
+  };
+  async function capture(data, key) {
+    const builds = scene.personStats().builds;
+    const change = JSON.stringify(scene.getPerson()) !== JSON.stringify(data);
+    scene.setPerson(data);
+    for (let i=0; change && i<100 && scene.personStats().builds===builds; i++) await wait(25);
+    if (change && scene.personStats().builds===builds) throw Error(key+" did not rebuild");
+    if (key==="speech" || key==="smile") scene.debugAdvance(2);
+    const image = await scene.capture();
+    if (scene.canvas.getContext("webgl2").getError()) throw Error("WebGL error on "+key);
+    return image.px;
+  }
+  // Some controls need an accessory or a visible row of teeth.
+  const context = {frame:{glasses:2}, tint:{glasses:2}, hatColor:{hat:1}, hatTurn:{hat:1},
+    beardLength:{beard:3}, hairColor:{hair:2}, highlight:{hair:2}};
+  await wait(1150);
+  const still = await capture(base);
+  expect(diff(still,await capture(base))===0,"Unstable reference frame");
+  for (const [key,lo,hi] of ranges) {
+    if (key === "enamel") {
+      scene.setTracking({yaw:0,pitch:0,roll:0,blinkL:0,blinkR:0,jaw:.4});
+      scene.setRawFace({jawOpen:.4});
+      scene.debugAdvance(3);
+    }
+    if (key === "speech") {
+      scene.setTracking(null);
+      scene.setRawFace(null);
+      const sample = () => 1;
+      sample.lips = {jaw:.72,round:.6,stretch:0,press:0,bite:0,tongue:0};
+      scene.setVoiceSource(sample);
+    }
+    if (key === "smile") {
+      scene.setVoiceSource(null);
+      scene.setFeeling("delighted");
+    }
+    const data = {...base,...context[key]};
+    let before;
+    counts[key] = [];
+    for (const value of values(lo,hi)) {
+      const after = await capture({...data,[key]:value},key);
+      if (before) {
+        const changed = diff(before,after);
+        counts[key].push(changed);
+        expect(changed > 5,key+" made no visible change at "+value);
+      }
+      before = after;
+    }
+  }
+  // Check all ten categories against the same editor state used for sharing.
+  const editor = win.document.querySelector("#person");
+  const seen = [];
+  ui.open();
+  for (const tab of editor.querySelectorAll("[role=tab]")) {
+    tab.click();
+    const keys = [...editor.querySelectorAll("[data-key]")].map(row=>row.dataset.key);
+    for (const key of keys) {
+      seen.push(key);
+      const [,lo,hi] = ranges.find(r=>r[0]===key);
+      const row = () => editor.querySelector('[data-key="'+key+'"]');
+      if (context[key]) {
+        // No accessories, explicit brow color and a bald head.
+        ui.set({...base,browColor:1});
+        expect(!row().querySelector(":enabled"),key+" enabled without its feature");
+      }
+      ui.set({...base,...context[key]});
+      expect(!row().querySelector(":disabled"),key+" disabled with its feature");
+      for (const value of values(lo,hi)) {
+        const slider = row().querySelector("input");
+        if (slider) {
+          slider.value = value;
+          slider.dispatchEvent(new win.Event("input"));
+        } else {
+          row().querySelector('[data-v="'+value+'"]').click();
+          expect(row().querySelector('[aria-checked=true]')?.dataset.v===String(value),key+" selection "+value);
+        }
+        expect(ui.get()[key]===value && scene.getPerson()[key]===value,key+" assignment "+value);
+      }
+    }
+  }
+  return {counts,seen,errors};
+}
+
+const bear = (...args) => execFileSync("browserbear",[...args,"--profile","agent"],{encoding:"utf8",timeout:100000}).trim();
+const id = bear("open","http://127.0.0.1:"+Number(process.argv[2] ?? 5173)+"/visi-license.txt","--id");
+try {
+  const look = encodePerson({...defaultPerson(),hair:0});
+  const ranges = P_DEFS.map(([key,hi])=>[key,pMin(key),hi]);
+  // Keep individual evaluations short during the many geometry rebuilds.
+  bear("eval",id,`window.prior = localStorage.getItem("broski-person"); window.pending = (${test})(${JSON.stringify(look)},${JSON.stringify(ranges)}); true`);
+  let result;
+  for (let i=0; i<22 && !result; i++)
+    result = JSON.parse(bear("eval",id,"Promise.race([pending,new Promise(r=>setTimeout(()=>r(false),5000))])"));
+  assert.ok(result,"Render checks timed out");
+  const comparisons = Object.values(result.counts).flat().length;
+  assert.deepEqual(result.seen.sort(),ranges.map(r=>r[0]).sort());
+  assert.deepEqual(result.errors,[]);
+  console.log(`${comparisons} WebGL comparisons passed for ${ranges.length} editor settings and their controls.`);
+} finally {
+  bear("eval",id,'document.body.replaceChildren(); if (prior===null) localStorage.removeItem("broski-person"); else localStorage.setItem("broski-person",prior); true');
+  bear("close",id);
+}

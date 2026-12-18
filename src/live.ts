@@ -7,7 +7,7 @@ import { FEELINGS } from "./engine";
 import { estimateCues, lipsAt, type VoiceSampler } from "./speech-shapes";
 import { Conversation, wav } from "./conversation";
 import { Voice, setAudioSession } from "./voice";
-import { Mimic, RAW_KEYS, type MimicFeeling, type MimicOut, type Sample } from "./mimic";
+import { Mimic, RAW_KEYS, lipGap, type CameraSample, type MimicFeeling, type MimicOut, type Sample } from "./mimic";
 import { emitEmotion, faceLabel, lastEmotion, nearestFeeling, padFromFace, padOfMix, type Emotion, type Pad } from "./pad";
 
 import { ShoulderTracker } from "./shoulders";
@@ -193,14 +193,13 @@ export function initLive(scene: BroskiScene): LiveDebug {
   /** 1.25.13: the MediaPipe scores for the blendshapes that drive the avatar directly. */
   function readRaw(cats: Category[]): Record<string, number> { const o: Record<string, number> = {}; for (const k of RAW_KEYS) o[k] = bs(cats, k); return o; }
   let lastRaw: Record<string, number> | null = null, camEmotion: Emotion | null = null, emoAt = 0, faceSeenAt = 0;
-  function readSample(m: ArrayLike<number>, cats: Category[], lm: { x: number; y: number }[] | undefined): Sample {
+  function readSample(m: ArrayLike<number>, cats: Category[], lm: { x: number; y: number }[] | undefined): CameraSample {
     // Column-major 4x4 rotation, R = Rz * Ry * Rx, in the camera's own (unmirrored) frame. Mirroring happens in Mimic.
     const yaw = Math.asin(Math.max(-1, Math.min(1, -m[2]))), pitch = Math.atan2(m[6], m[10]), roll = Math.atan2(m[1], m[0]);
-    let lip = 0, eye = 0.3;
+    let lip: number | undefined, eye = 0.3;
     if (lm && lm.length > 380) {
       const w = video.videoWidth || 640, h = video.videoHeight || 480;
-      const mw = dist(lm[78], lm[308], w, h);
-      if (mw > 0) lip = dist(lm[13], lm[14], w, h) / mw;                                  // inner lips: gap / mouth width
+      lip = lipGap(lm, w, h);
       const ew = (dist(lm[33], lm[133], w, h) + dist(lm[362], lm[263], w, h)) / 2;
       if (ew > 0) eye = (dist(lm[159], lm[145], w, h) + dist(lm[386], lm[374], w, h)) / 2 / ew;   // eyelid gap / eye width
     }
@@ -263,7 +262,9 @@ export function initLive(scene: BroskiScene): LiveDebug {
     if (domCur) {
       const label = FEELINGS.find((f) => f.id === domCur)?.label ?? domCur;
       caption("Feeling: " + label, "info"); domCaption = true;
-      if (domCur === "startled") scene.perform("surprised");
+      // People already follows the measured lids and brows. An added
+      // surprise gesture opens a closed mouth and throws the head back.
+      if (domCur === "startled" && scene.styleId !== "person") scene.perform("surprised");
     } else if (domCaption) { domCaption = false; hideCaption(); }
   }
   camBtn.addEventListener("click", () => { if (camState === "off") { claimMode("copyface"); void startCamera(); } else { stopCamera(); caption("Camera off.", "info", 1600); } });

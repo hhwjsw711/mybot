@@ -65,6 +65,61 @@ async function checkMouth(tones) {
   return counts;
 }
 
+// The red lip makes a good contrast target. A row of inner lip vertices
+// used to hang below the visible lip and cast a dark bar across both incisors.
+async function checkSmile(look) {
+  const scene = window.broski;
+  scene.setTracking(null);
+  scene.setRawFace(null);
+  scene.setFeeling(null);
+  scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
+  const strip = document.createElement("canvas");
+  strip.width = 80;
+  strip.height = 200;
+  const ctx = strip.getContext("2d", { willReadFrequently: true });
+  const result = [];
+  scene.focus("mouth");
+  scene.setCamera(0, -.015, 2.5);
+  scene.zoom(.3);
+  // Projection easing happens on render frames even with a frozen pose.
+  for (let i = 0; i < 150 && Math.abs(scene.cameraNow().dist - scene.cameraState().dist) > .001; i++) {
+    await new Promise(requestAnimationFrame);
+  }
+  for (const smile of [0, 1, 2]) {
+    scene.setPerson({ ...look, smile });
+    await new Promise(r => setTimeout(r, 250));
+    scene.debugAdvance(2);
+    scene.perform("smile");
+    scene.debugAdvance(.82);
+    await new Promise(resolve => {
+      scene.onClipFrame = () => {
+        scene.onClipFrame = null;
+        const c = scene.canvas, width = 350 * c.width / c.height;
+        ctx.drawImage(c, 40 - width / 2, 0, width, 350);
+        resolve();
+      };
+    });
+    const data = ctx.getImageData(0, 0, 80, 200).data;
+    const edges = [];
+    for (const x of [20, 24, 28, 32, 48, 52, 56, 60]) {
+      let dark = 0, enamel = 0;
+      for (let y = 60; y < 200; y++) {
+        const i = 4 * (y * 80 + x);
+        // Isolated white glints on the skin or lip aren't enamel.
+        if (data[i+1] > 92 && Math.abs(data[i] - data[i+1]) < 22) {
+          if (++enamel === 6) { edges.push(dark); break; }
+        } else {
+          if (enamel) dark = 0;
+          enamel = 0;
+          dark = data[i] < 85 ? dark + 1 : 0;
+        }
+      }
+    }
+    result.push(edges);
+  }
+  return result;
+}
+
 const browser = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 30000 }).trim();
 const look = encodePerson({ ...defaultPerson(), ...portraits.Mina, hair: 0 });
 const host = process.argv[2] === "prod" ? "https://secret-bass-765.convex.site" : `http://localhost:${Number(process.argv[2] ?? 5173)}`;
@@ -73,6 +128,16 @@ try {
   const counts = JSON.parse(browser("eval", tab, `(${checkMouth})(${SKIN.length})`));
   assert.deepEqual(counts, SKIN.map(() => 1), "Expected one connected mouth interior per skin tone");
   console.log(`People mouth passed on all ${counts.length} skin tones`);
+  const nola = { ...defaultPerson(), ...portraits.Nola };
+  const [closed, natural, broad] = JSON.parse(browser("eval", tab, `(${checkSmile})(${JSON.stringify(nola)})`));
+  console.log("Upper lip to tooth transition in pixels", { closed, natural, broad });
+  assert.equal(closed.length, 0, "Closed smile exposed teeth");
+  for (const edges of [natural, broad]) {
+    assert.equal(edges.length, 8, "Front teeth missing");
+    // At the fixed 350px scale the lip itself shades 3–4px at its edge.
+    // The protruding inner rim extended that shadow to 9–11px.
+    assert.ok(edges.every(n => n <= 5), "Dark band across the front teeth");
+  }
 } finally {
   browser("close", tab);
 }

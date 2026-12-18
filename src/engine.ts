@@ -765,6 +765,8 @@ export class BroskiScene {
   private pose = { yaw: 0, pitch: 0, roll: 0, lift: 0, lean: 0, blinkL: 0, blinkR: 0, smile: 0, squint: 0, eyeScale: 1, glow: 0.75, eye: [0, 0], breath: 0, bodyShift: 0, melt: 0, ox: 0, oy: 0, bx: 0, leanB: 0 };
   private taskUntil = 0; private meltHold = false;
   private cam = { yaw: 0, pitch: 0.06, dist: 5.2, tYaw: 0, tPitch: 0.06, tDist: 5.2 };
+  // Keep People zoom independent of the camera's fit above a mobile sheet.
+  private magnify = { s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0 };
   private anchor = { x: 0, y: 0, unit: 100 };
   private baseAnchor = { y: 0, unit: 100 };
   private frameRegion: { top: number; bottom: number } | null = null;
@@ -836,7 +838,7 @@ export class BroskiScene {
   /** Test hook (1.17.0): read back the next rendered frame (RGBA, bottom row first). */
   capture(): Promise<{ px: Uint8Array; w: number; h: number }> { return new Promise((res) => { this.capReq = (px, w, h) => res({ px, w, h }); }); }
   /** Test hook (1.17.0): jump the orbit camera (no easing). */
-  setCamera(yaw: number, pitch: number, dist: number): void { const c = this.cam; c.yaw = c.tYaw = yaw; c.pitch = c.tPitch = pitch; c.dist = c.tDist = dist; }
+  setCamera(yaw: number, pitch: number, dist: number): void { this.clearMagnification(true); const c = this.cam; c.yaw = c.tYaw = yaw; c.pitch = c.tPitch = pitch; c.dist = c.tDist = dist; }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -883,6 +885,11 @@ export class BroskiScene {
   // ----- public API -----
   setStyle(id: StyleId): void {
     this.releaseAngry();
+    if (this.styleId === "person" && id !== "person") {
+      this.clearMagnification(true);
+      if (this.focusId !== "full") this.resetView();
+      else this.syncView();
+    }
     this.canvas.removeAttribute("data-loading-person");
     if (id !== "person") this.setMaterial(0);
     this.styleId = id;
@@ -974,6 +981,11 @@ export class BroskiScene {
   /** Flap the mouth for a short while (Emote with me typing and playback). */
   talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
   private previewStart = -10;
+  previewSmile(): void {
+    if (this.styleId !== "person" || this.asleep || this.track || this.voiceSrc || this.voiceLevel !== null ||
+        this.assist || this.isTalking() || this.time - this.previewStart < 4.2 || document.body.classList.contains("chat-on")) return;
+    this.perform("smile");
+  }
   previewSpeech(): boolean {
     if (this.track || this.voiceSrc || this.assist === "speaking" || document.body.classList.contains("chat-on")) return false;
     this.previewStart = this.time;
@@ -1084,8 +1096,8 @@ export class BroskiScene {
   tiltRelease(): void { this.phoneLook = null; this.syncView(); }
   private viewMoved = false;
   private syncView(): void {
-    const c = this.cam;
-    const moved = !!this.phoneLook || this.focusId !== "full" || Math.abs(c.tYaw) > .005 || Math.abs(c.tPitch - .06) > .005 || Math.abs(c.tDist - 5.2) > .02;
+    const c = this.cameraState();
+    const moved = !!this.phoneLook || this.focusId !== "full" || Math.abs(c.yaw) > .005 || Math.abs(c.pitch - .06) > .005 || Math.abs(c.dist - 5.2) > .02;
     if (moved === this.viewMoved) return;
     this.viewMoved = moved;
     this.canvas.dispatchEvent(new Event("broski-viewchange"));
@@ -1096,14 +1108,45 @@ export class BroskiScene {
     this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006));
     this.syncView();
   }
-  zoom(f: number): void {
+  private clearMagnification(immediate = false): void {
+    const z = this.magnify;
+    z.ts = 1; z.tx = z.ty = 0;
+    if (immediate) { z.s = 1; z.x = z.y = 0; }
+  }
+  zoom(f: number, point?: { x: number; y: number; dx: number; dy: number }): void {
     if (!Number.isFinite(f) || f <= 0) return;
-    const closest = this.styleId !== "person" ? 2.2 : this.focusId === "full" ? 1.6 : 1.05;
-    this.cam.tDist = Math.min(11, Math.max(closest, this.cam.tDist * f));
+    if (this.styleId === "person") {
+      // Magnify the projection around the fingers or cursor. The lens stays
+      // outside the head, even at the closest zoom with glasses and a hat.
+      const z = this.magnify, dist = this.cam.tDist;
+      const scale = Math.max(dist / 11, Math.min(dist / .68, z.ts / f));
+      const ratio = scale / z.ts;
+      if (scale <= 1) z.tx = z.ty = 0;
+      else if (point) {
+        const r = this.canvas.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        // Use viewport height for both axes so rotating a phone keeps
+        // the same facial feature in view as the aspect ratio changes.
+        const x = (2 * (point.x - r.left) - r.width + this.sideShift * r.width / this.canvas.clientWidth) / r.height;
+        const y = 1 - 2 * (point.y - r.top) / r.height - this.fr.y;
+        // Translate the old midpoint to the new one, including two-finger
+        // pans. Bound the focal point to the head even on a wide screen.
+        const tx = ratio * z.tx + ((1 - ratio) * x + ratio * 2 * point.dx / r.height) / this.fr.s;
+        const ty = ratio * z.ty + ((1 - ratio) * y - ratio * 2 * point.dy / r.height) / this.fr.s;
+        const unit = (scale - 1) / (dist * Math.tan(17 * Math.PI / 180));
+        const limit = .53 * unit;
+        z.tx = Math.max(-limit, Math.min(limit, tx));
+        z.ty = Math.max((this.camT.t[1] - .55) * unit, Math.min((this.camT.t[1] + .85) * unit, ty));
+      } else {
+        z.tx = 0; z.ty = this.focusId === "full" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
+      }
+      z.ts = scale;
+    } else this.cam.tDist = Math.min(11, Math.max(2.2, this.cam.tDist * f));
     this.lastInput = performance.now();
     this.syncView();
   }
   resetView(): void {
+    this.clearMagnification();
     // Return by the shortest arc even after several full spins.
     this.cam.yaw = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
     this.cam.tYaw = 0; this.cam.tPitch = 0.06; this.cam.tDist = 5.2;
@@ -1140,6 +1183,7 @@ export class BroskiScene {
   focus(id: "full" | "face" | "eyes" | "mouth"): void {
     this.focusId = id;
     if (id === "full") { this.resetView(); return; }
+    this.clearMagnification();
     this.syncView();
     const a = this.realActive() ? this.realR!.anchors() : this.personR?.anchors(); const hs = a ? a.hs : 1;
     const pt = a ? (id === "eyes" ? a.eyes : id === "mouth" ? a.mouth : a.face) : [0, 0, 0.4];
@@ -1226,11 +1270,17 @@ export class BroskiScene {
       this.fw.mouthWidth = .105;
     }
     if (person && !this.track) {
-      // A smile lifts one corner a little earlier and parts the lips at its peak.
-      // Keep the teeth together for the smaller, closed-mouth Warm smile.
-      this.fw.mouthSmileRight *= .92;
-      if (!this.isTalking() && this.voiceLevel === null)
-        this.fw.jawOpen = Math.max(this.fw.jawOpen, c01((p.smile - .6) * 2.5) * .161);
+      // The cheeks start moving before the lips part. Leave small smiles,
+      // captured expressions and speech independent of the smile preference.
+      const peak = c01((p.smile - .56) / .44);
+      const part = peak * peak * (3 - 2 * peak);
+      this.fw.mouthSmileRight *= .97 - .055 * (1 - peak);
+      if (!this.isTalking() && this.voiceLevel === null && !lips) {
+        const jaw = this.personP.smile === 0 ? 0 : this.personP.smile === 2 ? .185 : .122;
+        this.fw.jawOpen = Math.max(this.fw.jawOpen, part * jaw);
+        this.fw.eyeSquintLeft = Math.max(this.fw.eyeSquintLeft, .14 * part);
+        this.fw.eyeSquintRight = Math.max(this.fw.eyeSquintRight, .13 * part);
+      }
       if (!this.mixFace && !this.angryActive) {
         if (this.faceId === "unsure") {
           this.fw.browOuterUpLeft = Math.max(this.fw.browOuterUpLeft, .6 * w);
@@ -1261,13 +1311,17 @@ export class BroskiScene {
       }
       this.fw.lipPress = lips.press;
     }
-    // 1.25.13: with Copy face on, the user's own calibrated blendshapes replace the canned feeling pose key by key (any Person face, either look).
-    // Blinks keep the max of both so the idle blink still shows; the talking jaw keeps the larger opening.
+    // Copy face can infer surprise from the eyes alone. The measured mouth
+    // stays independent of that guess. Allow audio and blinks to keep moving.
     const R = this.raw, tw = this.trackW;
     if (R && tw > 0.001) {
+      const trackedJaw = person && R.jawOpen !== undefined && !lips && !this.isTalking() && this.voiceLevel === null;
+      if (trackedJaw) this.fw.mouthWidth += (.105 - this.fw.mouthWidth) * tw;
+      if (person && R.browInnerUp !== undefined) this.fw.browRaise *= 1 - tw;
       for (const [k, v] of Object.entries(R)) {
         const cur = this.fw[k] ?? 0;
-        this.fw[k] = k.startsWith("eyeBlink") || k === "jawOpen" ? Math.max(cur * (1 - tw), Math.max(cur, v) * tw) : cur + (c01(v) - cur) * tw;
+        const keepLarger = k.startsWith("eyeBlink") || (k === "jawOpen" && !trackedJaw);
+        this.fw[k] = keepLarger ? Math.max(cur * (1 - tw), Math.max(cur, v) * tw) : cur + (c01(v) - cur) * tw;
       }
       const sm = ((R.mouthSmileLeft ?? 0) + (R.mouthSmileRight ?? 0)) / 2 - ((R.mouthFrownLeft ?? 0) + (R.mouthFrownRight ?? 0)) / 2;
       this.fw.mouthCurve = this.fw.mouthCurve + (0.32 + 0.3 * sm - this.fw.mouthCurve) * tw;
@@ -1278,13 +1332,13 @@ export class BroskiScene {
   /** Double click / double tap on the canvas: ease the camera back to the default front framing. */
   recenterView(): void {
     this.lastResetAt = performance.now();
-    const c = this.cam, off = Math.abs(c.tYaw) > 0.005 || Math.abs(c.tPitch - 0.06) > 0.005 || Math.abs(c.tDist - 5.2) > 0.02;
+    const c = this.cameraState(), off = Math.abs(c.yaw) > 0.005 || Math.abs(c.pitch - 0.06) > 0.005 || Math.abs(c.dist - 5.2) > 0.02;
     this.resetView();
     this.canvas.dispatchEvent(new CustomEvent("broski-viewreset", { detail: { moved: off } }));
   }
-  cameraState(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.tYaw, pitch: this.cam.tPitch, dist: this.cam.tDist }; }
+  cameraState(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.tYaw, pitch: this.cam.tPitch, dist: this.cam.tDist / this.magnify.ts }; }
   /** Test hook: the camera as drawn this frame (eases toward cameraState()). */
-  cameraNow(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.yaw, pitch: this.cam.pitch, dist: this.cam.dist }; }
+  cameraNow(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.yaw, pitch: this.cam.pitch, dist: this.cam.dist / this.magnify.s }; }
   dispose(): void { this.disposed = true; this.frameWin.cancelAnimationFrame(this.raf); for (const f of this.cleanup) f(); }
 
   private attend(p: [number, number], source: string): void {
@@ -1310,8 +1364,13 @@ export class BroskiScene {
       if (prev) {
         const dx = e.clientX - prev.x, dy = e.clientY - prev.y; this.moved += Math.abs(dx) + Math.abs(dy);
         this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (this.ptrs.size === 1) this.orbit(dx, dy);
-        else if (this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (this.pinch > 0) this.zoom(this.pinch / d); this.pinch = d; }
+        if (this.ptrs.size === 1 && !(this.multiTouch && this.styleId === "person")) this.orbit(dx, dy);
+        else if (this.ptrs.size === 2) {
+          const [a, b] = [...this.ptrs.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (this.pinch > 0) this.zoom(this.pinch / d, {x:(a.x+b.x)/2, y:(a.y+b.y)/2, dx:dx/2, dy:dy/2});
+          this.pinch = d;
+        }
       } else if (e.pointerType === "mouse" && !this.uiFace) {
         const r = c.getBoundingClientRect(); const dpr = c.width / r.width;
         const dx = (e.clientX - r.left) * dpr - this.anchor.x, dy = (e.clientY - r.top) * dpr - this.anchor.y;
@@ -1337,7 +1396,7 @@ export class BroskiScene {
     };
     on<PointerEvent>(c, "pointerup", up); on<PointerEvent>(c, "pointercancel", up);
     on<PointerEvent>(c, "lostpointercapture", up);
-    on<WheelEvent>(c, "wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+    on<WheelEvent>(c, "wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012), {x:e.clientX,y:e.clientY,dx:0,dy:0}); }, { passive: false });
     // Fallback for anything that sends dblclick without pointer events; skipped if the pointer path just reset.
     on<MouseEvent>(c, "dblclick", () => { if (performance.now() - this.lastResetAt > 700) this.recenterView(); });
   }
@@ -1593,6 +1652,12 @@ export class BroskiScene {
     // Shift the projection, keeping the backdrop and input canvas full width.
     this.sideShift += (this.sideInset - this.sideShift) * (1 - Math.exp(-dt * 19));
     F[12] = -this.sideShift / cw;
+    if (this.styleId === "person") {
+      const z = this.magnify;
+      z.s += (z.ts-z.s)*kk; z.x += (z.tx-z.x)*kk; z.y += (z.ty-z.y)*kk;
+      F[0] *= z.s; F[5] *= z.s;
+      F[12] += z.x * this.fr.s * H / W; F[13] += z.y * this.fr.s;
+    }
     const vp = mul(F, vpRaw);
     const p = this.pose; const L = this.cur;
     const pivot = [0, -0.42, -0.05];

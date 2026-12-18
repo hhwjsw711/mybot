@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Static release 8407efcf] - 2026-12-18
+
+### Added
+
+- Choose Closed, Natural or Broad in Edit People → Mouth. Adjusting Teeth brightness previews the selected open smile. Existing portraits default to Natural.
+- Pinch or scroll closer around a feature in People, including while the editor is open. Reset view returns to Full.
+
+### Fixed
+
+- Lift the upper lip and its inner edge together so a dark strip no longer covers the front teeth. Soften the smile corners and coordinate the cheeks and eyelids with the smile.
+- Keep the jaw closed during a kiss and round the lips for “oo.” Copy face now accounts for head angle and lets each brow move independently.
+
 ## [Static release 7a7851be] - 2026-12-18
 
 ### Added

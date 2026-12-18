@@ -87,9 +87,26 @@ function controls(names) {
   });
   ui.tab("mouth");
   if (!gallery.hidden) throw Error("Gallery should close on feature selection");
+  // Changing how Emily smiles must leave live tracking and speech alone.
+  const scene = window.broski;
+  scene.setTracking({yaw:0, pitch:0, roll:0, blinkL:0, blinkR:0, jaw:.3});
+  click('[data-key=smile] [data-v="2"]');
+  if (scene.activeGestures().includes("smile")) throw Error("Smile interrupted Copy face");
+  scene.setTracking(null);
+  scene.setAssist("speaking");
+  click('[data-key=smile] [data-v="1"]');
+  if (scene.activeGestures().includes("smile")) throw Error("Smile interrupted speech");
+  scene.setAssist(null);
+  const smileLinks = [0, 1, 2].map(smile => {
+    const selector = '[data-key=smile] [data-v="'+smile+'"]';
+    click(selector);
+    if (ui.get().smile !== smile || ui.get().speech !== 1 || !scene.activeGestures().includes("smile") ||
+        !document.querySelector("#person "+selector+"[aria-checked=true]")) throw Error("Smile choice");
+    return ui.link();
+  });
   for (const speech of [0,1,2]) {
     click('[data-key=speech] [data-v="'+speech+'"]');
-    if (ui.get().speech !== speech) throw Error("Speaking style");
+    if (ui.get().speech !== speech || ui.get().smile !== 2) throw Error("Speaking style");
   }
   for (const key of ["enamel","lipGloss"]) {
     const slider = document.querySelector('#person [data-key="'+key+'"] input');
@@ -116,9 +133,12 @@ function controls(names) {
     slider.dispatchEvent(new Event("input"));
     if (ui.get()[key] !== 24) throw Error(key);
   }
-  return links;
+  return {links, smileLinks};
 }
 
+// A Nola share code from before the Smile setting, with Expressive speech.
+const legacy = decodePerson("AQU_KQAyOysdJ0cyHQA0OSsBBAI4PiY8RzcJEAMBAAAAAAAhMgIAAE5YADIlKBdJRQI");
+assert.deepEqual([legacy.smile, legacy.speech, legacy.enamel, legacy.lipGloss], [1, 2, 69, 73]);
 const browser = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 45000 }).trim();
 const look = { ...defaultPerson(), ...portraits.Mara, hair:0, skin:3, freckles:76, brow:3, iris:39, complexion:93, liner:48, eyeColor:0 };
 const host = process.argv[2] === "prod" ? "https://secret-bass-765.convex.site" : `http://localhost:${Number(process.argv[2] ?? 5173)}`;
@@ -128,7 +148,8 @@ try {
   console.log("Dark seam pixels for each left/right pair", results);
   assert.ok(results.length === SKIN.length*2 && results.every(n => n < 3));
   const names = Object.keys(portraits);
-  const links = JSON.parse(browser("eval", tab, `(${controls})(${JSON.stringify(names)})`));
+  const {links, smileLinks} = JSON.parse(browser("eval", tab, `(${controls})(${JSON.stringify(names)})`));
+  assert.deepEqual(smileLinks.map(url => decodePerson(new URLSearchParams(new URL(url).hash.slice(1)).get("p")).smile), [0,1,2]);
   for (const [i,name] of names.entries()) {
     const params = new URLSearchParams(new URL(links[i]).hash.slice(1));
     assert.deepEqual(decodePerson(params.get("p")), { ...defaultPerson(), ...portraits[name] }, name);

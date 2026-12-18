@@ -271,6 +271,7 @@ body.fit-page:not(.typing) {
 #person :is(.pc-focus,.pc-tabs,.pc-slot),#visi-options {background:transparent}
 #person button:not(.pc-sw button),#person .pc-sw .none,#panel #visi-options button {background-color:var(--fill);color:var(--ink); font-weight:400; font-size:13px}
 #person .pc-acts .pc-done {background:var(--sage)}
+#person :is([data-key=smile],[data-key=speech]) .pc-ch {grid-template-columns:repeat(3,minmax(0,1fr))}
 #person button.pc-preview {display:flex;justify-content:center;align-items:center;background:var(--sage);min-height:44px;width:100%;margin-top:6px;font-weight:600}
 #person input[type=range]::-webkit-slider-runnable-track {background:#d7dbce}
 #person input[type=range]::-moz-range-track {background:#d7dbce}

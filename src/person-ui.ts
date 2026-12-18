@@ -32,8 +32,9 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
     { t: "swatch", k: "browColor", label: "Color", colors: ["", ...P.HAIR], names: ["Match hair", ...P.HAIR_NAMES], none: "Match hair" },
     { t: "slider", k: "browThick", label: "Thickness" }, { t: "slider", k: "browHeight", label: "Height" }] },
   { id: "mouth", label: "Mouth", ctl: [
-    { t: "choice", k: "speech", label: "Speaking style", names: ["Soft", "Natural", "Expressive"] },
+    { t: "choice", k: "smile", label: "Smile", names: ["Closed", "Natural", "Broad"] },
     { t: "slider", k: "enamel", label: "Teeth brightness" },
+    { t: "choice", k: "speech", label: "Speaking style", names: ["Soft", "Natural", "Expressive"] },
     { t: "slider", k: "mouthWidth", label: "Mouth width" }, { t: "slider", k: "lips", label: "Lips" },
     { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
     { t: "slider", k: "lipGloss", label: "Lip gloss" },
@@ -202,7 +203,12 @@ export function initPerson(scene: BroskiScene): PersonDebug {
         const show = (): void => { const v = cur[c.k]; out.textContent = c.k === "age" ? String(v) : c.ends ? (v < 34 ? c.ends[0] : v > 66 ? c.ends[1] : "Middle") + " " + v : String(v); };
         show();
         inp.addEventListener("input", () => { apply({ ...cur, [c.k]: +inp.value }, c.k, true); show(); });
-        inp.addEventListener("change", () => { apply({ ...cur, [c.k]: +inp.value }, c.k, false); show(); renderSlots(); });
+        inp.addEventListener("change", () => {
+          apply({ ...cur, [c.k]: +inp.value }, c.k, false);
+          show();
+          renderSlots();
+          if (c.k === "enamel" && cur.smile !== 0) scene.previewSmile();
+        });
         inp.addEventListener("dblclick", () => { const d = P.defaultPerson()[c.k]; inp.value = String(d); apply({ ...cur, [c.k]: d }, c.k, false); show(); renderSlots(); });
         row.appendChild(inp);
         if (c.ends) { const e = document.createElement("div"); e.className = "pc-ends"; e.innerHTML = "<span>" + c.ends[0] + "</span><span>" + c.ends[1] + "</span>"; row.appendChild(e); }
@@ -227,10 +233,13 @@ export function initPerson(scene: BroskiScene): PersonDebug {
             if (c.k === "hat" && i === 3 && cur.hat !== 3) next.hatColor = 6;      // the flight cap starts in leather
             if (c.k === "glasses" && i === 4 && cur.tint === 0) next.tint = 1;      // sunglasses start tinted
             if (c.k === "glasses" && i !== 4 && cur.glasses === 4 && cur.tint === 1) next.tint = 0;
-            apply(next, c.k, false); syncAll();
-            if (c.k === "speech") {
-              el.querySelector<HTMLButtonElement>('[data-key="speech"] [data-v="'+i+'"]')?.focus({preventScroll:true});
-            }
+            apply(next, c.k, false);
+            // Keep the selected button focused while comparing expressions.
+            if (c.k === "smile" || c.k === "speech") {
+              syncRow(row, c.k);
+              renderSlots();
+              if (c.k === "smile") scene.previewSmile();
+            } else syncAll();
           });
           g.appendChild(b);
         });

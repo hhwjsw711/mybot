@@ -14,6 +14,9 @@ export interface Sample {
   jaw: number; lip: number; eye: number; eyeWide: number; squint: number;
   blinkL: number; blinkR: number; smile: number; browUp: number; browDown: number; frown: number;
 }
+// An absent measurement is distinct from a measured lip seal, including
+// when the lips stayed completely closed throughout calibration.
+export type CameraSample = Omit<Sample, "lip"> & { lip: number | undefined };
 export const ZERO_SAMPLE: Sample = { yaw: 0, pitch: 0, roll: 0, jaw: 0, lip: 0, eye: 0.3, eyeWide: 0, squint: 0, blinkL: 0, blinkR: 0, smile: 0, browUp: 0, browDown: 0, frown: 0 };
 
 export interface Track { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number }
@@ -45,13 +48,26 @@ const cl01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const lipKey = (k: string): boolean => k === "mouthPucker" || k === "mouthFunnel" || k.startsWith("mouthSmile");
 
-// live.ts measures the inner gap divided by mouth width in image pixels.
-// Undo the projected lengths of the two axes of Rz * Ry * Rx before filtering.
-// Roll is already cancelled by pixel distance. Bound the correction in profile.
-function lipAspect(s: Sample): number {
-  const width = Math.cos(s.yaw);
-  const height = Math.hypot(Math.cos(s.pitch), Math.sin(s.pitch) * Math.sin(s.yaw));
-  return s.lip * Math.max(.55, width) / Math.max(.7, height);
+// Project the inner lip gap perpendicular to the mouth. A turned or
+// protruding lip can slide sideways in the image without actually opening.
+export function lipGap(points: { x: number; y: number }[], w: number, h: number): number | undefined {
+  const a = points[78], b = points[308], upper = points[13], lower = points[14];
+  if (!a || !b || !upper || !lower) return undefined;
+  const x = (b.x - a.x) * w, y = (b.y - a.y) * h;
+  const width2 = x * x + y * y;
+  if (width2 < 1) return undefined;
+  const gap = Math.abs(x * (lower.y - upper.y) * h - y * (lower.x - upper.x) * w) / width2;
+  return Number.isFinite(gap) ? gap : undefined;
+}
+
+function portraitJaw(face: Record<string, number>, gap: number): number {
+  // The direct mesh has a much larger jaw range than the graphic mouth.
+  // A gap near 18% of the width maps to the rig's .27 rounded vowel.
+  // A smile exposes the incisors mainly by lifting the upper lip.
+  // Release that correction for a full laugh.
+  const opening = Math.max(0, gap - .0225);
+  const smile = cl01((face.mouthSmileLeft + face.mouthSmileRight) / 1.4);
+  return cl01(opening * 1.84 * (1 - .5 * smile * cl01((.36 - opening) / .2)));
 }
 
 function roundLips(face: Record<string, number>, m: Sample, c: Sample, measured: boolean): void {
@@ -95,11 +111,9 @@ export class Mimic {
   neutral: Record<string, number> = {}; peak: Record<string, number> = {};
   private rawBuf: Record<string, number>[] = [];
   private lipNoise: Record<string, number> = {};
-  // Once landmarks have supplied a gap, zero means the lips closed.
-  private lipObserved = false;
 
   private resetWindow(): void {
-    this.buf = []; this.rawBuf = []; this.lipObserved = false;
+    this.buf = []; this.rawBuf = [];
     this.calTime = 0; this.calProgress = 0;
   }
   /** Begin sampling the relaxed face. The caller shows "Hold still, calibrating". */
@@ -134,9 +148,11 @@ export class Mimic {
     const dead = lipKey(k) ? DEAD + (this.lipNoise[k] ?? 0) + pose : DEAD;
     return cl01((v - n - dead) / Math.max(0.15, pk - n - dead));
   }
-  step(s: Sample, now: number, raw?: Record<string, number> | null): MimicOut {
-    s = { ...s, lip: lipAspect(s) };
-    if (s.lip > .001) this.lipObserved = true;
+  step(input: CameraSample, now: number, raw?: Record<string, number> | null): MimicOut {
+    // Undo foreshortening before smoothing. The perpendicular projection
+    // already removed roll and the sideways component of pitch.
+    const lip = (input.lip ?? 0) * Math.max(.55, Math.cos(input.yaw)) / Math.max(.7, Math.cos(input.pitch));
+    const s = { ...input, lip };
     const dt = this.last < 0 ? 0 : Math.min(0.1, (now - this.last) / 1000); this.last = now;
     // 1.25.13: One Euro per reading (time-based, so 15 fps and 60 fps feel the same). The first frame seeds the filters.
     if (!this.seeded) { this.sm = { ...s }; this.seeded = true; for (const k of KEYS) this.filt[k].step(s[k], 0); } else for (const k of KEYS) this.sm[k] = this.filt[k].step(s[k], dt);
@@ -199,8 +215,8 @@ export class Mimic {
     if (fRaw && !this.calibrating) {
       face = {};
       for (const k of RAW_KEYS) face[mirrorKey(k)] = this.scaled(k, fRaw[k], pose);
-      roundLips(face, m, c, this.lipObserved);
-      face.jawOpen = Math.max(face.jawOpen, mouth);
+      roundLips(face, m, c, input.lip !== undefined);
+      face.jawOpen = input.lip === undefined ? Math.max(face.jawOpen, mouth) : portraitJaw(face, m.lip - c.lip);
     }
     return { track, mix, dominant: this.cur, calibrating: this.calibrating, strength, mouth, wide, face };
   }

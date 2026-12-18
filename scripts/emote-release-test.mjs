@@ -82,6 +82,31 @@ async function checkEmotes(phone) {
   const mouth = find(".pc-focus [data-focus=mouth]");
   mouth.click();
   check("Mouth zooms in", focusOn("mouth") && b.canRecenter && !fit.hidden && b.cameraState().dist<5.2);
+  // Exercise the actual projection with the sheet open. The old auto-fit
+  // silently undid each pinch even though the camera distance changed.
+  {
+    await wait(700);
+    const c = b.canvas, rect = c.getBoundingClientRect();
+    const x = rect.left + b.anchor.x * rect.width / c.width;
+    const y = rect.top + (phone ? rect.height*.2 : rect.height*.5);
+    const unit = b.anchor.unit;
+    const touch = (event, id, dx) => c.dispatchEvent(new PointerEvent("pointer"+event,
+      {pointerType:"touch",pointerId:id,clientX:x+dx,clientY:y,bubbles:true}));
+    c.setPointerCapture = () => {};
+    try {
+      touch("down",71,-35); touch("down",72,35);
+      touch("move",71,-60); touch("move",72,80);
+      touch("up",71,-60); touch("move",72,96); touch("up",72,96);
+    } finally { delete c.setPointerCapture; }
+    await wait(600);
+    check("Two-finger pinch doubles visible size", Math.abs(b.anchor.unit/unit-2)<.05);
+    check("Pinch follows the midpoint without stray orbit", Math.abs(rect.left+b.anchor.x*rect.width/c.width-x-10)<3 &&
+      b.cameraState().yaw===0 && b.cameraState().pitch===-.02);
+    c.dispatchEvent(new WheelEvent("wheel",{clientX:x,clientY:y,deltaY:-1800,cancelable:true}));
+    await wait(560);
+    check("Close inspection with the panel open", b.cameraNow().dist<.8 && b.cameraNow().dist>.65 &&
+      !fit.hidden && b.realActive() && b.gl.getError()===0);
+  }
   mouth.click();
   check("Second tap restores Full", centered() && focusOn("full"));
   mouth.click();
@@ -96,6 +121,8 @@ async function checkEmotes(phone) {
   check("Reset restores dock and camera", !dock.hidden && find("#dockshow").hidden && centered());
   b.zoom(.5);
   check("Zoom alone exposes reset", b.canRecenter && !fit.hidden && b.cameraState().dist<5.2);
+  b.zoom(.05);
+  check("Full view also reaches close-up range", b.cameraState().dist<.8);
   fit.click();
   check("Zoom returns to full", centered());
 

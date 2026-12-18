@@ -1,7 +1,7 @@
 // 1.15.0: neutral calibration, lip-gap mouth, wide-eye surprise, glare vs smile and blended feelings live in mimic.ts.
 // 1.13.0 Camera mimic (MediaPipe FaceLandmarker, on-device) and listen-and-reply (Web Speech API + a tiny local responder).
 // Camera inference and voice activity detection run locally. Speech clips and chat use the guarded same-origin API.
-import type { AssistState, BroskiScene, FeelingId, GestureId } from "./engine";
+import type { AssistState, BroskiScene, FeelingId, GestureId, StyleId } from "./engine";
 import { analyze } from "./mood";
 import { FEELINGS } from "./engine";
 import { estimateCues, lipsAt, type VoiceSampler } from "./speech-shapes";
@@ -34,7 +34,7 @@ export interface LiveDebug { hub: CamHub; setMimic: (on: boolean) => void; mimic
 
 export interface MimicMetrics { fit: FitStats | null; frozen: boolean; calibrating: boolean; calibrated: boolean; progress: number; dominant: MimicFeeling | null; strength: MimicOut["strength"] | null; mouth: number; wide: number; track: MimicOut["track"] | null; cal: Sample }
 
-export function initLive(scene: BroskiScene): LiveDebug {
+export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next") => void): LiveDebug {
   const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
   const camBtn = $<HTMLButtonElement>("cambtn"), earBtn = $<HTMLButtonElement>("earbtn");
   const bar = $("livebar"), barText = $("livetext"), barIcon = $("liveicon");
@@ -282,7 +282,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
     const elapsedMs = lastOut ? now - faceSeenAt : 0;
     lastOut = out; faceSeenAt = now;
     scene.setTracking(out.track);
-    scene.setShoulders(scene.styleId === "person" ? shoulders.sample(video, now) : null);
+    scene.setShoulders(scene.isPortrait ? shoulders.sample(video, now) : null);
     scene.setRawFace(out.face, elapsedMs);
     if (out.face) emotionFromFace(out, now);
     if (wasCal && !out.calibrating) { setCamUi(); caption("Calibrated. Now move, blink and make faces.", "info", 2200); }
@@ -318,9 +318,9 @@ export function initLive(scene: BroskiScene): LiveDebug {
     if (domCur) {
       const label = FEELINGS.find((f) => f.id === domCur)?.label ?? domCur;
       caption("Feeling: " + label, "info"); domCaption = true;
-      // People already follows the measured lids and brows. An added
+      // Portraits already follow the measured lids and brows. An added
       // surprise gesture opens a closed mouth and throws the head back.
-      if (domCur === "startled" && scene.styleId !== "person") scene.perform("surprised");
+      if (domCur === "startled" && !scene.isPortrait) scene.perform("surprised");
     } else if (domCaption) { domCaption = false; hideCaption(); }
   }
   camBtn.addEventListener("click", () => { if (camState === "off") { claimMode("copyface"); void startCamera(); } else { stopCamera(); caption("Camera off.", "info", 1600); } });
@@ -965,7 +965,7 @@ export function initLive(scene: BroskiScene): LiveDebug {
     if (has(/ (weather|forecast|news|stock|score|price of|search for|google|look up the|latest) /)) return as("unsure", "tilt", pick(["I can't look things up yet, so I'd only be guessing. I can tell a joke or chat about how you feel, though.", "I don't have the internet in my head yet, sorry! Ask me for a joke or tell me about your day."]));
     const m = analyze(text);
     if (m.axis === "sad") return as("warm", "tilt", "That sounds rough. I'm listening.");
-    if (m.axis === "anger") return as("unsure", "tilt", "I can tell that's frustrating. Want to talk it through?");
+    if (m.axis === "anger" || m.axis === "furious") return as("unsure", "tilt", "I can tell that's frustrating. Want to talk it through?");
     if (m.axis === "joy" || m.axis === "warm") return as("delighted", "smile", "I love that energy!");
     if (/\?\s*$/.test(text) || / (what|why|how|when|where|who|can|do|is|are) /.test(t)) return as("thinking", "think", pick(["Good question! I don't have an answer for that one yet. I'm best at feelings, jokes and face tricks. Want a joke?", "Ooh, I can't answer that one yet. Ask me for a joke, tell me how you feel, or say \"look up\" or \"smile\" and watch my face.", "That's a bit beyond me right now. I'm good at feelings, jokes and faces. What's on your mind?", "I'm still learning that one. Try telling me how your day is going, or ask me what I can do."]));
     return as("curious", "tilt", pick(["Tell me more!", "Interesting! Go on.", "I hear you."]));
@@ -983,13 +983,13 @@ export function initLive(scene: BroskiScene): LiveDebug {
         case "state": heldState = c.s; stateHold = performance.now() + 4500; ownedAssist = c.s; scene.setAssist(c.s); window.setTimeout(() => { if (earOn && performance.now() >= stateHold) setState(phase === "speaking" ? "speaking" : phase === "thinking" ? "thinking" : "listening"); }, 4600); break;
         case "look": if (c.x === 0 && c.y === 0) scene.holdLook(null); else scene.holdLook(c.x, c.y, 6); break;
         case "eyes": scene.setEyesClosed(c.closed); clearTimeout(eyesTimer); if (c.closed) eyesTimer = window.setTimeout(() => scene.setEyesClosed(false), 20000); break;
-        case "mouth": { if (scene.styleId === "person" && !c.on) { labels[labels.length-1] = "People always shows the mouth"; break; } const b = document.getElementById("mouthtoggle"); if (b && scene.mouthOn !== c.on) b.click(); break; }
-        case "sleep": if (scene.isAsleep() !== c.on) scene.perform("sleep"); break;
-        case "style": {
-          const chips = Array.from(document.querySelectorAll<HTMLButtonElement>("#styles button[data-style]"));
-          const id = c.id === "next" ? chips[(chips.findIndex((x) => x.dataset.style === scene.styleId) + 1) % chips.length]?.dataset.style : c.id;
-          chips.find((x) => x.dataset.style === id)?.click(); break;
+        case "mouth": {
+          if (scene.isPortrait && !c.on) { labels[labels.length - 1] = $("mouthnote").textContent!; break; }
+          if (scene.mouthOn !== c.on) $("mouthtoggle").click();
+          break;
         }
+        case "sleep": if (scene.isAsleep() !== c.on) scene.perform("sleep"); break;
+        case "style": chooseStyle(c.id); break;
         case "bg": {
           const sw = document.getElementById("bgswitch"); const on = !!sw?.classList.contains("on");
           const picks = Array.from(document.querySelectorAll<HTMLElement>("#bgpick .bgsw"));

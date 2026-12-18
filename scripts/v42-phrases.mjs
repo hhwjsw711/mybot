@@ -15,7 +15,7 @@ export const TABLE = [
   ["frown", "feeling:deflated"], ["make a sad face", "feeling:deflated"], ["be sad", "feeling:deflated"], ["pout", "feeling:deflated"],
   ["be happy", "feeling:delighted"], ["look happy", "feeling:delighted"], ["be mad", "feeling:angry"], ["look angry", "feeling:angry"], ["get angry", "feeling:angry"], ["make an angry face", "feeling:angry"],
   ["calm down", "feeling:calm"], ["be calm", "feeling:calm"], ["relax", "feeling:calm"], ["be warm", "feeling:warm"], ["feel curious", "feeling:curious"], ["look curious", "feeling:curious"],
-  ["look confused", "feeling:unsure"], ["be unsure", "feeling:unsure"], ["be startled", "feeling:startled"], ["look scared", "feeling:startled"], ["be deflated", "feeling:deflated"], ["be delighted", "feeling:delighted"], ["be excited", "feeling:delighted"],
+  ["look confused", "feeling:unsure"], ["be unsure", "feeling:unsure"], ["be startled", "feeling:startled"], ["look scared", "feeling:afraid"], ["be deflated", "feeling:deflated"], ["be delighted", "feeling:delighted"], ["be excited", "feeling:delighted"],
   ["idle", "state:idle"], ["go idle", "state:idle"], ["loading", "state:loading"], ["show loading", "state:loading"], ["act like you're loading", "state:loading"], ["searching", "state:searching"], ["start searching", "state:searching"],
   ["thinking state", "state:thinking"], ["enter", "state:enter"], ["press enter", "state:enter"], ["listening", "state:listening"], ["listen to me", "state:listening"], ["go back to idle", "state:idle"], ["show the typing state", "state:typing"],
   ["look up", "look:0,0.9"], ["look down", "look:0,-0.9"], ["look left", "look:-0.9,0"], ["look right", "look:0.9,0"], ["Broski, look up", "look:0,0.9"], ["can you look to the left", "look:-0.9,0"], ["look up and to the right", "look:0.9,0.9"], ["look straight ahead", "look:0,0"], ["look at me", "look:0,0"], ["turn your head left", "look:-0.9,0"], ["glance up", "look:0,0.9"],
@@ -23,6 +23,9 @@ export const TABLE = [
   ["mouth off", "mouth:off"], ["turn the mouth on", "mouth:on"], ["hide your mouth", "mouth:off"], ["show your mouth", "mouth:on"],
   ["go to sleep", "sleep:on"], ["wake up", "sleep:off"],
   ["switch to Gloss", "style:broski"], ["Emily style", "style:broski"], ["switch to Emily", "style:broski"], ["try Flat", "style:joystick"], ["use Visi", "style:visi"], ["switch to Visor", "style:visor"],
+  ["switch to Alloy", "style:alloy"], ["use silver robot", "style:alloy"], ["switch to orb colour", "style:orb"],
+  ["look stern", "feeling:stern"], ["get really angry", "feeling:furious"], ["be furious", "feeling:furious"],
+  ["scream", "feeling:scream"], ["look skeptical", "feeling:skeptical"], ["look afraid", "feeling:afraid"],
   ["switch to orb", "style:orb"], ["change to clay", "style:clay"], ["go to feelings", "style:feelings"], ["blue glow style", "style:visi"], ["switch to Broski 3D", "style:broski"], ["use the joystick style", "style:joystick"], ["show me the orb", "style:orb"], ["change style", "style:next"],
   ["change background", "bg:next"], ["next background", "bg:next"], ["can you change the background", "bg:next"], ["background off", "bg:off"], ["turn the background on", "bg:on"], ["switch to aurora background", "bg:aurora"], ["change the background to contour field", "bg:contour"], ["show me hyperspace", "bg:warp"], ["pink dither background", "bg:pinkdither"], ["use the clouds background", "bg:clouds"],
   // must stay normal conversation

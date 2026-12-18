@@ -2,8 +2,13 @@
 import { analyze } from "../src/mood.ts";
 const cases = [
   ["I think I'm happy but mad", ["Thinking", "Delighted", "Angry"]],
-  ["I'm furious but happy", ["Angry", "Delighted"]],
+  ["I'm furious but happy", ["Furious", "Delighted"]],
   ["happy, sad, angry", ["Delighted", "Deflated", "Angry"]],
+  ["a stern face", ["Stern"]],
+  ["I am skeptical", ["Skeptical"]],
+  ["I am scared", ["Afraid"]],
+  ["I could scream!", ["Scream"]],
+  ["not afraid", ["Calm"]],
   ["I'm not happy", ["Deflated"]],
   ["I am so angry right now!", ["Angry"]],
   ["I think I'm happy but ", ["Thinking", "Delighted"]],

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release ea03419f] - 2026-12-18
+
+### Added
+
+- Choose Alloy in Look for a silver android with blue eyes, an articulated neck and studio lighting.
+- Try Stern, Furious, Scream, Skeptical and Afraid across all eight styles. Scream is a silent expression.
+
+### Changed
+
+- Find Orb under Feelings → Colour. Existing Orb links and saved selections still open the charcoal and pink finish.
+
 ## [Release 56a49b08] - 2026-12-18
 
 ### Added

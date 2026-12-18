@@ -70,9 +70,22 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
   const still = toggle("Still", matchMedia("(prefers-reduced-motion: reduce)").matches);
   const ball = toggle("Ball while working", true, recolour);
   section("Expression");
-  const resting = choice("Resting mood", FEELING_NAMES, "neutral", v => store.setRestingMood(v));
-  const feeling = choice("Feeling", ["rest", ...FEELING_NAMES] as const, mood(scene.feeling), v =>
-    store.feel(v === "rest" ? null : v, { hold: hold.valueAsNumber || undefined, over: fade.valueAsNumber }));
+  let lastFeeling: FeelingId | null | undefined;
+  // Visi owns the colour and timing. Keep the shared jaw and head pose in
+  // sync when the user picks a feeling here or a timed hold ends.
+  function syncPose(value: FeelingName | "rest") {
+    const current = value === "rest" ? nearestFeeling(store.state.restingMood) : value;
+    lastFeeling = current === "docile" || current === "disdainful" || current === "neutral" ? null : current;
+    if (scene.selectedMood !== lastFeeling) scene.setFeeling(lastFeeling);
+  }
+  const resting = choice("Resting mood", FEELING_NAMES, "neutral", v => {
+    store.setRestingMood(v);
+    if (!store.state.feeling) syncPose("rest");
+  });
+  const feeling = choice("Feeling", ["rest", ...FEELING_NAMES] as const, mood(scene.feeling), v => {
+    syncPose(v);
+    store.feel(v === "rest" ? null : v, { hold: hold.valueAsNumber || undefined, over: fade.valueAsNumber });
+  });
   const hold = range("Hold (0 keeps)", 0, 0, 10);
   const fade = range("Transition", 0.6, 0.1, 3);
   const activity = choice("Activity", ACTIVITY_NAMES, "idle", v => store.load({activity:v}));
@@ -152,7 +165,9 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
         store.load(JSON.parse(localStorage.getItem(key) ?? "null"));
         syncParts();
         spikes.value = String(store.state.spikiness);
-        feeling.value = store.state.feeling ? nearestFeeling(store.state.feeling) : "rest";
+        const saved = store.state.feeling ? nearestFeeling(store.state.feeling) : "rest";
+        feeling.value = saved;
+        syncPose(saved);
         resting.value = nearestFeeling(store.state.restingMood);
       } catch { load.textContent = "Unavailable"; }
     };
@@ -163,7 +178,6 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
     panel.append(line);
   }
 
-  let lastFeeling: FeelingId | null | undefined;
   let lastActivity: Activity | undefined;
   // Use the continuous emotion point when Chat, Type or Copy face provides one.
   window.addEventListener("broski:emotion", event => {
@@ -184,7 +198,10 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): void {
       feeling.value = lastFeeling ? mood(lastFeeling) : "rest";
       store.feel(lastFeeling ? mood(lastFeeling) : null);
     }
-    if (!store.state.feeling && feeling.value !== "rest") feeling.value = "rest";
+    if (!store.state.feeling && feeling.value !== "rest") {
+      feeling.value = "rest";
+      syncPose("rest");
+    }
     if (activity.value !== store.state.activity) activity.value = store.state.activity;
     if (form.value !== store.state.form) form.value = store.state.form;
     store.voice(level);

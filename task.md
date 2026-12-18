@@ -1,6 +1,7 @@
 # task.md
 
 ## Done
+- 2026-12-18 18:23 UTC. Published Alloy, five new moods and the Orb palette in release ea03419f. Verified 26 files and five entry URLs, then passed 58 Alloy checks, 54 shared pose checks and the People speech suite on production. Phone testing used a mobile Chrome viewport.
 - 2026-12-18 18:01 UTC. Published Avatar with independent lower-lip motion, sideways puckers, optional Direct rig fit and People studio lighting. Production release 56a49b08 matched all 26 files and three entry URLs. Both tracking modes passed 26 poses each using synthetic input and MediaPipe on a rendered portrait. Physical iPhone and desktop camera review remains open.
 - 2026-12-18 17:17 UTC. Published static release 8407efcf with three People smiles, corrected upper lip and teeth, rounded speech, Copy face fixes and closer pinch zoom. Verified all 26 hosted files, 20 portraits, 50 editor settings, 12 skin tones and 14 simulated camera poses. Physical iPhone Safari review is pending.
 - 2026-12-18 16:24 UTC. Published static release 7a7851be with phone view recovery, toggleable moods, opt-in Tilt, 20 People portraits, hair follow-through, speech controls and Copy face lip tracking. Verified 26 files, three URLs, 80 live speech cases and the mobile reset and mood flow. Simulated tilt and camera tests passed. Physical iPhone verification remains open.

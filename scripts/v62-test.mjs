@@ -278,9 +278,12 @@ async function suite(phone){
     }
     for(const style of JSON.parse(await js("[...el('styles').children].map(b=>b.dataset.style)"))){
       await act("document.querySelector('#styles [data-style="+style+"]').click()",150);
-      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${style==="person"} &&
-        el('materials').hidden===${style!=="person"} && el('visor-options').hidden===${style!=="visor"} &&
-        el('surface-controls').hidden===${["person","visi","visor"].includes(style)}`);
+      const portrait = style === "person" || style === "alloy";
+      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait} &&
+        el('materials').hidden===${!portrait} && el('breakdown').hidden===${style!=="person"} &&
+        document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
+        el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
+        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor"}`);
     }
     await check("no panel exceptions","!errors.length");
   } finally {await bear("close",id).catch(()=>{});}

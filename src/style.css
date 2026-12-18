@@ -333,7 +333,7 @@ body.typing #tray{display:none}
 #tray{padding-top:36px}#actrow{scroll-padding-right:0}
 
 
-/* ===== 1.12.0 states row, mouth toggle, state caption, Orb swatch ===== */
+/* ===== 1.12.0 states row, mouth toggle, state caption ===== */
 #staterow{display:flex;gap:6px;width:100%;overflow-x:auto;overflow-y:hidden;padding:2px 4px;scroll-snap-type:x proximity;scroll-padding:0 12px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none;justify-content:safe center}
 #staterow::-webkit-scrollbar{display:none}
 #staterow .st{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px 0 8px;border-radius:15px;font-size:12px;font-weight:600;color:rgba(255,255,255,.88);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);scroll-snap-align:start;--sc:#9fd2ff;transition:transform 90ms cubic-bezier(.23,1,.32,1),background-color 120ms ease-out,box-shadow 120ms ease-out,color 120ms ease-out}
@@ -368,7 +368,6 @@ body.typing #tray{display:none}
 @keyframes st-spin{to{transform:rotate(360deg)}}
 @keyframes st-dot{0%,100%{opacity:.35}50%{opacity:1}}
 body.typing #statecap,body.emote-on #statecap{display:none}
-#styles .sw-orb{background:radial-gradient(circle at 50% 42%,#ffc0cf 0,#ee7d97 18%,#454545 46%,#171717 78%,#000 100%)}
 @media (prefers-reduced-motion:reduce){#staterow .st,#mouthtoggle,#mouthtoggle .mt-sw span,#statecap .sc-i,#statecap .sc-t{transition:none}#statecap .sc-i svg,#staterow .st svg{animation:none!important}}
 
 /* 1.12.1: on phones the fixed style rail covered the left edge of the guide/credits below the stage. */

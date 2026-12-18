@@ -58,18 +58,18 @@ async function render(person) {
   const looks = [
     ["broski", "warm", -.18, "#ebe6de"], ["person", "warm", .2, "#e5d8c8"],
     ["visor", "calm", .2, "#e1e6de"], ["visi", "listening", -.25, "#193333"],
-    ["feelings", "curious", -.2, "#e4eacf"], ["orb", "calm", 0, "#ffd7df"],
+    ["feelings", "curious", -.2, "#e4eacf"], ["alloy", "curious", .24, "#273c4b"],
     ["clay", "delighted", .25, "#f4d8c9"], ["joystick", "thinking", .16, "#fae6c4"],
   ];
   for (const [i, [style, mood, yaw, tint]] of looks.entries()) {
     scene.setStyle(style);
     scene.setFeeling(mood);
-    scene.setCamera(yaw, .025, style === "person" ? 5.6 : 4.9);
+    scene.setCamera(yaw, .025, scene.isPortrait ? 5.6 : 4.9);
     scene.debugAdvance(2);
     await wait(450);
     const x = 449 + (i % 4) * 182, y = (i < 4 ? 72 : 326) + (i % 2 ? 20 : -20);
     const w = 170, h = 242, shot = scene.canvas;
-    const zoom = style === "person" ? 1.49 : style === "visi" ? 1.25 : 1.14;
+    const zoom = scene.isPortrait ? 1.49 : style === "visi" ? 1.25 : 1.14;
     const scale = Math.max(w / shot.width, h / shot.height) * zoom;
     const dw = scale * shot.width, dh = scale * shot.height;
     ctx.save();
@@ -82,7 +82,7 @@ async function render(person) {
     await new Promise(resolve => {
       scene.onClipFrame = () => {
         scene.onClipFrame = null;
-        ctx.drawImage(shot, x + (w - dw) / 2, y + (h - dh) / 2 + (style === "person" ? 35 : 5), dw, dh);
+        ctx.drawImage(shot, x + (w - dw) / 2, y + (h - dh) / 2 + (scene.isPortrait ? 35 : 5), dw, dh);
         resolve();
       };
     });

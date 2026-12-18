@@ -1,3 +1,5 @@
+import { shapeAlloy } from "./alloy-head";
+import { createAlloyBody } from "./alloy-body";
 // 1.25.5 Realistic Person (Wayne pt64u "ship this version"): an optional Person look that renders the CC0 MakeHuman/MPFB2 head
 // from the /workspace/broski-person-real pass-2 preview. Loaded lazily (dynamic import + assets in /person-real/) only when the
 // Realistic look is picked. Raw WebGL2. Shape sliders map to the coarse morphs (debounced, then Catmull-Clark once on the CPU);
@@ -48,15 +50,19 @@ export class RealisticRenderer {
   }
   get rig() { return this.impl?.rig; }
   get ready(): boolean { return this.state.ready; }
+  private alloy = false;
   /** Called on every slider move; the CPU rebuild (morphs + subdivision + cards) is debounced to 140 ms. */
-  setParams(p: PersonParams): void {
+  setParams(p: PersonParams, alloy = false): void {
+    // Never show the last person's hair or anatomy on a newly selected android.
+    const switched = alloy !== this.alloy;
+    this.alloy = alloy;
     this.p = { ...p }; if (!this.impl) return;
     clearTimeout(this.pendingT);
-    if (!this.applied) this.build(); else this.pendingT = window.setTimeout(() => this.build(), 140);
+    if (switched || !this.applied) this.build(); else this.pendingT = window.setTimeout(() => this.build(), 140);
   }
   private build(): void {
-    if (!this.impl || !this.p) return; const sig = JSON.stringify(this.p); if (sig === this.applied) return;
-    const t0 = performance.now(); this.impl.rebuild(this.p); this.applied = sig;
+    if (!this.impl || !this.p) return; const sig = this.alloy ? "alloy" : JSON.stringify(this.p); if (sig === this.applied) return;
+    const t0 = performance.now(); this.impl.rebuild(this.p, this.alloy); this.applied = sig;
     this.state.builds++; this.state.lastBuildMs = performance.now() - t0; this.state.hairTris = this.impl.hairTris();
     this.stats = { builds: this.state.builds, lastBuildMs: this.state.lastBuildMs, tris: this.impl.tris(), coarse: false };
   }
@@ -83,6 +89,7 @@ export class RealisticRenderer {
 async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   function sh(t: number, s: string): WebGLShader { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error("realistic shader: " + gl.getShaderInfoLog(o)); return o; }
   function prog(vs: string, fs: string) { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link"); const u: Record<string, WebGLUniformLocation | null> = {}; return { p, u: (n: string) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; }
+  let alloyBody: ReturnType<typeof createAlloyBody> | undefined;
   const pSkin = prog(SKIN_VS, SKIN_FS), pHair = prog(HAIR_VS, HAIR_FS), pEye = prog(EYE_VS, EYE_FS);
   const loadImg = (url: string): Promise<HTMLImageElement> => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("image " + url)); im.src = url; });
   const [buf, imD, imH] = await Promise.all([fetch(baseUrl + "head.bin").then((r) => { if (!r.ok) throw new Error("head.bin " + r.status); return r.arrayBuffer(); }), loadImg(baseUrl + "skin_detail.webp"), loadImg(baseUrl + "hair_strands.webp")]);
@@ -612,7 +619,7 @@ function buildCards(hat: number) {
   const P: Record<string, number> = {};
   const bakedShape = new Float32Array(pos.length);
   let lastCut = "", lastBeard = -1, lastHat = -1;
-  function rebuild(p: PersonParams): void {
+  function rebuild(p: PersonParams, alloy: boolean): void {
     if (p.complexion && !requested) {
       requested = true;
       void loadImg(baseUrl + "mara.webp").then(image => {
@@ -630,6 +637,7 @@ function buildCards(hat: number) {
     for (const mm of morphs) { if (EXPR.includes(mm.name)) continue; const w = P[mm.name] ?? 0; if (mm.sign === "+" ? w <= 0 : w >= 0) continue; const a = Math.abs(w) * mm.max / 32767;
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
     sculptProfile(pos, p);
+    if (alloy) shapeAlloy(pos);
     // Round the open ends of the source bust before recomputing normals.
     // Side views otherwise expose the inside of each cut sleeve.
     for (let i=0; i<pos.length; i+=3) {
@@ -737,6 +745,7 @@ function buildCards(hat: number) {
     const target = pass?.layer ?? 0, from = sweep < 1 ? pass!.previous : target;
     const studio = F.light?.enabled ? F.light : undefined;
     const common = (pr: { u: (n: string) => WebGLUniformLocation | null }): void => {
+      gl.uniform1f(pr.u("uAlloy"), F.alloy ? 1 : 0);
       gl.uniform4f(pr.u("uStudio"), studio?.fill ?? 1, studio?.warmth ?? 0, studio?.highlights ?? 1, studio?.scattering ?? 1);
       gl.uniform3f(pr.u("uLayers"), from, target, sweep < 1 ? sweep * .32 - .16 : 1);
       gl.uniformMatrix4fv(pr.u("uVP"), false, F.vp); gl.uniformMatrix4fv(pr.u("uM"), false, Mh); gl.uniform3fv(pr.u("uCam"), camO);
@@ -744,6 +753,7 @@ function buildCards(hat: number) {
       gl.uniform4f(pr.u("uTint"), F.tint[0], F.tint[1], F.tint[2], F.tint[3]); gl.uniform1f(pr.u("uDim"), F.dim);
     };
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE);
+    if (F.alloy) (alloyBody ??= createAlloyBody(gl, prog)).draw(F, Mh, Mb);
     gl.useProgram(pSkin.p); common(pSkin); gl.uniformMatrix4fv(pSkin.u("uMb"), false, Mb);
     gl.uniform1f(pSkin.u("uWrinkles"), F.light?.wrinkles ?? 0);
     gl.uniform4f(pSkin.u("uExpr"), expr[0], expr[1], expr[2], expr[3]); gl.uniform1f(pSkin.u("uBrowUp"), expr[4]);
@@ -801,7 +811,7 @@ function buildCards(hat: number) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
       gl.uniform1i(pSkin.u("uDebug"), 0);
     }
-    if (rootCount) {
+    if (!F.alloy && rootCount) {
       const length = p.beard === 3 ? .010 + .025*p.beardLength/100 : .002 + .008*p.beardLength/100;
       gl.uniform2f(pSkin.u("uFur"), 1, length);
       gl.bindVertexArray(rootsVao);
@@ -819,6 +829,10 @@ function buildCards(hat: number) {
       gl.uniform1f(pEye.u("uR"), e[3] * 0.985);
       gl.uniform1f(pEye.u("uSide"), side);
       gl.drawElements(gl.TRIANGLES, eyeIdx.length, gl.UNSIGNED_SHORT, 0);
+    }
+    if (F.alloy) {
+      gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE);
+      return;
     }
     gl.useProgram(pHair.p); common(pHair); gl.uniformMatrix4fv(pHair.u("uMb"), false, Mb);
     gl.uniformMatrix4fv(pHair.u("uHeadToBody"), false, mul(inv4(Mb),Mh));

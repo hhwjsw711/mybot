@@ -2,6 +2,14 @@
 
 [Open Avatar](https://secret-bass-765.convex.site/) to try eight 3D styles, animate expressions, mirror your face and chat by voice or text. In [People](https://secret-bass-765.convex.site/?style=person), choose a portrait and use **Edit People** to customize its features.
 
+## Try Alloy and the new moods
+
+Choose [Alloy](https://secret-bass-765.convex.site/?style=alloy) in **Look**. Drag to turn the android, move the key light under **Studio light**, or try **Copy face**. Your People portrait stays intact when you switch back.
+
+All eight styles share 15 moods. In **Look → Mood** or **Emote → More → Moods**, try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** raises one brow and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
+
+For the charcoal and pink finish, open **Feelings → Colour → Orb**. The colours stay fixed as you change expressions. **Mood colours** restores the automatic palette. [Old Orb links](https://secret-bass-765.convex.site/?style=orb) still work.
+
 ## Try the portrait controls
 
 1. Choose **People** and tap **Copy face** under **More** on a phone or in the dock on desktop. Relax your face for a second and a half. Try a closed kiss, slide it to each side, push out your lower lip, then say “oo.”

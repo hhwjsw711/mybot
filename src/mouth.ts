@@ -29,7 +29,8 @@ float mouthShape(vec2 q) {
   float dClosed = sdRoundBox(qc, vec2(w, th), th * 0.98);
   // open shape: a rounded box whose corner radius is its half-height (round ends), bowed by the curve.
   // The mouth opens downward from the closed stroke; the upper lip lifts a little.
-  float hO = th + 0.074 * open;
+  // Above the ordinary smile width, keep a shouted vowel tall as it widens.
+  float hO = th + 0.074 * open * max(1.0, w / 0.118);
   float cy = -0.30 * (hO - th) + bow * 0.030;
   vec2 qo = q - vec2(0.0, cy);
   qo.y += bow * 0.036;

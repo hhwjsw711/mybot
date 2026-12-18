@@ -70,6 +70,7 @@ export const BGS: BgDef[] = [
 const FEEL_ACC: Record<string, [number, number, number]> = {
   calm: [0.35, 0.62, 1.0], warm: [1.0, 0.62, 0.3], listening: [0.3, 0.9, 0.85], curious: [0.2, 0.85, 1.0], thinking: [0.62, 0.45, 1.0],
   unsure: [0.7, 0.55, 0.95], delighted: [1.0, 0.45, 0.8], startled: [1.0, 0.9, 0.3], angry: [1.0, 0.25, 0.2], deflated: [0.45, 0.55, 0.75],
+  stern: [0.18, 0.46, 0.52], furious: [0.92, 0.12, 0.08], scream: [1, 0.51, 0.12], skeptical: [0.9, 0.66, 0.22], afraid: [0.28, 0.75, 0.9],
 };
 const KEY = "broski-bg", OPT_KEY = "broski-bg-opts";
 const VERT = "#version 300 es\nvoid main(){ vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(v*2.-1.,0.,1.); }";

@@ -21,10 +21,11 @@ async function checkEmotes(phone) {
 
   // Look and Emotes share a toggle state. Calm is a real mood too.
   const moods = {calm:"calm", warm:"warm", listening:"listen", curious:"curious", thinking:"think",
-    unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad"};
+    unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad",
+    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid"};
   const rows = [find("#feelbtns"),find("#wheelstrip")];
   const selectedMood = mood => b.selectedMood===mood && rows.every((row,i) =>
-    row.children.length===10 && [...row.children].every(btn => {
+    row.children.length===Object.keys(moods).length && [...row.children].every(btn => {
       const on = mood===btn.dataset.feeling;
       return btn.getAttribute("aria-pressed")===String(on) && btn.classList.contains(i ? "sel" : "on")===on;
     }));
@@ -187,7 +188,7 @@ async function checkEmotes(phone) {
       for (const id of ["actrow","wheelstrip"]) {
         const tab = find("#emote-groups [aria-controls="+id+"]"), group = find("#"+id);
         tab.click();
-        check(label+id+" active", tab.getAttribute("aria-pressed")==="true" && group.children.length===10 && group.scrollWidth<=group.clientWidth+1);
+        check(label+id+" active", tab.getAttribute("aria-pressed")==="true" && group.children.length===(id==="actrow" ? 10 : Object.keys(moods).length) && group.scrollWidth<=group.clientWidth+1);
         for (const button of group.children) {
           const r = button.getBoundingClientRect();
           check(label+id+" "+button.innerText, r.width>=44 && r.height>=44 &&

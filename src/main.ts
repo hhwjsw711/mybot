@@ -38,21 +38,16 @@ function isFirstView(): boolean {
   if (new URLSearchParams(location.search).has("style")) return false;
   try { return ["broski-style", "broski-bg", "broski-mouth", FIRST_KEY].every((k) => localStorage.getItem(k) === null); } catch { return false; }
 }
-// 1.22.8 (Wayne, pt37u): Orb moved to the end of the rail and got its own look. The first time it is picked (no background saved, not shown before)
-// it also gets the Pink Dither background and a delighted face; nothing else uses that pairing. Saved choices are never overridden.
-const FIRST_ORB_KEY = "broski-first-orb";
-function isFirstOrb(): boolean { try { return localStorage.getItem(FIRST_ORB_KEY) === null && localStorage.getItem("broski-bg") === null; } catch { return false; } }
-function applyFirstOrb(): void {
-  try { localStorage.setItem(FIRST_ORB_KEY, "1"); } catch { /* storage blocked */ }
-  document.querySelector<HTMLButtonElement>('.bgsw[data-bg="pinkdither"]')?.click();
-  scene.setFeeling("delighted");
-}
 function applyFirstView(): void {
   try { localStorage.setItem(FIRST_KEY, "1"); } catch { /* storage blocked */ }
   const sw = document.querySelector<HTMLButtonElement>('.bgsw[data-bg="contour"]'); if (sw) sw.click();   // the real swatch: switches the background on and saves it
   if (!scene.mouthOn) document.getElementById("mouthtoggle")?.click();
 }
-const isStyle = (v: unknown): v is StyleId => typeof v === "string" && STYLES.some((s) => s.id === v);
+// 'orb' remains a valid saved look and link, but is now a colour of Feelings.
+const isStyle = (v: unknown): v is StyleId => v === "orb" || STYLES.some((s) => s.id === v);
+function saveStyle(): void {
+  try { localStorage.setItem(STYLE_KEY, scene.styleId === "feelings" && scene.orbOn ? "orb" : scene.styleId); } catch { /* storage blocked */ }
+}
 function initialStyle(): StyleId {
   const q = new URLSearchParams(location.search).get("style");
   if (q === "glow") return "visi";
@@ -62,31 +57,44 @@ function initialStyle(): StyleId {
 }
 const initial = initialStyle();
 if (scene.styleId !== initial) scene.setStyle(initial);
+const moodColour = $("mood-colour"), orbColour = $("orb-colour");
+moodColour.onclick = () => { scene.setOrb(false); saveStyle(); };
+orbColour.onclick = () => { scene.setOrb(!scene.orbOn); saveStyle(); };
 const pickers = new Map<ColorKey, HTMLInputElement>();
 for (const { key, label } of COLOR_KEYS) {
   const l = document.createElement("label"); l.textContent = label;
   const i = document.createElement("input"); i.type = "color"; i.dataset.key = key; i.title = label;
-  i.addEventListener("input", () => scene.setColor(key, i.value));
+  i.addEventListener("input", () => {
+    scene.setColor(key, i.value);
+    if (scene.styleId === "feelings") saveStyle();
+    syncControls();
+  });
   l.appendChild(i); $("pickers").appendChild(l); pickers.set(key, i);
 }
 for (const s of SWATCHES) {
   const b = document.createElement("button"); b.setAttribute("aria-label", s.name); b.title = s.name;
   b.style.backgroundImage = `linear-gradient(150deg, ${s.colors.headStart}, ${s.colors.headMid}, ${s.colors.headEnd})`;
-  b.addEventListener("click", () => { scene.applySwatch(s); syncControls(); });
+  b.addEventListener("click", () => {
+    scene.applySwatch(s);
+    if (scene.styleId === "feelings") saveStyle();
+    syncControls();
+  });
   $("swatches").appendChild(b);
 }
 const styleBtns = new Map<StyleId, HTMLButtonElement>();
-const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "orb", "visor"];
+const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "alloy", "visor"];
 const RAIL = railOrder.map(id => STYLES.find(style => style.id === id)!);
+function chooseStyle(id: StyleId | "next"): void {
+  const style = id === "next" ? railOrder[(railOrder.indexOf(scene.styleId) + 1) % railOrder.length] : id;
+  const first = style === "feelings" && isFirstView();
+  scene.setStyle(style);
+  saveStyle();
+  if (first) { applyFirstView(); chooseMood("angry"); openWheel(); }
+}
 for (const s of RAIL) {
   const b = document.createElement("button"); b.textContent = s.id === "person" ? "People" : s.name; b.dataset.style = s.id;
-  b.addEventListener("click", () => {
-    const first = s.id === "feelings" && isFirstView();   // before the choice below is saved
-    const firstOrb = s.id === "orb" && isFirstOrb();
-    scene.setStyle(s.id); try { localStorage.setItem(STYLE_KEY, s.id); } catch { /* storage blocked */ }
-    if (first) { applyFirstView(); chooseMood("angry"); openWheel(); }
-    if (firstOrb) applyFirstOrb();
-  }); $("styles").appendChild(b); styleBtns.set(s.id, b);
+  b.addEventListener("click", () => chooseStyle(s.id));
+  $("styles").appendChild(b); styleBtns.set(s.id, b);
 }
 function chooseMood(id: FeelingId): void {
   // A manual State is a preview. A live call owns its status and speech.
@@ -120,15 +128,19 @@ function syncControls(): void {
   panel.hidden = scene.styleId !== "visi";
   const people = scene.styleId === "person";
   const visor = scene.styleId === "visor";
-  $("surface-controls").hidden = !panel.hidden || people || visor;
+  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor;
+  $("feelings-colour").hidden = scene.styleId !== "feelings";
+  moodColour.setAttribute("aria-pressed", String(scene.moodColoursOn));
+  orbColour.setAttribute("aria-pressed", String(scene.orbOn));
   $("visor-options").hidden = !visor;
   if (visor) {
     const eye = scene.getColors().eye;
     for (const light of displayLights) light.setAttribute("aria-pressed", String(light.dataset.light === eye));
     polish.value = String(scene.getNum("gloss"));
   }
-  $("materials").hidden = !people;
-  $("camfit").hidden = !people;
+  $("materials").hidden = !scene.isPortrait;
+  $("breakdown").hidden = !people;
+  $("camfit").hidden = !scene.isPortrait;
   const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
   edit.lastChild!.textContent = label;
   edit.setAttribute("aria-label", label);
@@ -141,6 +153,13 @@ function syncControls(): void {
     });
   }
   const c = scene.getColors();
+  // A solid canvas has no backdrop preset to supply its contrast information.
+  const rgb = parseInt(c.bg.slice(1), 16);
+  const brightness = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
+  $("topbar").classList.toggle("dark-canvas", brightness < 132);
+  $("topbar").classList.toggle("mid-canvas", brightness >= 132 && brightness < 212);
+  const loading = $("person-load"), message = people ? "Loading People…" : "Loading Alloy…";
+  if (scene.isPortrait && loading.textContent !== message) loading.textContent = message;
   [...$("swatches").children].forEach((b,i) => {
     b.setAttribute("aria-pressed", String(COLOR_KEYS.every(({key}) => SWATCHES[i].colors[key] === c[key])));
   });
@@ -195,6 +214,17 @@ joy.addEventListener("contextmenu", (e) => e.preventDefault());
 // Give each look its own swatch.
 for (const [id, b] of styleBtns) {
   const sw = document.createElement("span"); sw.className = "swatch sw-" + id; sw.setAttribute("aria-hidden", "true");
+  if (id === "alloy") {
+    sw.innerHTML = `<svg viewBox="0 0 40 40" fill="none">
+      <defs><linearGradient id="alloy-shell" x2=".9" y2=".5">
+        <stop stop-color="#8298ac"/><stop offset=".38" stop-color="#fff"/><stop offset="1" stop-color="#a0b1c2"/>
+      </linearGradient></defs>
+      <path fill="#233948" d="M14 26h12l2 13H12z"/>
+      <path fill="url(#alloy-shell)" d="M0 40q5-8 13-8l7 6 7-6q8 0 13 8M7 15Q7 2 20 2t13 13q0 10-8 16-5 4-10 0-8-6-8-16"/>
+      <path stroke="#516c81" stroke-width="1.4" d="M8 17l3 8 5 3m16-11-3 8-5 3m-8-3h8"/>
+      <g fill="#66e3ff" stroke="#1c4e6b" stroke-width="1.8"><circle cx="14" cy="16" r="2.5"/><circle cx="26" cy="16" r="2.5"/></g>
+    </svg>`;
+  }
   const lab = document.createElement("span"); lab.className = "rlab"; lab.textContent = b.textContent;
   b.textContent = ""; b.append(sw, lab);
   b.setAttribute("role", "radio"); b.setAttribute("aria-label", lab.textContent ?? "");
@@ -227,13 +257,16 @@ setInterval(() => {
   for (const b of actionButtons) b.classList.toggle("playing", active.has(b.dataset.gesture as GestureId));
 }, 80);
 
-// Emote wheel: other gestures (+ feelings in the Feelings style). Drag to an item and release, or tap to open then tap an item.
+// Emote wheel: gestures and shared moods. Drag to an item and release, or tap to open then tap an item.
 
 // Mood tokens for the feelings bar: a small face glyph (eyes + mouth) per feeling, drawn in currentColor.
-const eye = (cx: number, kind: "dot" | "happy" | "wide" | "angry" | "sad" | "half" | "up"): string => {
+const eye = (cx: number, kind: "dot" | "happy" | "wide" | "angry" | "sad" | "half" | "up" | "raised"): string => {
   if (kind === "happy") return '<path d="M' + (cx - 3.2) + ' 12.2q3.2 -4.4 6.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
-  if (kind === "angry") return '<path d="M' + (cx - 3.4) + ' 9.2l6 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" transform="' + (cx > 16 ? "scale(-1,1) translate(-40,0)" : "") + '"/>';
-  if (kind === "sad") return '<path d="M' + (cx - 3.4) + ' 11.6l6 -2.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" transform="' + (cx > 16 ? "scale(-1,1) translate(-40,0)" : "") + '"/>';
+  if (kind === "angry" || kind === "sad") {
+    const down = (kind === "angry") === (cx < 20);
+    return `<path d="M${cx - 3.2} ${down ? "10l6.4 3" : "13l6.4 -3"}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`;
+  }
+  if (kind === "raised") return `<path d="M${cx - 3} 9q3-3 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="${cx + 1}" cy="13" r="2.1" fill="currentColor"/>`;
   if (kind === "wide") return '<circle cx="' + cx + '" cy="11" r="3.3" fill="none" stroke="currentColor" stroke-width="1.8"/>';
   if (kind === "half") return '<path d="M' + (cx - 3.2) + ' 11.4h6.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
   if (kind === "up") return '<circle cx="' + (cx + 1) + '" cy="9.4" r="2.1" fill="currentColor"/>';
@@ -248,16 +281,23 @@ const M = {
   frown: '<path d="M14 27.5q6 -5 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   o: '<circle cx="20" cy="26" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/>',
   wavy: '<path d="M15 26q2.5 -2.4 5 0t5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  teeth: '<rect x="12" y="22" width="16" height="7" rx="3.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M17 22v7m6-7v7" stroke="currentColor" stroke-width="1.5"/>',
+  open: '<ellipse cx="20" cy="25" rx="6" ry="8" fill="currentColor"/>',
+  slant: '<path d="M14 27l11-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const FEEL_GLYPH: Record<FeelingId, string> = {
   calm: face("half", "half", M.soft), warm: face("happy", "happy", M.soft), listening: face("dot", "dot", M.flat),
   curious: face("dot", "wide", M.o), thinking: face("up", "up", M.flat), unsure: face("dot", "half", M.wavy),
   delighted: face("happy", "happy", M.smile), startled: face("wide", "wide", M.o), angry: face("angry", "angry", M.frown),
   deflated: face("sad", "sad", M.frown),
+  stern: face("angry", "angry", M.flat), furious: face("angry", "angry", M.teeth),
+  scream: face("angry", "angry", M.open), skeptical: face("raised", "half", M.slant),
+  afraid: face("wide", "wide", M.frown),
 };
 const FEEL_TINT: Record<FeelingId, string> = {
   calm: "#7fbf5a", warm: "#f5a33c", listening: "#4fb3d9", curious: "#8fbf3a", thinking: "#b07be8",
   unsure: "#9a95b8", delighted: "#f06fb0", startled: "#f2c53d", angry: "#e5484d", deflated: "#6f7f99",
+  stern: "#639e99", furious: "#f44025", scream: "#ff9e21", skeptical: "#e2bd53", afraid: "#67bbca",
 };
 type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };
 const WHEEL_GESTURES: WheelItem[] = [
@@ -528,16 +568,17 @@ scene.onChange = () => { prevChange3?.(); syncStates(); syncMouth(); };
 const MOUTH_KEY = "broski-mouth";
 const mouthBtn = $("mouthtoggle");
 function syncMouth(): void {
-  const fixed = scene.styleId === "person";
+  const fixed = scene.isPortrait;
   (mouthBtn as HTMLButtonElement).disabled = fixed;
   $("mouthnote").hidden = !fixed;
+  if (fixed) $("mouthnote").textContent = scene.styleId === "alloy" ? "Alloy always shows the mouth." : "People always shows the mouth.";
   mouthBtn.title = fixed ? $("mouthnote").textContent! : "Show or hide the mouth";
   mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
 { let on = true; try { const v = localStorage.getItem(MOUTH_KEY); if (v === "off") on = false; } catch { /* storage blocked */ } scene.setMouth(on); }
 mouthBtn.addEventListener("click", () => { scene.setMouth(!scene.mouthOn); try { localStorage.setItem(MOUTH_KEY, scene.mouthOn ? "on" : "off"); } catch { /* storage blocked */ } });
 syncStates(); syncMouth();
 // 1.13.0 camera mimic + listen-and-reply
-const live = initLive(scene);
+const live = initLive(scene, chooseStyle);
 (window as unknown as { broskiLive: unknown }).broskiLive = live;
 // 1.25.13: ?trackdebug=1 tracker HUD and the shared PAD emotion helpers (window.broskiPad, for agents and tests)
 initTrackHud(live, scene);

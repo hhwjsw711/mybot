@@ -20,6 +20,11 @@ export const FEELING_PAD: Record<FeelingId, Pad> = {
   startled: { p: -0.1, a: 0.9, d: -0.5 },
   angry: { p: -0.7, a: 0.7, d: 0.6 },
   deflated: { p: -0.6, a: -0.5, d: -0.5 },
+  stern: { p: -0.35, a: -0.53, d: 0.88 },
+  furious: { p: -1, a: 0.95, d: 0.97 },
+  scream: { p: -0.9, a: 1, d: 0.04 },
+  skeptical: { p: -0.28, a: -0.05, d: 0.12 },
+  afraid: { p: -0.75, a: 0.77, d: -0.82 },
 };
 const IDS = Object.keys(FEELING_PAD) as FeelingId[];
 const c1 = (v: number): number => (v < -1 ? -1 : v > 1 ? 1 : v);

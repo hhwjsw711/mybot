@@ -1,3 +1,4 @@
+import { ALLOY_FACE } from "./alloy-shaders";
 // 1.25.5 Realistic Person shaders, ported from the /workspace/broski-person-real pass-2 preview (raw WebGL2, our own code).
 export const NOISE = /* glsl */ `
 float h3(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.2,0.3));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -43,7 +44,7 @@ layout(location=10) in vec3 aQ; layout(location=11) in vec3 aWL; layout(location
 uniform vec4 uAng; uniform vec4 uFeat;   // 1.25.12 anger: x brow pulled down and in, y lips pressed; feat: eye x, eye y, mouth y
 uniform vec4 uExpr2; uniform vec2 uExpr3; uniform vec4 uSide1; uniform vec4 uSide2; uniform float uLX;   // 1.25.13 one-sided smile, frown, brow down and squint (factors per side, 1 = symmetric)   // 1.25.10: squint, wide+outer brow L/R, brow down; frown, pucker
 uniform mat4 uVP; uniform mat4 uM; uniform mat4 uMb; uniform vec4 uExpr; uniform float uBrowUp; uniform float uSize;
-uniform vec3 uMouth; uniform vec3 uCam;
+uniform float uAlloy; uniform vec3 uMouth; uniform vec3 uCam;
 uniform vec4 uSpeech;
 uniform vec2 uRound;
 uniform vec3 uMouthMove;
@@ -169,7 +170,7 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  float collar=-0.118-0.018*smoothstep(0.0,0.06,aP.z)+0.01*smoothstep(0.03,0.09,abs(aP.x));
  float neck=smoothstep(collar+0.003,-0.028,aP.y);
  float jaw=smoothstep(0.016,0.048,aP.z)*smoothstep(-0.11,-0.086,aP.y);
- float head=max(neck,jaw);
+ float head=uAlloy>.5 ? 1. : max(neck,jaw);
  // Grow the strip in the same moving frame as its root. Neighbours share a
  // bend, while short undergrowth and a few loose tips break up the contour.
  float density=max(0.,-aZ2.w);
@@ -244,7 +245,7 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
 
 export const SKIN_FS = /* glsl */ `#version 300 es
 precision highp float;
-uniform vec3 uMouth;
+uniform float uAlloy; uniform vec3 uMouth;
 uniform sampler2D uPortrait; uniform float uComplexion; in vec3 vAction; in vec3 vRest; in vec3 vP; in vec3 vN; in vec4 vZ0; in vec4 vZ1; in vec4 vZ2;
 in vec2 vBeard;
 uniform vec3 uCam; uniform vec3 uSkin; uniform vec3 uBrow; uniform vec3 uShirt; uniform float uAge; uniform vec3 uEye; uniform float uEyeR;
@@ -355,7 +356,15 @@ float pigment(vec2 uv){
   float d=length((fract(uv)-center)*vec2(1.,1.19));
   return (1.-smoothstep(r*0.4-px,r+px,d))*smoothstep(0.36,0.89,h3(seed+1.))*(1.-smoothstep(0.07,0.32,px));
 }
+${ALLOY_FACE}
 void main(){
+  if(uAlloy>.5){
+    // Tuck the lower edge into the bearing without clipping a moving chin.
+    float edge=-.051-.033*smoothstep(-.022,.048,vRest.z)+.015*smoothstep(.046,.084,-vRest.z);
+    if(vRest.y<edge) discard;
+    o=vec4(fxA(alloyFace()),1.);
+    return;
+  }
   if(uDebug==1){
     float coverage=mix(float(uLayers.x==1.),float(uLayers.y==1.),reveal(vP.x));
     if(coverage<.5)discard;
@@ -874,7 +883,7 @@ layout(location=0) in vec3 aP; uniform mat4 uVP; uniform mat4 uM; uniform vec3 u
 void main(){vL=aP; vW=uC+aP*uR; gl_Position=uVP*uM*vec4(vW,1.0);}`;
 
 export const EYE_FS = /* glsl */ `#version 300 es
-precision highp float; in vec3 vL; in vec3 vW; uniform vec3 uCam; uniform vec3 uIris; uniform float uSide; uniform mat3 uGaze; uniform vec2 uLid; uniform float uIrisS; out vec4 o;
+precision highp float; uniform float uAlloy; in vec3 vL; in vec3 vW; uniform vec3 uCam; uniform vec3 uIris; uniform float uSide; uniform mat3 uGaze; uniform vec2 uLid; uniform float uIrisS; out vec4 o;
 ${NOISE}
 void main(){
   vec3 n0=normalize(vL); vec3 V=uGaze*normalize(uCam-vW); vec3 n=uGaze*n0;
@@ -909,6 +918,16 @@ void main(){
   float edge=smoothstep(.35,.91,abs(n.x));
   float vessels=vn(vec3(n.xy*vec2(6.,28.),3.7*uSide));
   sclera*=1.-vec3(.05,.31,.27)*edge*(.72+.8*smoothstep(.61,.84,vessels));
+  if(uAlloy>.5){
+    // Radial vanes sit inside a dark limbal ring and a narrow polished bezel.
+    float dial=(.5+.5*cos(ang*40.))*(1.-smoothstep(.04,.15,px));
+    vec3 optic=vec3(.035,.235,.47)*(.36+1.1*fib+.24*dial)*(.8-.46*ip.y);
+    optic+=vec3(.056,.27,.54)*(1.-smoothstep(.012,.085+aa,abs(ir-.48)));
+    optic*=1.-.93*smoothstep(.73,.91,ir);
+    optic+=vec3(.47,.7,.8)*(1.-smoothstep(.008,.036+aa*.45,abs(ir-.94)));
+    iris=mix(vec3(.002,.008,.014),optic,smoothstep(.34-aa,.34+aa,ir));
+    sclera=vec3(.41,.48,.53)*mix(1.,.66,edge);
+  }
   float irisM=(1.-smoothstep(.955-aa,1.045+aa,ir))*step(0.,n.z);
   vec3 alb=mix(sclera,iris,irisM);
   vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0*keyTint(),C1*uStudio.x,C2);

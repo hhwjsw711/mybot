@@ -6,7 +6,7 @@
 import { BODY_PATCHES, HEAD_RAMP } from "./data.ts";
 import type { Rgb } from "./types.ts";
 
-export const FEELING_NAMES = ["calm", "warm", "curious", "unsure", "delighted", "startled", "angry", "deflated", "docile", "disdainful", "neutral"] as const;
+export const FEELING_NAMES = ["calm", "warm", "curious", "unsure", "delighted", "startled", "angry", "deflated", "docile", "disdainful", "neutral", "stern", "furious", "scream", "skeptical", "afraid"] as const;
 export type FeelingName = (typeof FEELING_NAMES)[number];
 
 export type Feeling = {
@@ -355,6 +355,45 @@ export const FEELINGS: Record<FeelingName, Feeling> = {
     swirl: 0.15,
     // Red a third of the way round the wheel is orange or pink. Angry takes a small share of an activity's turn and stays red.
     hueTake: 0.38,
+  },
+  // Avatar's extra expressions share Visi's eye, posture and colour transitions.
+  stern: {
+    ...EYES_OPEN, ...AT_REST,
+    ramp: [.1,.23,.27, .12,.3,.34, .17,.39,.43, .26,.51,.53, .39,.62,.6, .58,.73,.69],
+    body: bodyFrom([.44,.67,.63], [.25,.51,.54], [.12,.3,.34]),
+    eyeWide: 1.1, eyeTall: .72, lidTop: .18, lidTopLean: .25,
+    chin: .48, nod: .04, fur: .19, flowPace: .5,
+  },
+  furious: {
+    ...EYES_OPEN, ...AT_REST,
+    ramp: [.52,.06,.05, .65,.09,.14, .82,.11,.14, .96,.25,.15, 1,.47,.11, 1,.71,.22],
+    body: bodyFrom([1,.44,.1], [.87,.21,.12], [.64,.09,.1]),
+    eyeWide: 1.25, eyeSize: 1.34, lidTop: .12, lidTopLean: .72, lidBottom: .85,
+    headWide: 1.08, chin: .7, lean: .1, shoulders: 1.09, tremble: .65,
+    fur: 1.68, furPace: 2.1, furUp: 1, flowY: 2.4, swirl: .84, hueTake: .3,
+  },
+  scream: {
+    ...EYES_OPEN, ...AT_REST,
+    ramp: [.82,.13,.06, .87,.17,.07, 1,.4,.1, 1,.62,.13, 1,.82,.33, 1,.92,.52],
+    body: bodyFrom([1,.71,.22], [.93,.29,.07], [.85,.1,.07]),
+    eyeWide: 1.4, eyeTall: .52, eyeTilt: 18, lidTop: .3, lidTopLean: .5,
+    headTall: 1.13, chin: .55, lift: .05, sag: -.05, tremble: .44,
+    fur: 1.72, furPace: 2.35, furRag: 2.2, flowY: 2.8, hueTake: .25,
+  },
+  skeptical: {
+    ...EYES_OPEN, ...AT_REST,
+    ramp: [.65,.37,.15, .8,.52,.22, .88,.65,.25, .89,.74,.33, .72,.76,.43, .51,.72,.54],
+    body: bodyFrom([.7,.73,.45], [.87,.7,.3], [.77,.44,.2]),
+    uneven: .42, eyeTall: .83, lidTop: .72, gazeX: .72, gazeY: .12,
+    chin: .32, flowX: -.45, swirl: .6, fur: .36,
+  },
+  afraid: {
+    ...EYES_OPEN, ...AT_REST,
+    ramp: [.13,.3,.45, .16,.4,.56, .26,.56,.69, .4,.73,.79, .6,.86,.84, .84,.93,.89],
+    body: bodyFrom([.55,.84,.86], [.29,.59,.72], [.16,.4,.56]),
+    eyeSize: 1.44, eyeTall: 1.28, lidTop: .89, lidTopLean: -.56,
+    headTall: 1.07, shoulders: .9, sag: -.07, lean: -.04, tremble: .54,
+    fur: 1.1, furPace: 1.34, flowY: -1.3, swirl: .5,
   },
   // Slate and dull blue. The head sinks and tips, the shoulders slide down and narrow, the lids hang at the outer corners.
   deflated: {

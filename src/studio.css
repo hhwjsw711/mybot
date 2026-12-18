@@ -34,20 +34,21 @@ body {
   all:unset; position:absolute; z-index:2; inset:calc(26px + var(--safe-t)) calc(36px + var(--safe-r)) auto calc(36px + var(--safe-l));
   display:flex; justify-content:center; pointer-events:none; color:var(--ink);
 }
-.bg-dark #hud #topbar {color:var(--paper)}
-.bg-dark #status {--green:#cde791; text-shadow:0 1px 5px #0009}
+body:not(.bg-on) #topbar.mid-canvas {--green:#324b0e; --idle:rgb(20 20 20 / .34)}
+:is(.bg-dark #hud #topbar,body:not(.bg-on) #hud #topbar.dark-canvas) {
+  color:var(--paper); --green:#cde791; --idle:rgb(255 255 255 / .36);
+  --status-shadow:0 1px 5px #0009; --status-alert:#ffd59b; --status-note:var(--paper);
+}
 #status {
   all:unset; display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700;
   color:var(--green); transform:translateX(var(--shift)); transition:var(--slide);
-  text-shadow:0 1px 5px rgb(255 255 250 / .75);
+  text-shadow:var(--status-shadow,0 1px 5px rgb(255 255 250 / .75));
 }
-#statusnote:not(:empty) {display:block;font-size:13px;font-weight:400;color:var(--ink)}
-.bg-dark #statusnote:not(:empty) {color:var(--paper)}
+#statusnote:not(:empty) {display:block;font-size:13px;font-weight:400;color:var(--status-note,var(--ink))}
 #statusicon {display:grid; place-items:center; color:var(--green)}
 #statusicon:empty {width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 0 5px rgb(127 174 44 / .17)}
 #statusicon svg {width:22px; height:22px}
-#status[data-state=idle] {font-size:12px; font-weight:400; color:rgb(32 32 32 / .24); text-shadow:none}
-.bg-dark #status[data-state=idle] {color:rgb(255 255 255 / .28)}
+#status[data-state=idle] {font-size:12px; font-weight:400; color:var(--idle,rgb(32 32 32 / .24)); text-shadow:none}
 #status[data-state=idle] #statusicon {display:none}
 @media (prefers-contrast:more) {
   #hud #status[data-state=idle] {color:inherit}
@@ -107,6 +108,7 @@ body.fit-page:not(.typing) {
 #hud #dock #livemic.held {background:#b9d67e; color:#243d08; transform:translateY(1px); box-shadow:inset 0 5px 11px rgba(30,50,5,.45),inset 0 0 0 2px rgba(63,95,16,.55)}
 #livemic.held svg {display:none}
 #status .wave,#livemic.held .wave {display:flex; align-items:center; gap:3px; height:20px; color:#496e12}
+#status .wave {color:inherit}
 .wave i {width:3px; border-radius:3px; background:currentColor; height:7px; animation:voice 600ms ease-in-out alternate infinite}
 .wave i:nth-child(2) {height:13px; animation-delay:-250ms}
 .wave i:nth-child(3) {height:18px; animation-delay:-340ms}
@@ -150,7 +152,7 @@ body.fit-page:not(.typing) {
 #actions kbd {font:inherit;opacity:.65}
 #actions .ico svg,#wheelstrip svg,#actrow svg,#feelbtns button>svg {width:30px;height:30px}
 #actions .ico,#actions .ico svg {color:var(--ink)}
-#wheelstrip,#actrow {grid-template-columns:repeat(10,minmax(0,1fr));margin-top:8px}
+#wheelstrip,#actrow {margin-top:8px}
 #hud :is(#wheelstrip,#actrow,#actions) button,#panel :is(#styles,#feelbtns) button {
   flex-direction:column; gap:4px; min-height:58px; font-size:13px; line-height:1.1; background:var(--fill);
 }
@@ -181,7 +183,7 @@ body.fit-page:not(.typing) {
 }
 #hud #looktray button.on {background:var(--sage); box-shadow:var(--press)}
 #hud #looktray .swatch,#hud #lookedit svg {width:30px; height:30px}
-#hud #looktray .sw-person svg {width:100%;height:100%}
+#hud #looktray :is(.sw-person,.sw-alloy) svg {width:100%;height:100%}
 #hud #lookedit {background:transparent}
 @media (max-width:710px) {
   #hud #looktray {grid-template-columns:repeat(4,minmax(0,1fr));width:min(390px,100% - 20px)}
@@ -207,6 +209,8 @@ body.fit-page:not(.typing) {
 #panel #styles button {min-height:70px}
 #styles .swatch {flex:none; width:34px; height:34px; border-radius:50%;box-shadow:0 2px 4px #1b1c1822}
 #styles .rlab {display:block;color:inherit;font:inherit; text-shadow:none}
+#styles .sw-alloy {overflow:hidden;background:linear-gradient(145deg,#98afbe,#213746)}
+#styles .sw-alloy svg {width:100%;height:100%;display:block}
 #styles .sw-visor {
   position:relative; background:radial-gradient(ellipse 39% 28% at 46% 15%,#fff 2%,#8898ad 55%,transparent 79%),
     linear-gradient(103deg,#13181f 6%,#464f5a 14%,#06090e 25%,#020307 78%,#343e49 88%,#04070a);
@@ -224,6 +228,14 @@ body.fit-page:not(.typing) {
 #feelbtns button>svg {background:var(--tint);border-radius:50%}
 #surface-controls {display:flex; flex-wrap:wrap; gap:0 8px; align-items:center}
 #surface-controls h2,.slide {width:100%}
+#feelings-colour {display:flex;width:100%;gap:6px;margin-bottom:8px}
+#panel #feelings-colour button {flex:1;min-height:44px;font-size:13px;background:var(--fill);gap:8px}
+#panel #feelings-colour button[aria-pressed=true] {background:var(--sage);box-shadow:var(--press);font-weight:600}
+#panel #feelings-colour button::before {
+  content:"";width:22px;height:22px;border-radius:50%;box-shadow:0 1px 3px #1b1c1826;
+  background:linear-gradient(135deg,#f06f74,#f2c53d 36%,#7fbf5a 60%,#4fb3d9);
+}
+#panel #feelings-colour #orb-colour::before {background:radial-gradient(circle at 50% 42%,#ffc0cf,#ee7d97 18%,#454545 46%,#171717 78%,#000)}
 #swatches,#pickers {display:contents}
 #panel #swatches button,#pickers input {width:28px; height:28px; border:0; border-radius:50%; padding:0; margin:4px 0; cursor:pointer}
 #pickers label {display:flex; font-size:0}
@@ -423,6 +435,9 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 @media (min-width:710px) and (max-width:899px) and (max-height:500px) {
   .panel-open {--shift:-167px}
   #panel {inset:12px calc(12px + var(--safe-r)) 12px auto; width:min(310px,100% - 360px - var(--safe-l) - var(--safe-r));padding:14px}
+  #panel #feelbtns {grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:5px}
+  #panel #feelbtns button {min-height:48px;font-size:11px;gap:2px}
+  #panel #feelbtns svg {width:21px;height:21px}
   #hud #dock {left:calc(14px + var(--safe-l));right:auto;bottom:calc(14px + var(--safe-b));gap:3px}
   #hud #dock button {height:44px}
   #hud #dock #livemic {min-width:92px}
@@ -550,8 +565,11 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #hud #tray {left:auto;right:calc(10px + var(--safe-r));width:clamp(310px,48%,348px);max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px)}
   #hud #tray :is(#wheelstrip,#actrow) button {font-size:11px}
 }
+@media(max-width:899px) and (max-height:600px) {
+  #hud #tray #wheelstrip button {min-height:44px}
+}
 /* On short landscape screens put Close alongside the quick actions. */
-@media(min-width:540px) and (max-width:899px) and (max-height:370px) {
+@media(min-width:540px) and (max-width:899px) and (max-height:420px) {
   body[data-pop=tray] {--lower:calc(72px + var(--safe-b))}
   body[data-pop=tray] #hud #dock {bottom:calc(8px + var(--safe-b))}
   body[data-pop=tray] #hud #dock button {height:44px}
@@ -561,6 +579,11 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #hud #trayclose {margin:0}
   #tray #actions {margin:0 46px 0 0;gap:2px}
   #hud #tray #actions button {font-size:11px}
+}
+@media(min-width:540px) and (max-width:899px) and (max-height:345px) {
+  #hud #tray {padding-block:4px}
+  #tray .pophead {top:4px}
+  #tray #allfaces,#tray #wheelstrip {margin-top:2px;row-gap:2px}
 }
 @media(min-width:900px) {
   #hud #tray {left:auto;right:calc(18px + var(--safe-r));bottom:var(--lower);transform:none;width:351px;border-radius:20px}
@@ -578,7 +601,7 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
 #livebar #liverow button {min-height:44px}
 #hud #tray :is(#wheelstrip,#actrow) button {line-height:1.1}
 #livebar #livemute[aria-pressed=true] {background:var(--sage);box-shadow:var(--press)}
-#status:is([data-state=mic-blocked],[data-state=connection-lost],[data-state=no-microphone],[data-state=voice-limit]) {--green:#8c4318}
+#status:is([data-state=mic-blocked],[data-state=connection-lost],[data-state=no-microphone],[data-state=voice-limit]) {--green:var(--status-alert,#8c4318)}
 @media(max-width:1150px) {
   #hud #dock #livemic[data-handsfree] {flex-direction:column;min-width:44px;padding:0 2px;max-width:63px}
 }

@@ -27,7 +27,8 @@ function script(reduce: boolean): Step[] {
   if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Welcome to Avatar" });
   s.push({ at: 3.9, kind: "style", id: "person", section: "People", label: "People" });
   if (!reduce) s.push({ at: 4.7, kind: "gesture", id: "nod", section: "People", label: "People" });
-  ["visi", "clay", "joystick", "orb"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
+  ["visi", "clay", "joystick", "alloy"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
+  s.push({ at: 10, kind: "feeling", id: "skeptical", section: "Styles", label: "Alloy · Skeptical" });
   s.push({ at: 11.2, kind: "style", id: "feelings", section: "Faces and feelings", label: "Style: Feelings" });
   ["curious", "startled", "unsure", "delighted", "angry"].forEach((id, i) => s.push({ at: 11.2 + i * 0.8, kind: "feeling", id, section: "Faces and feelings", label: "Feeling: " + feelLabel(id) }));
   ["aurora", "synth", "warp", "mercury"].forEach((id, i) => s.push({ at: 15.2 + i * 0.95, kind: "bg", id, section: "Backgrounds", label: "Background: " + bgLabel(id) }));
@@ -38,8 +39,19 @@ function script(reduce: boolean): Step[] {
   return s;
 }
 
-const SAVED = ["broski-style", "broski-bg", "broski-bg-opts", "broski-mouth", "broski-first-view", "broski-first-orb"];
-interface Snap { saved: Record<string, string | null>; style: StyleId; colors: Record<ColorKey, string>; nums: { shading: number; glowAmt: number; gloss: number }; feeling: FeelingId; mix: Partial<Record<FeelingId, number>> | null; mouth: boolean; bgOn: boolean; bgId: string | null }
+const SAVED = ["broski-style", "broski-bg", "broski-bg-opts", "broski-mouth", "broski-first-view"];
+interface Snap {
+  saved: Record<string, string | null>;
+  style: StyleId;
+  colors: Record<ColorKey, string>;
+  moodColours: boolean;
+  nums: { shading: number; glowAmt: number; gloss: number };
+  feeling: FeelingId | null;
+  mix: Partial<Record<FeelingId, number>> | null;
+  mouth: boolean;
+  bgOn: boolean;
+  bgId: string | null;
+}
 export interface DemoDebug { running: () => boolean; paused: () => boolean; elapsed: () => number; total: () => number; start: () => void; stop: () => void }
 
 export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
@@ -135,7 +147,12 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
   function take(): Snap {
     const colors = scene.getColors(); const bg = bgState();
     const saved: Record<string, string | null> = {}; for (const k of SAVED) { try { saved[k] = localStorage.getItem(k); } catch { saved[k] = null; } }
-    return { saved, style: scene.styleId, colors: { ...colors }, nums: { shading: scene.getNum("shading"), glowAmt: scene.getNum("glowAmt"), gloss: scene.getNum("gloss") }, feeling: scene.feeling, mix: scene.feelingMix(), mouth: scene.mouthOn, bgOn: bg.on, bgId: bg.id };
+    return {
+      saved, style: scene.orbOn ? "orb" : scene.styleId, colors, moodColours: scene.moodColoursOn,
+      nums: { shading: scene.getNum("shading"), glowAmt: scene.getNum("glowAmt"), gloss: scene.getNum("gloss") },
+      feeling: scene.selectedMood, mix: scene.feelingMix(),
+      mouth: scene.isPortrait ? saved["broski-mouth"] !== "off" : scene.mouthOn, bgOn: bg.on, bgId: bg.id,
+    };
   }
   function setBg(id: string | null): void {   // through the real swatches so the picker and the saved choice stay in step
     const cur = bgState();
@@ -147,7 +164,12 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     if (!snap) return; const s = snap; snap = null;
     scene.setStyle(s.style);
     if (s.mix) scene.setFeelingMix(s.mix); else scene.setFeeling(s.feeling);
-    for (const k of COLOR_KEYS) scene.setColor(k.key, s.colors[k.key]);
+    // Repainting the head would turn automatic mood colours into a custom swatch.
+    for (const { key } of COLOR_KEYS) {
+      if (s.style === "orb" && key !== "bg") continue;
+      if (s.moodColours && key.startsWith("head")) continue;
+      scene.setColor(key, s.colors[key]);
+    }
     for (const k of ["shading", "glowAmt", "gloss"] as const) scene.setNum(k, s.nums[k]);
     scene.setMouth(s.mouth);
     if (s.bgOn && s.bgId) setBg(s.bgId); else setBg(null);

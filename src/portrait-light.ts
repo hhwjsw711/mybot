@@ -46,7 +46,7 @@ export function initPortraitLight(scene: BroskiScene): void {
   slider(options, "Fill", 0, 200, 100, "%", n => light.fill = n / 100);
   slider(options, "Warmth", -100, 100, 0, "%", n => light.warmth = n / 100);
   slider(options, "Highlights", 0, 200, 100, "%", n => light.highlights = n / 100);
-  slider(options, "Skin scattering", 0, 200, 100, "%", n => light.scattering = n / 100);
+  slider(options, "Scattering", 0, 200, 100, "%", n => light.scattering = n / 100);
   slider(group, "Wrinkle detail", 0, 100, 0, "%", n => light.wrinkles = n / 100);
 
   // Camera-relative direction shared by the skin, eyes, hair and accessories.
@@ -102,6 +102,7 @@ export function initPortraitLight(scene: BroskiScene): void {
   };
   function sync() {
     group.disabled = !scene.realActive();
+    group.querySelector<HTMLLabelElement>(":scope > label")!.hidden = scene.styleId !== "person";
     sweep.disabled = reduced.matches;
     sweep.title = reduced.matches ? "Unavailable with reduced motion" : "";
     options.querySelector(".note")!.textContent = reduced.matches
@@ -111,6 +112,7 @@ export function initPortraitLight(scene: BroskiScene): void {
   }
   const observer = new MutationObserver(sync);
   observer.observe(el("view"), { attributes: true, attributeFilter: ["data-loading-person"] });
+  observer.observe(el("breakdown"), { attributes: true, attributeFilter: ["hidden"] });
   observer.observe(el("materials"), { attributes: true, attributeFilter: ["hidden"] });
   reduced.addEventListener("change", sync);
   aim(azimuth, elevation);

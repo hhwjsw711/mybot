@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Avatar</title>
-<meta name="description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
+<meta name="description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Alloy and Visor. Orbit, zoom, change colors and try gestures." />
 <link rel="canonical" href="https://secret-bass-765.convex.site/" />
 <meta name="robots" content="index, follow" />
 <meta name="theme-color" content="#f5f4f1" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Avatar" />
 <meta property="og:title" content="Avatar" />
-<meta property="og:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
+<meta property="og:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Alloy and Visor. Orbit, zoom, change colors and try gestures." />
 <meta property="og:url" content="https://secret-bass-765.convex.site/" />
 <meta property="og:image" content="https://secret-bass-765.convex.site/og.png" />
 <meta property="og:image:width" content="1200" />
@@ -21,7 +21,7 @@
 <meta property="og:locale" content="en_US" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Avatar" />
-<meta name="twitter:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Orb and Visor. Orbit, zoom, change colors and try gestures." />
+<meta name="twitter:description" content="Explore eight 3D looks including Gloss, Visi, Clay, People, Feelings, Flat, Alloy and Visor. Orbit, zoom, change colors and try gestures." />
 <meta name="twitter:image" content="https://secret-bass-765.convex.site/og.png" />
 <meta name="twitter:image:alt" content="Eight looks from Avatar, including Gloss, People and Visor" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -32,7 +32,7 @@
 <body ontouchstart="">
 <div id="stage">
   <canvas id="bgview" hidden aria-hidden="true"></canvas>
-  <canvas id="view"></canvas><span id="person-load" role="status">Loading Realistic…</span>
+  <canvas id="view"></canvas><span id="person-load" role="status"></span>
 </div>
 <div id="hud">
   <button type="button" id="fitview" hidden title="Reset view or double-tap the avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/><circle cx="12" cy="12" r="4"/></svg>Reset view</button>
@@ -245,6 +245,10 @@
   </section>
   <section id="surface-controls">
       <h2>Colour</h2>
+      <div id="feelings-colour" role="group" aria-label="Feelings colour" hidden>
+        <button type="button" id="mood-colour" aria-pressed="true" title="Change colour with each mood">Mood colours</button>
+        <button type="button" id="orb-colour" aria-pressed="false" title="Keep a charcoal and pink finish across moods">Orb</button>
+      </div>
       <div id="swatches"></div>
       <div id="pickers"></div>
       <h2>Surface</h2>
@@ -333,6 +337,7 @@
       <h2>What it is</h2>
       <p><strong>Avatar</strong> lets you create a 3D character in your browser. Try different styles and colors, animate expressions with your face or chat by voice and text.</p>
       <p>Choose <strong>Look</strong> to switch avatars or <strong>Edit look</strong> to customize one. Choose <strong>Move</strong> (under <strong>More</strong> on phones) for the joystick at the lower left. <strong>Hide</strong> tucks away the dock and keeps the joystick available. Choose <strong>Controls</strong> to bring the dock back.</p>
+      <p>Try <strong>Alloy</strong> for a silver robot with expressive eyes. Open <strong>Emote</strong> to try a mood on any avatar and tap the same mood again to clear it. For the charcoal and pink <strong>Orb</strong> finish, choose <strong>Feelings</strong>, then <strong>Edit look</strong> and find <strong>Colour</strong>.</p>
       <h2>Credits</h2>
       <details class="srcs" id="srcs-guide"><summary>Credits and sources</summary><!--SOURCES--></details>
       <h2>Resources</h2>

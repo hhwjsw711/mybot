@@ -1,0 +1,120 @@
+// node scripts/alloy-test.mjs [port|prod]
+// Check the actual style and palette controls without a camera, microphone or paid service.
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+
+const target = process.argv[2] || "47503";
+const base = target === "prod" ? "https://secret-bass-765.convex.site" : "http://127.0.0.1:" + Number(target);
+const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"],
+  { encoding: "utf8", timeout: 90000 }).trim();
+
+async function verify(width, height) {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = document.createElement("iframe");
+  frame.width = width;
+  frame.height = height;
+  document.body.replaceChildren(frame);
+  const w = frame.contentWindow;
+  const get = selector => w.document.querySelector(selector);
+  const click = selector => get(selector).click();
+  let checks = 0;
+  function check(test, description) {
+    if (!test) throw Error(width + " / " + description);
+    checks++;
+  }
+  async function open(query) {
+    await new Promise(resolve => { frame.onload = resolve; frame.src = "/" + query; });
+    for (let i = 0; i < 150 && !w.broskiLive; i++) await wait(50);
+    const b = w.broski;
+    b.debugStill = b.debugFreeze = b.blinkHold = true;
+    b.debugScale = .55;
+    return b;
+  }
+  const storageKey = "broski-style";
+  const saved = localStorage.getItem(storageKey);
+  try {
+    let b = await open("?style=orb");
+    const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&
+      get("#orb-colour").ariaPressed === "true" && get("#mood-colour").ariaPressed === "false";
+    check(orb(), "legacy Orb link");
+    check(get("#styles").children.length === 8 && !get("[data-style=orb]") && !!get("[data-style=alloy]"), "eight tiles including Alloy");
+    b.setFeeling("furious");
+    b.debugAdvance(1.6);
+    check(orb() && b.selectedMood === "furious", "Orb across moods");
+    b.setFeelingMix({ skeptical: .7, afraid: .3 });
+    check(orb(), "Orb across mixed expressions");
+    b.setFeeling("scream");
+    click("#mood-colour");
+    check(!b.orbOn && b.moodColoursOn && b.getColors().headMid !== "#454545" && b.selectedMood === "scream", "back to mood colours");
+    click("#orb-colour");
+    check(orb() && localStorage.getItem(storageKey) === "orb", "Orb choice saved");
+    b = await open("");
+    check(orb(), "legacy saved Orb");
+    click("#swatches button");
+    check(!b.orbOn && !b.moodColoursOn && get("#swatches button").ariaPressed === "true", "custom palette clears Orb");
+    click("#mood-colour");
+    check(b.moodColoursOn && get("#mood-colour").ariaPressed === "true", "restore mood colours after a swatch");
+    b = await open("?style=alloy");
+    for (let i = 0; i < 200 && !b.realActive(); i++) await wait(65);
+    check(b.styleId === "alloy" && b.realActive(), "Alloy ready");
+    check(get("#breakdown").hidden && get("#feelings-colour").hidden && get("#mouthtoggle").disabled &&
+      get("#portrait-light > label").hidden && !get("#materials").hidden, "Alloy controls");
+    b.setMouth(false);
+    check(b.mouthOn, "permanent faceplate");
+    b.bgOn = false;
+    const render = (duration = 1.6) => {
+      b.debugAdvance(duration);
+      b.pump();
+      const small = document.createElement("canvas");
+      small.width = small.height = 128;
+      const ctx = small.getContext("2d");
+      ctx.drawImage(b.canvas,0,0,128,128);
+      const pixels = ctx.getImageData(0,0,128,128).data;
+      let hash = 0, bright = 0;
+      for (let i=0; i<pixels.length; i+=4) {
+        hash = Math.imul(hash,31) + pixels[i];
+        if (pixels[i]>135 && pixels[i+3]>150) bright++;
+      }
+      check(!b.gl.getError() && bright>90, "lit mesh with no WebGL errors");
+      return hash;
+    };
+    const poses = new Set();
+    for (const id of ["calm","stern","angry","furious","scream","skeptical","afraid"]) {
+      b.setFeeling(id);
+      poses.add(render());
+    }
+    check(poses.size === 7, "distinct rendered moods");
+    b.setFeeling(null);
+    b.perform("winkLeft");
+    render(.3);
+    check(b.faceWeights().eyeBlinkLeft>.85 && b.faceWeights().eyeBlinkRight<.2, "one eye closed");
+    const person = { ...b.getPerson(), hair: 8, glasses: 3, hat: 1, beard: 2 };
+    b.setPerson(person);
+    b.setStyle("person");
+    render();
+    await wait(60);
+    check(!get("#breakdown").hidden && !get("#portrait-light > label").hidden, "People controls restored");
+    b.setStyle("alloy");
+    render();
+    check(w.__personReal.hairTris === 0, "no People hair");
+    b.setStyle("person");
+    render();
+    check(w.__personReal.hairTris > 0 && JSON.stringify(person) === JSON.stringify(b.getPerson()), "People look preserved");
+    b.setStyle("clay");
+    check(!b.mouthOn, "graphic mouth preference retained");
+    return checks;
+  } finally {
+    frame.remove();
+    if (saved === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey,saved);
+  }
+}
+
+const tab = bear("open", base+"/visi-license.txt", "--id");
+try {
+  for (const [width,height] of [[390,844],[1280,800]]) {
+    const count = bear("eval", tab, "("+verify+")("+width+","+height+")");
+    assert.ok(Number(count)>25, count);
+    console.log(width+"×"+height+" passed "+count+" Alloy and Orb checks");
+  }
+} finally { bear("close",tab); }

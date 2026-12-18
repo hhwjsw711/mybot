@@ -28,10 +28,15 @@ const FEEL_WORDS: Record<FeelingId, string[]> = {
   warm: ["warm", "kind", "caring", "loving", "friendly", "gentle", "sweet", "affectionate", "tender"],
   curious: ["curious", "interested", "intrigued", "inquisitive", "nosy"],
   thinking: ["thinking", "thoughtful", "pensive", "contemplative", "pondering"],
-  unsure: ["unsure", "confused", "puzzled", "uncertain", "doubtful", "hesitant", "skeptical", "perplexed", "not sure"],
+  unsure: ["unsure", "confused", "puzzled", "uncertain", "doubtful", "hesitant", "perplexed", "not sure"],
   delighted: ["happy", "delighted", "joyful", "excited", "glad", "cheerful", "pleased", "joyous", "thrilled", "overjoyed", "elated", "ecstatic", "in a good mood", "playful"],
-  startled: ["startled", "scared", "afraid", "frightened", "shocked", "alarmed", "spooked", "terrified", "surprised", "amazed", "astonished", "stunned"],
-  angry: ["angry", "mad", "furious", "grumpy", "annoyed", "irritated", "upset", "enraged", "livid"],
+  startled: ["startled", "shocked", "alarmed", "surprised", "amazed", "astonished", "stunned"],
+  furious: ["furious", "enraged", "livid", "very angry", "really angry"],
+  angry: ["angry", "mad", "grumpy", "annoyed", "irritated", "upset"],
+  stern: ["stern", "serious", "strict"],
+  scream: ["scream", "screaming", "yell", "yelling"],
+  skeptical: ["skeptical", "sceptical", "suspicious", "unconvinced"],
+  afraid: ["afraid", "scared", "frightened", "spooked", "terrified", "fearful"],
   deflated: ["deflated", "sad", "disappointed", "glum", "defeated", "unhappy", "depressed", "gloomy", "sulky", "tired", "bummed", "heartbroken"],
   listening: [],
 };
@@ -51,8 +56,14 @@ const CORE_STATE = new Set(["idle", "loading", "searching", "enter", "listening"
 const STATE_RE = new RegExp("^(?:(?:go|be|show|do|act|start|keep|play|switch to|enter|set|put|get|go back|back|back to|return to|reset)(?: back)?(?: into| to| in| on)?(?: the)?(?: like)?(?: you're| you are| you)?\\s+)?(?:the )?(" + Object.keys(STATE_WORDS).join("|") + ")(?:\\s+(state|mode|animation))?$");
 const STATE_RE2 = new RegExp("^(?:set )?(?:the )?state(?: to| as)? (" + Object.keys(STATE_WORDS).join("|") + ")$");
 
-const STYLE_NAMES: [string, StyleId][] = [["gloss", "broski"], ["emily 3d", "broski"], ["emily", "broski"], ["broski 3d", "broski"], ["broski", "broski"], ["visi", "visi"], ["vizzy", "visi"], ["blue glow", "visi"], ["clay", "clay"], ["feelings", "feelings"], ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["orb", "orb"], ["the orb", "orb"], ["visor", "visor"], ["black visor", "visor"], ["people", "person"], ["person", "person"]];
-const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", orb: "Orb", visor: "Visor", person: "Person" };
+const STYLE_NAMES: [string, StyleId][] = [
+  ["gloss", "broski"], ["emily 3d", "broski"], ["emily", "broski"], ["broski 3d", "broski"], ["broski", "broski"],
+  ["visi", "visi"], ["vizzy", "visi"], ["blue glow", "visi"], ["clay", "clay"], ["feelings", "feelings"],
+  ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["orb", "orb"], ["orb color", "orb"], ["orb colour", "orb"],
+  ["alloy", "alloy"], ["robot", "alloy"], ["silver robot", "alloy"], ["visor", "visor"], ["black visor", "visor"],
+  ["people", "person"], ["person", "person"],
+];
+const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", alloy: "Alloy", orb: "Orb", visor: "Visor", person: "People" };
 const STYLE_ALT = STYLE_NAMES.map(([n]) => esc(n)).sort((a, b) => b.length - a.length).join("|");
 const STYLE_RE = new RegExp("^(?:(?:switch|change|go|swap|turn|set|flip|jump|move|show|use|give|try|be|become|look like|put on|pick|select|choose|make it|make yourself|make you)(?: it| yourself| him| me| back| over| the style)?(?: back)?(?: over)?(?: to| into| as)?\\s+)?(?:the |a |an |your )?(" + STYLE_ALT + ")(?: style| look| avatar| version| mode| theme)$|^(?:(?:switch|change|go|swap|turn|set|flip|jump|move)(?: it| yourself| him| me| back| over)?(?: back)?(?: over)?(?: to| into| as)\\s+)(?:the |a |an |your )?(" + STYLE_ALT + ")$|^(?:show|use|try|be|become|pick|select|choose|give)(?: me)?(?: the| a| an| your)?\\s+(" + STYLE_ALT + ")$");
 const STYLE_NEXT = /^(?:(?:change|switch|swap|next|new|another|different|other|cycle|shuffle|flip)(?: to)?(?: the| your| a)?(?: different| new| next| another| other)? ?style|(?:change|switch|swap|try|show|give me|go to)(?: me)?(?: to)?(?: a| the| your)? ?(?:different|new|next|another|other) (?:style|look|avatar|version))$/;
@@ -157,7 +168,7 @@ function one(s: string, bgRe: RegExp | null, bgs: BgName[]): Cmd[] | null {
   if (STYLE_NEXT.test(s)) return [{ k: "style", id: "next", label: "Next style" }];
   if ((m = s.match(STYLE_RE))) {
     const nm = (m[1] ?? m[2] ?? m[3] ?? "").replace(/^the /, ""); const hit = STYLE_NAMES.find(([n]) => n === nm);
-    if (hit) return [{ k: "style", id: hit[1], label: STYLE_LABEL[hit[1]] + " style" }];
+    if (hit) return [{ k: "style", id: hit[1], label: hit[1] === "orb" ? "Orb colour" : STYLE_LABEL[hit[1]] + " style" }];
   }
   // backgrounds
   if (/^(?:(?:change|switch|swap|next|new|another|different|other|cycle|shuffle|flip|try|show me|give me)(?: to)?(?: the| your| a| me a)?(?: different| new| next| another| other)? ?(?:background|backdrop|backgrounds|bg)|(?:next|new|another|different) (?:background|backdrop|bg))$/.test(s)) return [{ k: "bg", op: "next", label: "Change background" }];

@@ -282,7 +282,7 @@ async function suite(phone){
     await check("backgrounds","[...bgpick.children].filter(b=>{if(b.getAttribute('aria-checked')!=='true')b.click();return b.getAttribute('aria-checked')==='true'}).length===13");
     await act("click('bgopt')"); await check("background options","document.body.classList.contains('bgo-open')");
     await act("click('bgo-close');click('bgswitch');click('tab-look')");
-    for (const style of ["broski","visi","clay","person","joystick","orb","visor","feelings"]){
+    for (const style of ["broski","visi","clay","person","joystick","alloy","visor","feelings"]){
       await act(`document.querySelector('[data-style="${style}"]').click()`,350);
       await check(style,`broski.styleId==='${style}'`);
       if(style==="person"){
@@ -293,7 +293,7 @@ async function suite(phone){
         await act("document.querySelector('#person [data-act=done]').click()");
       }
     }
-    await check("moods","[...feelbtns.children].filter(b=>{b.click();return broski.feeling===b.dataset.feeling}).length===10");
+    await check("moods","[...feelbtns.children].filter(b=>{b.click();return broski.feeling===b.dataset.feeling}).length===15");
     await check("colours","[...swatches.children].every(b=>{b.click();return b.getAttribute('aria-pressed')==='true'})&&pickers.children.length===9");
     await act("broski.setFeeling('calm');swatches.firstElementChild.click();click('tab-settings');click('camprevtoggle');click('cleanbtn')");
     await check("Clean","document.body.classList.contains('clean') && !vis('dock')");

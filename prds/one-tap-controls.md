@@ -54,3 +54,5 @@ The movement list is a reference for evaluating the existing browser rig. The au
 ## Release check
 
 2026-12-19 06:15 UTC. Keep a manual expression selected while Interview Scope finishes starting. Verify that late permission leaves Scope active without restoring automatic mirroring. Build only the selected controls and speech files, verify the prior release and preserve a rollback archive. Push to main, upload the verified static build to secret-bass-765 and compare the production files and behavior. Exclude concurrent Emote work.
+
+2026-12-19 06:19 UTC. Shipped commit 15da093 as static release 4c313ca8. All 206 local UI checks passed, including selecting a mood before Scope acquired its microphone. All 33 live files and 13 entry URLs matched the build. Live Chrome passed 29 checks across phone and desktop widths and verified Parts on all nine styles.

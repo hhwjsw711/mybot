@@ -39,6 +39,8 @@
 
 ## Release history
 
+- 2026-12-18. Static release 4c313ca8 includes the [one-tap controls](prds/one-tap-controls.md) and [speech changes](prds/speech-articulation.md) from commit 15da093. Live checks covered the dock, panel, speech and material views.
+
 - prds/fix-1251-progress.md through prds/fix-1265-progress.md and prds/person-progress.md record earlier fixes and People development.
 - 2026-12-18. README.md maps Avatar features to source files, package versions and developer resources.
 - 2026-12-18. prds/avatar-chat-search.md covers search, cost estimates, sharing and portrait comparisons. convex/search.ts finds web sources. convex/http.ts handles the request and convex/chat.ts reserves the budget in convex/schema.ts. convex/convex.config.ts declares the optional cap and convex/_generated/ contains its types. src/live.ts shows links. scripts/search-test.mjs and scripts/stt-test.mjs test the provider boundary.

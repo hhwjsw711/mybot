@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 4c313ca8] - 2026-12-18
+
 ### Changed
 
 - People opens the jaw wider for “oh”, rounds the lips more tightly for “oo” and moves from a small “w” into the next vowel. The silent speech preview demonstrates these differences.
@@ -19,7 +21,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Type, Copy face and report playback restore the previous mood, including a cleared face.
 - Browsing reports keeps Scope running. Playing or scrubbing a take ends the active session through its usual save flow. Compare releases a paused pose.
 - More closes the open phone panel in one tap. Switching trays closes the previous tool and keeps Emote accessible during Scope.
-- A late permission response can no longer reactivate a cancelled camera, microphone or Tilt request.
+- A late permission response can no longer reactivate a cancelled camera, microphone or Tilt request. A mood picked during Scope startup keeps control of the face.
 - Reselecting Feelings preserves the background and mood. Automatic blinks and the welcome wave leave the manual buttons unpressed.
 
 ## [Release da95a17b] - 2026-12-18

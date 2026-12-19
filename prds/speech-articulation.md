@@ -26,4 +26,6 @@ The current speech sampler gives these sounds an identical jaw opening and lip s
 
 BrowserBear checked 21 portraits in four crops, six sounds at three speaking strengths, 183 voice and control cases and 26 simulated camera poses. The movement checks passed at 15, 30 and 60 fps. A visual comparison of Nola and Zuri used the same lighting and camera for the previous and updated sound cues. The first four columns used to match. OH, OO, W and SH now show distinct openings.
 
-These English speech cues use letter groups, so pronunciation can still vary by word. The physical iPhone confirmation covered the live Copy face movements. New speech checks used local playback fixtures.
+These English speech cues use letter groups, so pronunciation can still vary by word. The physical iPhone confirmation covered the live Copy face movements. Speech checks used simulated playback.
+
+2026-12-19 06:19 UTC. The same checks passed on production release 4c313ca8 for 21 portraits in four camera views. Tested all three speaking styles and verified that Thinking resumed after speech.

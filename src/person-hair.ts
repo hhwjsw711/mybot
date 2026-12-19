@@ -25,6 +25,28 @@ function spline(path: Point[], steps: number): Point[] {
   return points;
 }
 
+// Shape the bob before interpolation so the roots and ribbon count stay fixed.
+function shapeBob(path: Point[], layer: number, angle: number, phase: number, pair: number, fringe: boolean) {
+  const sweep = 6*sin(phase*.39+.65)+4;
+  const front = 1-ease(.71,1.39,Math.abs(angle));
+  for (let i=1; i<path.length; i++) {
+    const p = path[i], t = i/(path.length-1);
+    if (fringe) {
+      p[0] += ease(.3,1,t)*sweep;
+      p[1] += ease(.54,1,t)*(3*sin(phase*1.13)+1+2*cos(phase+pair));
+      // Follow the curve of the forehead as each lock sweeps sideways.
+      p[2] -= ease(.45,1,t)*.006*(p[0]**2-(p[0]-sweep)**2);
+    } else {
+      // Pull the face-framing locks back from the jaw without thinning the nape.
+      const fall = ease(.39,.89,t);
+      const curl = fall*(3.2*sin(phase+t*6)+2*sin(pair+phase*1.74))*layer;
+      p[0] += curl*cos(angle)+Math.sign(angle)*front*fall*7;
+      p[2] -= curl*sin(angle)+front*fall*(8+7*ease(.7,1,t));
+      p[1] += ease(.71,1,t)*(9*front+4.2*sin(phase*1.44+pair*.5)+2.7*cos(angle*12));
+    }
+  }
+}
+
 export function looseHair(cut: Cut, skull: Float32Array, random: () => number, emit: HairCard): void {
   let top = 0, temple = 0, brow = 0;
   for (let i = 0; i < skull.length; i += 3) {
@@ -42,6 +64,10 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
   const bob = cut === "bob" || shag || swept, wave = cut === "waves" || swept;
   // Neighbours share a bend, then separate slightly along the length.
   function ribbon(path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe = false) {
+    if (cut === "bob") {
+      shapeBob(path, layer, angle, phase, pair, fringe);
+      if (fringe) width *= layer > .6 ? .76 : 1.03;
+    }
     const points = spline(path, wave && !fringe ? 4 : 3);
     const drift = random()*2*PI, wisp = width < 2;
     const sides: Point[] = [], widths: number[] = [];

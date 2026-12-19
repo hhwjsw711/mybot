@@ -6,6 +6,7 @@
 - `person-groom.ts` shapes the lips around the closed seam.
 - `person-real.ts` applies the shape before smoothing the mesh and animating speech.
 
+- `person-hair.ts` shapes the Bob fringe and jawline before fitting the strands to each head. The portrait picker uses the refreshed `public/person-real/portraits.webp` sheet.
 - [Playful Emote moods](prds/playful-emotes.md) covers poses in `engine.ts`, controls in `main.ts` and `studio.css`, and checks in `scripts/mood-poses.mjs` and `scripts/emote-release-test.mjs`.
 
 - `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
@@ -31,6 +32,8 @@
 
 - `lip-views-test.mjs` checks mouth angles, speech, saved slots and share links on two screen sizes.
 
+- `mina-replay.mjs` compares two local builds using matching camera and speech inputs, paired frames and a video.
+- `people-hair-test.mjs` checks Bob coverage beside both cheeks, geometry limits, motion and settling.
 - `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles.
 - `emote-release-test.mjs` checks panel scrolling, manual moods, People crops and camera recovery.
 
@@ -49,6 +52,8 @@
 
 - `panel-scroll.md` describes how to check scrolling in Edit People.
 
+- `mina-replay.md` describes the repeatable comparison and its first results.
+- `mina-bob.md` records the local haircut, sustained turn, Copy face and recording checks.
 - `close-zoom.md` defines close-up framing and recovery checks.
 
 - `speech-articulation.md` covers speech cues, pose comparisons and camera regression checks.

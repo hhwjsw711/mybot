@@ -9,6 +9,7 @@ function measure(cut, width) {
   let maxX = 0, minY = 1, triangles = 0;
   let faceClearance = Infinity, chest = 0, tail = 0;
   const front = [], nape = [];
+  const jawDepth = [0, 0];
   const shade = hairShade();
   looseHair(cut, skull, random, (points, sides, widths, _seed, layer) => {
     triangles += (points.length - 1)*2;
@@ -27,12 +28,21 @@ function measure(cut, width) {
       assert.ok(Math.abs(Math.hypot(...sides[i])-1) < .001);
       maxX = Math.max(maxX, Math.abs(x));
       minY = Math.min(minY, y);
+      // The outer edge of a ribbon can reach the lips before its centre does.
+      if (cut === "bob" && y < -.02 && y > -.085) {
+        const side = x < 0 ? 0 : 1;
+        jawDepth[side] = Math.max(jawDepth[side], z + Math.abs(sides[i][2])*widths[i]/2);
+      }
       if (z>.067 && y<.029 && y>-.068) faceClearance=Math.min(faceClearance,Math.abs(x));
       if (y<-.14 && z>.035) chest++;
       if (y<-.14 && z<-.075) tail++;
     });
   });
   assert.ok(triangles > 0 && triangles < 80000);
+  if (cut === "bob") {
+    assert.equal(triangles, 50184);
+    for (const depth of jawDepth) assert.ok(depth > .07 && depth < .088, "Bob should frame both cheeks behind the lips");
+  }
   if (["cascade","pixie","tucked","lowpony"].includes(cut)) {
     // No free lock should cross the mouth. Only Cascade falls in front
     // of the shoulders. The pixie ends just below the nape.

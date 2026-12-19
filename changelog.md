@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- Developers can replay ten seconds of Mina’s turns, speech and expressions side by side across two builds.
 - In Edit People, open Mouth to adjust the upper and lower lips, Cupid’s bow, projection and corners. Inspect the result from the front, in detail or from either side. Saved looks and share links keep the shape.
 
 ### Fixed
@@ -15,6 +16,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Changed
 
 - The Space shortcut for Talk is off by default. Turn it on in Settings → Camera and voice settings. Avatar remembers the choice in this browser.
+- The Bob haircut sweeps across the forehead and sits farther back from the cheeks during turns. Mina, Robin and saved looks using Bob keep the same hair roots and triangle count.
 
 ## [Release 29dbc32a] - 2026-12-18
 

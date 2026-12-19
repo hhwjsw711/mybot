@@ -10,6 +10,7 @@ import { MOUTH_GLSL, steadyJaw, type MouthFrame } from "./mouth";
 import { PersonRenderer } from "./person-gl";
 import type { RealisticRenderer } from "./person-real";
 import type { FaceWeights } from "./person-gl";
+import type { DuoView } from "./duo-stage";
 import { clampPerson, defaultPerson } from "./person-params";
 import type { PersonParams } from "./person-params";
 // Avatar engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
@@ -927,7 +928,7 @@ export class BroskiScene {
   holdLook(x: number | null, y = 0, seconds = 6): void { if (x === null) { this.lookHold = null; return; } this.lookHold = [x, y]; this.lookHoldUntil = this.time + seconds; }
   visiGaze(): [number, number] | null {
     if (this.track) return [this.track.yaw, this.track.pitch];
-    return this.attention === "joystick" ? this.target : this.lookHold ?? this.phoneLook;
+    return this.attention === "joystick" ? this.target : this.lookHold ?? this.phoneLook ?? (this.duoOn ? [this.duo!.look[0] * .5, this.duo!.look[1] * .35] : null);
   }
   getLookHold(): [number, number] | null { return this.lookHold; }
   setEyesClosed(on: boolean): void { this.eyesClosed = on; }
@@ -1344,16 +1345,22 @@ export class BroskiScene {
     if (start) this.syncView();
   }
   tiltRelease(): void { this.phoneLook = null; this.syncView(); }
+  /** Duo view (src/duo.ts): the stage seen through the viewer's eye. Absent in embeds and until it is first used. */
+  duo: DuoView | null = null;
+  /** The editor's close-ups need the orbit camera, so Duo view steps aside while one is open. */
+  private get duoOn(): boolean { return !!this.duo?.active && this.focusId === "full"; }
+  duoMoved = false;
   private viewMoved = false;
-  private syncView(): void {
+  syncView(): void {
     const c = this.cameraState();
-    const moved = this.fullFigure || !!this.phoneLook || this.focusId !== "full" || Math.abs(c.yaw) > .005 || Math.abs(c.pitch - .06) > .005 || Math.abs(c.dist - 5.2) > .02;
+    const moved = this.duoOn ? this.duoMoved || !!this.phoneLook : this.fullFigure || !!this.phoneLook || this.focusId !== "full" || Math.abs(c.yaw) > .005 || Math.abs(c.pitch - .06) > .005 || Math.abs(c.dist - 5.2) > .02;
     if (moved === this.viewMoved) return;
     this.viewMoved = moved;
     this.canvas.dispatchEvent(new Event("broski-viewchange"));
   }
   get canRecenter(): boolean { return this.viewMoved; }
   orbit(dx: number, dy: number): void {
+    if (this.duoOn) { this.lastInput = performance.now(); this.duo!.onDrag?.(dx, dy); return; }
     this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008;
     this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006));
     this.syncView();
@@ -1365,6 +1372,7 @@ export class BroskiScene {
   }
   zoom(f: number, point?: { x: number; y: number; dx: number; dy: number }): void {
     if (!Number.isFinite(f) || f <= 0) return;
+    if (this.duoOn) { this.lastInput = performance.now(); this.duo!.onDolly?.(f); return; }
     // Magnify the projection around the fingers or cursor. The lens stays
     // outside the head, even at the closest zoom with glasses and a hat.
     const z = this.magnify, dist = this.cam.tDist;
@@ -1658,6 +1666,7 @@ export class BroskiScene {
         }
       } else if (e.pointerType === "mouse" && !this.uiFace) {
         const r = c.getBoundingClientRect(); const dpr = c.width / r.width;
+        if (this.duoOn) { this.duo!.onHover?.((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); return; }
         const dx = (e.clientX - r.left) * dpr - this.anchor.x, dy = (e.clientY - r.top) * dpr - this.anchor.y;
         this.attend([dx / (0.55 * this.anchor.unit), -dy / (0.55 * this.anchor.unit)], "pointer");
       }
@@ -1667,7 +1676,9 @@ export class BroskiScene {
       const tap = wasDown && this.ptrs.size === 1 && !this.multiTouch && this.moved < 5 && e.timeStamp - this.downAt < 400 && e.type === "pointerup";
       if (tap) {
         const r = c.getBoundingClientRect(), box = this.headBox();
-        const onHead = Math.hypot((e.clientX - r.left - box.x) / box.rx, (e.clientY - r.top - box.y) / box.ry) < 1.15;
+        // The Duo preview shows the canvas scaled down, so undo that before comparing with the head.
+        const shrink = c.clientWidth / Math.max(1, r.width);
+        const onHead = Math.hypot(((e.clientX - r.left) * shrink - box.x) / box.rx, ((e.clientY - r.top) * shrink - box.y) / box.ry) < 1.15;
         this.perform(this.styleId === "lumi" && onHead ? "spin" : "smile");
       }
       this.ptrs.delete(e.pointerId); this.pinch = 0;
@@ -1697,6 +1708,7 @@ export class BroskiScene {
     const wander: [number, number] = still ? [0, 0] : [(Math.sin(time * 0.31) * 0.6 + Math.sin(time * 0.73 + 1.3) * 0.4) * 0.22, (Math.sin(time * 0.23 + 0.7) * 0.5 + Math.sin(time * 0.61) * 0.3) * 0.22];
     const directed = this.target ?? this.phoneLook;
     let look: [number, number] = directed ?? wander;
+    if (!directed && !still && this.duoOn) { const v = this.duo!.look; look = [v[0] + wander[0] * .35, v[1] + wander[1] * .35]; }
     {
       const want = this.uiFace ? 1 : 0;
       if (this.uiSnap) this.uiW = want; else this.uiW += (want - this.uiW) * (1 - Math.exp(-dt * 12)); // ease-out, ~95% in 250 ms
@@ -2031,8 +2043,11 @@ export class BroskiScene {
     }
     const neckW = xform(model, 0, -0.2, 0.02);
     const proj2px = (x: number, y: number, z: number): number[] => { const q = xform(vp, x, y, z); return [(q[0] / q[3] * 0.5 + 0.5) * W, (1 - (q[1] / q[3] * 0.5 + 0.5)) * H]; };
-    const a0 = baymax ? proj2px(0,.122,.20) : proj2px(0, -0.02, 0);
-    const a1 = baymax ? proj2px(0,1.122,.20) : proj2px(0, 0.98, 0);
+    const duo = this.duoOn && !this.debugMask ? this.duo : null;
+    if (duo) duo.step(this.styleId, cw, ch, this.frameRegion, this.sideShift, dt);
+    const spot = (x: number, y: number, z: number): number[] => duo ? duo.locate(x, y, z).map(v => v * dpr) : proj2px(x, y, z);
+    const a0 = baymax ? spot(0,.122,.20) : spot(0, -0.02, 0);
+    const a1 = baymax ? spot(0,1.122,.20) : spot(0, 0.98, 0);
     const unit = Math.abs(a1[1] - a0[1]) * K;
     this.anchor = { x: a0[0], y: a0[1], unit };
 
@@ -2044,6 +2059,8 @@ export class BroskiScene {
     const lookV = [L.n.shading, L.n.gloss, L.n.dark, L.n.matte];
     const melt = p.melt;
 
+    // Everything the avatar needs to draw itself, seen from one eye. Duo view runs it once for each half of the screen.
+    const avatar = (vp: M4, eyePos: number[], right: number[], up: number[], cam: { yaw: number; pitch: number }): void => {
     if (this.bodyMode() === "2d") {
       gl.disable(gl.DEPTH_TEST); const f = this.flat; f.use(); f.f("uParts", this.material.parts);
       const bc = [a0[0], a0[1] + 0.19 * unit];
@@ -2068,7 +2085,7 @@ export class BroskiScene {
       const rigid = mul(translate(p.bx * 1.5, LUMI_Y + p.lift * 2 + look.y, p.lean), mul(rotZ(-p.leanB), mul(mul(rotY(p.yaw + look.yaw), rotX(look.tip - p.pitch)), rotZ(p.roll + look.roll))));
       const mix = (base: number, f: number): number => base + (f - base) * face.w;
       const smile = ((w.mouthSmileLeft ?? 0) + (w.mouthSmileRight ?? 0)) / 2;
-      draw({ vp, rigid, eye: eyePos, right: [view[0], view[4], view[8]], up: [view[1], view[5], view[9]], time: held ? 7.3 : this.time, look,
+      draw({ vp, rigid, eye: eyePos, right, up, time: held ? 7.3 : this.time, look,
         blink: [p.blinkL, p.blinkR, Math.max(p.smile, smile), p.eyeScale * mix(1, face.eyeScale)],
         gaze: [p.eye[0], p.eye[1], p.squint, Math.max(w.mouthPucker ?? 0, w.mouthFunnel ?? 0)],
         eyeSize: [mix(1, face.elw), mix(1, face.elh), mix(1, face.erw), mix(1, face.erh)],
@@ -2145,6 +2162,13 @@ export class BroskiScene {
     gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
+    };
+    if (duo) {
+      // The eye moves and the avatar stays put, so its lights and hair see a camera that never orbits.
+      duo.draw({ buffer: useFbo ? this.fbo!.fb : null, w: useFbo ? rw : W, h: useFbo ? rh : H, clear: this.bgOn ? null : L.c.bg,
+        visi: this.styleId === "visi" ? (w, h, frame) => this.visi?.(w, h, this.voiceLevel, this.fx, p, frame) : undefined,
+        avatar: v => avatar(v.vp, v.eye, v.right, v.up, { yaw: 0, pitch: 0 }) });
+    } else avatar(vp, eyePos, [view[0], view[4], view[8]], [view[1], view[5], view[9]], cam);
     if (useFbo) {
       // resolve the multisampled frame onto the canvas (through a same-size texture when the render scale is below 1)
       const fb = this.fbo!;

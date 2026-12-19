@@ -324,7 +324,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   addEventListener("keydown",e=>{
     // Live consumes Space in capture before a focused Talk button can click.
     if (!e.repeat && e.defaultPrevented && (e.code === "Space" || e.key === " ")) return closeTools();
-    if (e.key !== "Escape" || body.matches(".clean,.emote-on") || document.querySelector("dialog[open]") || byId("livemic").getAttribute("aria-pressed")==="true") return;
+    if (e.key !== "Escape" || body.matches(".clean,.emote-on,.duo-preview") || document.querySelector("dialog[open]") || byId("livemic").getAttribute("aria-pressed")==="true") return;
     if (dock.hidden && !body.matches(".say-on,.kb-open")) showDock();
     else if (body.classList.contains("bgo-open")) byId("bgo-close").click();
     else if (pop) {

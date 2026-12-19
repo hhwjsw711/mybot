@@ -1,0 +1,214 @@
+// Duo view in a real browser, through BrowserBear's agent profile. Never opens a real camera: getUserMedia and the
+// face tracker are replaced inside a disposable frame.
+// node scripts/duo-test.mjs [url] [part ...]   parts: styles input preview sizes reduced (each runs in its own tab, all at once)
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile), [url = "http://127.0.0.1:4173/", ...only] = process.argv.slice(2);
+const bear = async (...args) => (await run("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 110000, maxBuffer: 2e7 })).stdout.trim();
+
+// ----- everything below runs in the page -----
+const kit = async (path, width, height, opts = {}) => {
+  const wait = ms => new Promise(ok => setTimeout(ok, ms));
+  const frame = document.createElement("iframe");
+  frame.width = width; frame.height = height; frame.style.border = "0"; frame.src = "/voice-licenses.txt";
+  document.body.replaceChildren(frame);
+  await new Promise(ok => frame.onload = ok);
+  frame.onload = null;
+  const html = await (await fetch("/")).text(), w = frame.contentWindow;
+  w.history.replaceState(null, "", path);
+  // Installed before any page script, so nothing can slip past.
+  const patch = `(() => {
+    const T = window.__t = { errors: [], cams: 0, face: null, stopped: 0 };
+    // Parts run at the same time on one origin, so each gets its own storage.
+    const kept = new Map(Object.entries(${JSON.stringify(opts.storage ?? {})}));
+    Object.defineProperty(window, "localStorage", { value: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: k => void kept.delete(k) } });
+    addEventListener("error", e => T.errors.push(String(e.message)));
+    addEventListener("unhandledrejection", e => T.errors.push(String(e.reason)));
+    const was = console.error; console.error = (...a) => { T.errors.push(a.join(" ")); was(...a); };
+    const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); let n = 0;
+    navigator.mediaDevices.getUserMedia = async () => { T.cams++; ${opts.deny ? 'throw new DOMException("no", "NotAllowedError");' : ""}
+      setInterval(() => { x.fillStyle = "rgb(" + (n++ % 255) + ",40,40)"; x.fillRect(0, 0, 640, 480); }, 33);
+      const s = c.captureStream(30); for (const t of s.getTracks()) { const stop = t.stop.bind(t); t.stop = () => { T.stopped++; stop(); }; } return s; };
+    window.__broskiStubLandmarker = { close() {}, detectForVideo() {
+      if (!T.face) return {};
+      const marks = Array.from({ length: 478 }, () => ({ x: .5, y: .5, z: 0 })), [fx, fy, gap] = T.face;
+      marks[468] = { x: fx - gap / 2, y: fy }; marks[473] = { x: fx + gap / 2, y: fy };
+      return { faceLandmarks: [marks], faceBlendshapes: [{ categories: [] }], facialTransformationMatrixes: [{ data: [1,0,0,0,0,1,0,0,0,0,1,0,0,0,-40,1] }] };
+    } };
+    ${opts.reduced ? `const mm = matchMedia.bind(window); window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q);` : ""}
+  })()`;
+  w.document.open();
+  w.history.replaceState(null, "", path);   // open() resets the address
+  w.document.write(html.replace("<head>", "<head><script>" + patch + "<\/script>"));
+  w.document.close();
+  for (let i = 0; i < 200 && !w.broskiDuo; i++) await wait(50);
+  const expect = (ok, msg) => { if (!ok) throw Error(msg); };
+  expect(w.broskiDuo, "Duo view did not start");
+  const until = async (fn, msg, ms = 6000) => { for (const end = performance.now() + ms; performance.now() < end; await wait(30)) if (fn()) return; throw Error(msg); };
+  const q = s => w.document.querySelector(s);
+  const finish = () => {
+    const gl = w.broski.gl.getError(), errors = w.__t.errors;
+    frame.remove();
+    expect(!gl, "WebGL error " + gl); expect(!errors.length, "Console errors: " + errors.join("; "));
+  };
+  return { w, q, wait, until, expect, finish, b: w.broski, d: w.broskiDuo, t: w.__t };
+};
+
+const parts = {
+  styles: async () => {
+    const { w, b, d, t, wait, until, expect, finish } = await kit("/?duo=preview", 1280, 813);
+    const ids = ["broski", "visi", "lumi", "person", "clay", "feelings", "alloy", "visor", "baymax"], out = [];
+    d.view.hologram = true;
+    // Bright pixels above and below the fold, and the jump between the two rows that touch it.
+    const read = async () => {
+      const { px, w: W, h: H } = await b.capture(), fold = H - Math.round(d.state().fold / b.canvas.clientHeight * H);
+      let wall = 0, floor = 0, seam = 0;
+      for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const i = (y * W + x) * 4; if (px[i] + px[i + 1] + px[i + 2] > 200) y >= fold ? wall++ : floor++; }
+      for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) seam += Math.abs(px[(fold * W + x) * 4 + c] - px[((fold - 1) * W + x) * 4 + c]);
+      return { wall, floor, seam: seam / W / 3 };
+    };
+    for (const id of ids) {
+      b.setStyle(id);
+      if (id === "person" || id === "alloy") await until(() => b.realActive(), id + " did not load", 12000);
+      for (const x of [-.5, .5]) {
+        d.view.aim = { x, y: .05, z: 1 }; d.view.eye = { ...d.view.aim };
+        await wait(id === "visi" ? 700 : 260);
+        const r = await read();
+        expect(r.wall > 150, `${id} is missing from the upright half (${r.wall})`);
+        expect(r.seam < 9, `${id} breaks at the fold (${r.seam.toFixed(1)})`);
+        out.push(id + " " + r.seam.toFixed(1));
+      }
+    }
+    // Moods, tears, a Party loop, an assistant state and speech all run through the same two passes.
+    b.setStyle("person"); b.setFeeling("cry"); await wait(300); expect((await read()).wall > 150, "Cry is missing");
+    b.setFeeling(null); b.perform("sway"); b.setAssist("speaking"); await wait(400); expect((await read()).wall > 150, "Party or speaking is missing");
+    expect(b.activeGestures(false).includes("sway"), "Party loop did not run"); b.setAssist(null);
+    expect(t.cams === 0, "Styles opened a camera");
+    finish();
+    return "9 styles on both halves, fold seam per style and side: " + out.join(", ");
+  },
+
+  input: async () => {
+    const { w, q, b, d, t, wait, until, expect, finish } = await kit("/?duo=1&style=broski", 669, 902);
+    const s = () => d.state(), c = b.canvas;
+    expect(s().active && s().layout === "window" && t.cams === 0, "?duo=1 should open Window without asking for a camera");
+    q("[data-duo-posture=folded]").click(); expect(s().layout === "laptop", "Half-folded did not choose Laptop");
+    // Mouse, drag, keys, wheel.
+    const ptr = (type, x, y, extra = {}) => c.dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, pointerType: "mouse", bubbles: true, ...extra }));
+    c.setPointerCapture = () => {};
+    ptr("pointermove", 600, 300); expect(s().aim.x > .3 && s().aim.y > 0, "Mouse did not move the eye");
+    d.center(); ptr("pointerdown", 300, 500); ptr("pointermove", 200, 450); ptr("pointerup", 200, 450);
+    expect(s().aim.x < -.1 && s().aim.y > .02, "Drag did not move the eye"); expect(!q("#fitview").hidden, "Reset view is missing after a drag");
+    const yaw = b.cameraState().yaw; expect(yaw === 0, "Drag moved the orbit camera too");
+    const x = s().aim.x; w.document.body.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    expect(s().aim.x > x, "Arrow key did not move the eye"); expect(b.activeGestures().length >= 0 && b.move[0] === 0, "Arrow key moved the joystick too");
+    c.dispatchEvent(new w.WheelEvent("wheel", { deltaY: 200, cancelable: true })); expect(s().aim.z > 1, "Wheel did not change the distance");
+    q("#fitview").click(); expect(s().aim.x === 0 && s().aim.z === 1, "Reset did not recenter");
+    // Camera: one stream, shared with Copy face.
+    t.face = [.5, .5, .1]; q("[data-duo-eye=camera]").click();
+    await until(() => s().camera === "on", "Camera did not start"); expect(t.cams === 1, "Expected one camera request");
+    await wait(700); t.face = [.4, .5, .1];
+    await until(() => s().aim.x > .1, "Eyes moving right did not move the view right");
+    t.face = [.5, .5, .13]; await until(() => s().aim.z < .9, "Leaning in did not bring the eye closer");
+    void w.broskiLive.setMimic(true); await until(() => w.broskiLive.mimicState() === "on", "Copy face did not start");
+    expect(t.cams === 1, "Copy face opened a second camera"); expect(w.broskiLive.hub.userList.length === 2, "Camera is not shared");
+    w.broskiLive.setMimic(false); await wait(100); expect(t.stopped === 0 && s().camera === "on", "Copy face closed Duo's camera");
+    t.face = null; await until(() => s().lost && s().aim.x === 0 && s().aim.z === 1, "A lost face did not recenter");
+    q("[data-duo-eye=drag]").click(); expect(t.stopped > 0 && !w.broskiLive.hub.active, "Camera stayed on");
+    // Leaving puts the original stage back, pixel for pixel.
+    const shot = async () => { b.debugPose = { yaw: .1, pitch: 0, roll: 0 }; b.debugFreeze = true; b.debugScale = 1; await wait(1600); return (await b.capture()).px; };
+    q("#duotoggle").click(); expect(!s().active && !w.document.body.className.includes("duo-"), "Duo view did not turn off");
+    const after = await shot(); q("#duotoggle").click(); await wait(100); const during = (await b.capture()).px; q("#duotoggle").click(); const again = await shot();
+    let moved = 0, differs = 0; for (let i = 0; i < after.length; i++) { if (Math.abs(after[i] - again[i]) > 2) moved++; if (Math.abs(after[i] - during[i]) > 2) differs++; }
+    expect(moved === 0, `Exit changed ${moved} values`); expect(differs > 1000, "Duo view looked the same as the normal stage");
+    finish();
+    const no = await kit("/?duo=1", 390, 664, { deny: true });
+    no.q("[data-duo-eye=camera]").click(); await no.until(() => no.d.state().eyeMode === "drag" && no.d.state().camera === "off", "A blocked camera did not fall back to drag");
+    no.finish();
+    return "mouse, drag, keys, wheel, reset, stubbed camera, shared stream, lost face, blocked camera, exact exit restore";
+  },
+
+  preview: async () => {
+    const { w, q, b, d, t, wait, until, expect, finish } = await kit("/", 1280, 813);
+    const s = () => d.state(), size = () => b.canvas.clientWidth + "x" + b.canvas.clientHeight;
+    q("#gear").click(); q("#tab-settings").click(); q("#duo-preview-open").click();
+    await wait(200);
+    expect(s().preview && s().layout === "laptop" && size() === "669x902", "Preview did not open half-folded at 669x902, got " + size());
+    expect(s().source === "segments" && s().fold === 451, "Fake segments were not used");
+    q("#dp-segments").click(); expect(s().source === "middle" && s().fold === 451, "Without segments the fold should be the middle");
+    q("#dp-segments").click();
+    const set = v => { const a = q("#dp-angle"); a.value = v; a.dispatchEvent(new w.Event("input", { bubbles: true })); };
+    const frusta = []; for (const a of [45, 105, 180]) { set(a); await wait(160); expect(s().angle === a, "Angle " + a); frusta.push(s().readout.panes[0].frustum.t.toFixed(4)); }
+    expect(new Set(frusta).size === 3, "The wall frustum ignored the angle"); expect(/wall[\s\S]+floor/.test(q("#dp-readout").textContent), "Readout is missing a half");
+    const pad = q("#dp-pad"), r = pad.getBoundingClientRect(); pad.setPointerCapture = () => {};
+    pad.dispatchEvent(new w.PointerEvent("pointerdown", { clientX: r.right - 20, clientY: r.top + 20, pointerId: 3, buttons: 1 }));
+    expect(s().aim.x > .5 && s().aim.y > .3, "Eye pad did not steer");
+    q("#dp-orbit").click(); const x0 = s().aim.x; await wait(500); expect(s().aim.x !== x0, "Auto-orbit is still"); q("#dp-orbit").click();
+    q("[data-dp=flat]").click(); await wait(80); expect(size() === "669x902" && s().layout === "window", "Flat is wrong: " + size());
+    q("#dp-turn").click(); await wait(80); expect(size() === "951x620", "Landscape is wrong: " + size());
+    q("[data-dp=closed]").click(); await wait(80); expect(size() === "382x618", "Closed is wrong: " + size());
+    q("#dp-style").value = "lumi"; q("#dp-style").dispatchEvent(new w.Event("change")); expect(b.styleId === "lumi", "Style picker");
+    expect(t.cams === 0, "Preview asked for the camera on its own");
+    t.face = [.5, .5, .1]; q("#dp-webcam").click(); await until(() => s().camera === "on", "Use webcam did nothing"); expect(t.cams === 1, "Use webcam asked twice");
+    w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    expect(!s().preview && !s().active && s().camera === "off" && q("#duopreview").hidden, "Escape did not close everything");
+    await wait(80); expect(size() === "1280x813" && !q("#hud").inert, "The stage did not return"); finish();
+    return "entry, three screens, angles, segments, eye pad, orbit, webcam only when asked, escape";
+  },
+
+  sizes: async () => {
+    const out = [];
+    for (const [width, height, name] of [[1280, 800, "desktop"], [390, 664, "iPhone 13"], [844, 390, "iPhone 13 sideways"], [669, 902, "Duo open"], [951, 620, "Duo open sideways"], [382, 618, "Duo closed"]]) {
+      const { w, q, b, d, t, wait, expect, finish } = await kit("/?duo=1", width, height, { storage: { "broski-duo": '{"posture":"folded"}' } });
+      const fold = d.state().fold; expect(d.state().layout === "laptop", name + ": saved posture was ignored");
+      expect(Math.abs(fold - b.canvas.clientHeight / 2) <= height * .2, name + ": fold is off");
+      // Touch height estimates depend on the real screen, so check the sheet against whatever fold it chose.
+      q("#gear").click(); q("#tab-settings").click(); await wait(650);
+      const panel = q("#panel").getBoundingClientRect(), sheet = width < 900 && !(height <= 500 && width >= 710);
+      if (sheet) expect(panel.top >= fold + 19, `${name}: the sheet is ${Math.round(panel.top - fold)} px from the fold`);
+      q("#duo").scrollIntoView({ block: "start", behavior: "instant" });
+      for (const el of w.document.querySelectorAll("#duo button,#duo input,#duo p")) {
+        if (!el.offsetParent) continue;
+        const r = el.getBoundingClientRect();
+        expect(r.left >= panel.left - 1 && r.right <= panel.right + 1 && el.scrollWidth <= el.clientWidth + 2, `${name}: ${el.id || el.textContent} overflows`);
+        if (el.tagName === "BUTTON") expect(r.height >= 43, `${name}: ${el.textContent.trim()} is only ${r.height} px tall`);
+      }
+      q("#panelclose").click(); await wait(250);
+      if (sheet) for (const [button, tray] of [["#wheelbtn", "#tray"], ["#actbtn", "#acttray"], ["#lookbtn", "#looktray"]]) {
+        q(button).click(); if (tray === "#tray" && q("#allfaces").hidden) q("#allbtn").click();
+        await wait(450); const top = q(tray).getBoundingClientRect().top;
+        expect(top >= fold + 19, `${name}: ${tray} is ${Math.round(top - fold)} px from the fold`);
+      }
+      q("[data-duo-posture=flat]").click(); await wait(350);
+      expect(d.state().layout === "window", name + ": Flat is not Window");
+      const head = b.headBox(); expect(head.x > 0 && head.x < width && head.y > 0 && head.y < height, name + ": the head is off screen");
+      expect(w.document.documentElement.scrollWidth <= width, name + ": the page scrolls sideways");
+      finish(); out.push(`${name} ${width}x${height}`);
+    }
+    return out.join(", ");
+  },
+
+  reduced: async () => {
+    const { w, q, b, d, t, wait, until, expect, finish } = await kit("/?duo=1", 669, 902, { reduced: true });
+    const c = b.canvas, s = () => d.state();
+    c.dispatchEvent(new w.PointerEvent("pointermove", { clientX: 640, clientY: 100, pointerId: 7, pointerType: "mouse" }));
+    expect(s().aim.x === 0, "Hover moved the stage with reduced motion");
+    t.face = [.5, .5, .1]; q("[data-duo-eye=camera]").click(); await until(() => s().camera === "on", "Camera"); await wait(500); t.face = [.3, .5, .1]; await wait(400);
+    expect(s().aim.x === 0, "The camera moved the stage with reduced motion");
+    c.setPointerCapture = () => {};
+    for (const [type, x] of [["pointerdown", 300], ["pointermove", 400], ["pointerup", 400]]) c.dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: 400, pointerId: 7, pointerType: "touch" }));
+    expect(s().aim.x > .1, "Drag should still work"); await wait(60); expect(s().eye.x === s().aim.x, "Drag should not glide");
+    q("#duo-preview-open").click(); q("#dp-orbit").click(); await wait(100); expect(q("#dp-orbit").getAttribute("aria-pressed") === "false", "Auto-orbit ran");
+    finish();
+    return "hover, camera and orbit stay still, drag still works";
+  },
+};
+
+const wanted = only.length ? only : Object.keys(parts);
+const results = await Promise.allSettled(wanted.map(async name => {
+  const tab = await bear("open", new URL("voice-licenses.txt", url).href, "--id");
+  return bear("eval", tab, `(async () => { const kit = ${kit}; return (${parts[name]})(); })()`);
+}));
+results.forEach((r, i) => console.log(r.status === "fulfilled" ? "ok   " : "FAIL ", wanted[i] + ":", r.status === "fulfilled" ? r.value : String(r.reason.stderr || r.reason).trim()));
+if (results.some(r => r.status === "rejected")) process.exitCode = 1;

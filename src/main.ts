@@ -21,6 +21,7 @@ import { initPortraitLight } from "./portrait-light";
 import { initPerson } from "./person-ui";
 import { applyLook, initShareLook, sharedStyle } from "./share-look";
 import { initAbout } from "./about";
+import { initDuo } from "./duo";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -224,8 +225,10 @@ function syncControls(): void {
   // A solid canvas has no backdrop preset to supply its contrast information.
   const rgb = parseInt(c.bg.slice(1), 16);
   const brightness = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
-  $("topbar").classList.toggle("dark-canvas", brightness < 132);
-  $("topbar").classList.toggle("mid-canvas", brightness >= 132 && brightness < 212);
+  // Duo view's hologram look paints its own black stage over the canvas colour.
+  const black = document.body.classList.contains("duo-black");
+  $("topbar").classList.toggle("dark-canvas", black || brightness < 132);
+  $("topbar").classList.toggle("mid-canvas", !black && brightness >= 132 && brightness < 212);
   const loading = $("person-load"), message = people ? "Loading People…" : "Loading Alloy…";
   if (scene.isPortrait && loading.textContent !== message) loading.textContent = message;
   [...$("swatches").children].forEach((b,i) => {
@@ -722,3 +725,7 @@ initPanelAvailability(scene);
 initMaterials(scene);
 initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);
+// Needs the dock and panel in place: it measures them to keep controls off the fold.
+(window as unknown as { broskiDuo: unknown }).broskiDuo = initDuo(scene, live.hub, {
+  styles: railOrder, chooseStyle, chooseMood, sync: syncControls,
+});

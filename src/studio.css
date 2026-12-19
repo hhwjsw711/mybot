@@ -911,3 +911,81 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
   .ab-examples {gap:6px}
   .ab-examples figure {font-size:13px}
 }
+
+/* Duo view */
+#panel :is(#duotoggle,#duo-motion,#duo-hologram),#duopreview .dp-switches button {
+  display:flex; width:100%; min-height:48px; align-items:center; justify-content:flex-start; gap:12px; padding:0 4px; color:var(--ink); font-size:15px; font-weight:400;
+}
+#duotoggle svg {width:20px;height:20px;flex:none}
+#duo-options {padding:0 0 4px}
+#duo output,#duopreview output {margin-left:6px;color:var(--copy);font-variant-numeric:tabular-nums}
+#panel #duo [aria-busy] {color:var(--copy)}
+#panel :is(#duo-preview-open,#duo-flip) {width:100%;min-height:44px;margin:6px 0;background:var(--fill)}
+/* Hologram look paints its own stage, so the browser's own edges match it on overscroll. */
+body.duo-black #stage {background:#050607}
+/* A folded phone on a desk: the sheet stays on the lower half, clear of the crease. */
+@media (max-width:539px), (max-width:709px) and (min-height:440px), (max-width:899px) and (min-height:501px) {
+  body.duo-laptop #panel {height:min(calc(100dvh - max(180px,25dvh)),calc(100dvh - var(--duo-fold) - 20px))}
+  body.duo-laptop #hud :is(#tray,#acttray,#looktray) {box-sizing:border-box;max-height:calc(100dvh - var(--duo-fold) - 22px - var(--lower));overflow-y:auto}
+}
+
+#duopreview[hidden] {display:none}
+#duopreview {position:fixed;inset:0;z-index:60;pointer-events:none;color:var(--ink);--fg:var(--ink);--mut:var(--copy);--acc:var(--accent);color-scheme:light}
+body.duo-preview {overflow:hidden}
+body.duo-preview #stage {position:fixed;inset:0;height:auto;background:#e4e6ea}
+body.duo-preview :is(#view,#bgview) {
+  inset:auto;left:var(--dp-x);top:var(--dp-y);width:var(--dp-w);height:var(--dp-h);transform:scale(var(--dp-s));transform-origin:0 0;border-radius:26px;
+}
+body.duo-preview :is(#hud,#panel,#aboutfab,#campreview:not(.hidden-view),#resetcue) {visibility:hidden}
+#duoframe {
+  position:absolute;left:var(--dp-x);top:var(--dp-y);width:var(--dp-w);height:var(--dp-h);transform:scale(var(--dp-s));transform-origin:0 0;border-radius:26px;
+  box-shadow:0 0 0 3px #26282d,0 0 0 13px #0d0e10,0 0 0 15px #8f939b,0 26px 60px 10px rgb(16 21 31 / .28);
+}
+#duocrease {position:absolute;background:rgb(255 255 255 / .16);inset:calc(50% - .5px) 0 auto;height:1px}
+#duopreview[data-turned=true] #duocrease {inset:0 auto 0 calc(50% - .5px);width:1px;height:auto}
+#duopreview[data-screen=closed] #duocrease {display:none}
+#duopad-panel {
+  position:absolute;inset:16px 16px 16px auto;width:336px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;pointer-events:auto;
+  background:var(--paper);border-radius:20px;box-shadow:var(--float);padding:14px 18px 18px;
+}
+#duopad-panel header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px;padding:0;border:0}
+#duopad-panel h2 {font-size:13px;font-weight:600;color:var(--copy);margin:14px 0 8px;text-transform:none;letter-spacing:0}
+#duopad-panel header h2 {font-size:17px;color:var(--ink);margin:0}
+#duopad-panel button {
+  all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;
+  background:var(--fill);color:var(--ink);font-size:13px;cursor:pointer;touch-action:manipulation;
+}
+#duopad-panel button[hidden] {display:none}
+#duopad-panel button:focus-visible,#dp-pad:focus-visible,#dp-readout:focus-visible,#duopad-panel select:focus-visible {outline:2px solid var(--ink);outline-offset:2px}
+#duopad-panel .look-choice button[aria-pressed=true] {background:var(--selection);box-shadow:var(--press);transform:translateY(1px);font-weight:600}
+#duopad-panel .look-choice button {padding:0 4px}
+#duopad-panel #dp-turn {width:100%;margin-top:6px}
+#duopad-panel .slide {min-height:44px;margin:8px 0 4px;color:var(--ink);font-size:13px}
+#duopad-panel .slide input {max-width:58%;accent-color:var(--ink)}
+#duopad-panel .slide:has(:disabled) {color:var(--copy)}
+#duopad-panel .note {margin:6px 0 0;font-size:13px;color:var(--copy)}
+#dp-side {display:block;width:100%;background:var(--fill);border-radius:12px}
+#dp-body {fill:none;stroke:var(--ink);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+#dp-sight {fill:none;stroke:var(--copy);stroke-width:1;stroke-dasharray:3 4}
+#dp-hinge {fill:var(--paper);stroke:var(--ink);stroke-width:2}
+#dp-eye {fill:#0a70ff}
+#dp-label {fill:var(--copy);font:500 11px "Figtree",system-ui,sans-serif}
+#dp-pad {position:relative;height:118px;border-radius:12px;background:var(--fill);touch-action:none;cursor:crosshair}
+#dp-pad::before,#dp-pad::after {content:"";position:absolute;background:var(--hairline-strong)}
+#dp-pad::before {left:50%;top:10px;bottom:10px;width:1px}
+#dp-pad::after {top:50%;left:10px;right:10px;height:1px}
+#dp-dot {position:absolute;z-index:1;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#0a70ff;box-shadow:0 0 0 3px var(--paper),0 2px 6px rgb(16 21 31 / .3);pointer-events:none}
+#duopad-panel .dp-switches {margin-top:8px}
+#duopad-panel .dp-switches button {background:none}
+#duopad-panel .mt-sw {background:var(--selection);width:40px;height:24px;border-radius:24px;position:relative;margin-left:auto;flex:none}
+#duopad-panel .mt-sw span {position:absolute;left:3px;top:3px;background:white;width:18px;height:18px;border-radius:50%;box-shadow:0 1px 3px rgb(24 25 23 / .18);transition:transform 240ms var(--ease)}
+#duopad-panel [aria-pressed=true] .mt-sw {background:var(--ink)}
+#duopad-panel [aria-pressed=true] .mt-sw span {transform:translateX(16px)}
+.dp-picks {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.dp-picks label {display:grid;gap:6px;font-size:13px;color:var(--copy)}
+#duopad-panel select {min-height:44px;border:0;border-radius:12px;background:var(--fill);color:var(--ink);font:400 16px "Figtree",system-ui,sans-serif;padding:0 10px;width:100%}
+#dp-readout {margin:0;padding:12px;border-radius:12px;background:var(--fill);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;font-variant-numeric:tabular-nums}
+@media (max-width:759px) {
+  #duopad-panel {inset:46% 0 0;width:auto;border-radius:20px 20px 0 0;padding-bottom:calc(18px + var(--safe-b))}
+}
+@media (prefers-reduced-motion:reduce) {#duopad-panel .mt-sw span {transition:none}}

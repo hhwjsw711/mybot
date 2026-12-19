@@ -73,6 +73,7 @@
 
 ## prds/
 
+- [People hair at full zoom](prds/people-hair-closeup.md) covers close-range strand shading in `src/person-real-shaders.ts`, the joint attribute in `src/person-real.ts` and the matched captures from `scripts/people-hair-closeup.mjs`.
 - [Hair detail and motion](prds/people-hair-detail.md) records the phone close-ups, reference links, fitting changes and playback checks.
 - [People, Party and Lumi release](prds/people-party-lumi-release.md) explains how the combined build was checked and published.
 

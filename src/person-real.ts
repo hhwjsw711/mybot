@@ -241,7 +241,7 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   }
   const hvao = gl.createVertexArray()!; gl.bindVertexArray(hvao);
   const hvb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, hvb);
-  const HS = 76;   // pos3 tan3 uv2 meta2 blink3 squint3 wide3
+  const HS = 88;   // pos3 tan3 uv2 meta2 blink3 squint3 wide3 bend3
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, HS, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, HS, 12);
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, HS, 24);
@@ -249,6 +249,7 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, HS, 40);
   gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 3, gl.FLOAT, false, HS, 52);
   gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 3, gl.FLOAT, false, HS, 64);
+  gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 3, gl.FLOAT, false, HS, 76);
   const hib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hib);
   let hairCount = 0, lashStart = 0, lashCount = 0;
   const eyeV: number[] = [], eyeIdx: number[] = []; const SU = 40, SV = 28;
@@ -545,7 +546,7 @@ function buildCards(hat: number) {
   const V: number[] = [], I: number[] = []; const R = rng(1234);
   // Reused scratch space. Keep the existing vertex layout and draw count.
   const remaining: number[] = [];
-  const card = (pts: V3[], side: V3[], widths: number[], rnd: number, layer: number, bd: V3 = [0, 0, 0], bq: V3 = [0, 0, 0], bw: V3 = [0, 0, 0]) => { const b = V.length / 19; const S = pts.length;
+  const card = (pts: V3[], side: V3[], widths: number[], rnd: number, layer: number, bd: V3 = [0, 0, 0], bq: V3 = [0, 0, 0], bw: V3 = [0, 0, 0]) => { const b = V.length / 22; const S = pts.length;
     // Tuck hair inside headwear, easing out under the rim. Deform the
     // guides before calculating tangents and shading, leaving lashes alone.
     if (hat && scalp) {
@@ -579,6 +580,13 @@ function buildCards(hat: number) {
       bw = [1000*width, 0, remaining[0]];
     }
     for (let k = 0; k < S; k++) { const t = k / (S - 1); const T = norm(sub(pts[Math.min(k+1,S-1)], pts[Math.max(k-1,0)]));
+      // A ribbon is a chain of straight quads. Store how far the curve
+      // through the midpoints passes inside each joint, across the ribbon.
+      // Odd and even rows use separate slots so the shader can read the
+      // joint at each end of a quad from one interpolated value.
+      const sag = scalp && k > 0 && k < S-1
+        ? dot(sub(scl(add(pts[k-1], pts[k+1]), .5), pts[k]), side[k]) / 4 : 0;
+      const odd = k & 1;
       // Scalp cards reuse the unused blink slot for the guide centre.
       // Both edges must follow the same shoulder during a head turn.
       const bind = scalp ? pts[k] : bd;
@@ -588,7 +596,7 @@ function buildCards(hat: number) {
       for (const sgn of [-1, 1]) {
         const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5));
         const u = scalp ? sgn * widths[k]*1000 : (sgn+1)*.5;
-        V.push(p[0],p[1],p[2],T[0],T[1],T[2],u,t,rnd,layer,bind[0],bind[1],bind[2],bq[0],bq[1],bq[2],bw[0],bw[1],bw[2]);
+        V.push(p[0],p[1],p[2],T[0],T[1],T[2],u,t,rnd,layer,bind[0],bind[1],bind[2],bq[0],bq[1],bq[2],bw[0],bw[1],bw[2],odd ? 0 : sag,odd ? sag : 0,odd);
       }
     }
     for (let k = 0; k < S - 1; k++) { const a = b + k*2; I.push(a, a+1, a+3, a, a+3, a+2); } };
@@ -681,7 +689,7 @@ function buildCards(hat: number) {
   lashCount = I.length - lashStart;
   gl.bindVertexArray(hvao); gl.bindBuffer(gl.ARRAY_BUFFER, hvb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I), gl.DYNAMIC_DRAW);
-  (window as any).__cards = { style: hairStyle, hairTris: hairCount / 3, underTris: under.tris(), clumps: clumps.count(), lashTris: lashCount / 3, verts: V.length / 19 };
+  (window as any).__cards = { style: hairStyle, hairTris: hairCount / 3, underTris: under.tris(), clumps: clumps.count(), lashTris: lashCount / 3, verts: V.length / 22 };
 }
 
   const P: Record<string, number> = {};

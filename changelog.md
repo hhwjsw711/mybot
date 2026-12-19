@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- People hair shows separate strands at full zoom in place of flat boards with square ends. Portraits at normal size are unchanged.
+
 ## [Release 35c5d659] - 2026-12-19
 
 ### Added

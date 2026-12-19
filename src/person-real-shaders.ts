@@ -876,12 +876,17 @@ void main(){
 
 export const HAIR_VS = /* glsl */ `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec2 aUV; layout(location=3) in vec2 aM;
-layout(location=4) in vec3 aB; layout(location=5) in vec3 aQ; layout(location=6) in vec3 aW; uniform mat4 uVP; uniform mat4 uM; uniform vec2 uBlink2; uniform vec2 uSq; uniform vec2 uSurp2; uniform float uLash;
+layout(location=4) in vec3 aB; layout(location=5) in vec3 aQ; layout(location=6) in vec3 aW; layout(location=7) in vec3 aBend; uniform mat4 uVP; uniform mat4 uM; uniform vec2 uBlink2; uniform vec2 uSq; uniform vec2 uSurp2; uniform float uLash;
 uniform mat4 uMb; uniform mat4 uHeadToBody; uniform float uLong;
 uniform vec3 uSway, uTrail, uSwing, uShift, uUp; uniform float uSwayAmt;
-out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out float vFade; out vec3 vLock;
+out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out float vFade; out vec3 vLock; out vec4 vAcross; out vec3 vRest; out vec3 vBend;
 void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+uLash*(aB*bl+aQ*(aP.x>0.0?uSq.x:uSq.y)+aW*(aP.x>0.0?uSurp2.x:uSurp2.y));
   vLock=vec3(max(0.,aW.x),aW.y/clamp(.21*aW.z,1.,52.),abs(aUV.x));
+  // Both edges of a scalp ribbon sit either side of its guide, so their
+  // difference gives the direction across the lock. w is mm to the tip.
+  vec3 across=aP-aB;
+  vAcross=vec4(across*inversesqrt(max(dot(across,across),1e-20))*sign(aUV.x)*(1.-uLash),aW.y);
+  vRest=aP; vBend=aBend;
   float upL=step(0.95,aM.y)*uLash; p+=vec3(0.0,-0.0062,0.0018)*aUV.y*bl*upL;   // 1.25.10: upper lashes fold down onto the closed lid
   vFade=1.0-smoothstep(0.55,0.95,bl)*upL;   // and fade as the lid shuts, so a closed eye reads as one clean lash line
   // Scalp ribbons use aB for the centreline and aQ for the rest tip.
@@ -944,13 +949,19 @@ void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+uLash*(aB*bl+aQ*(aP
 
 export const HAIR_FS = /* glsl */ `#version 300 es
 precision highp float;
-in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in float vFade; in vec3 vLock;
+in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in float vFade; in vec3 vLock; in vec4 vAcross; in vec3 vRest; in vec3 vBend;
 uniform vec3 uCam; uniform vec3 uHair; uniform sampler2D uStr; uniform float uLash; uniform float uSolid; uniform vec4 uHi; uniform float uLong; uniform float uCurl; uniform float uBuzz; uniform float uFringe; out vec4 o;
 ${NOISE}
 // 1.25.15 two-lobe strand highlight: sin^128 (R, tight, white) and sin^32 (TRT, broad, pigment tinted) by squaring, no pow()
 vec2 lobes(float r,float trt){vec2 b=max(vec2(0.0),1.0-vec2(r*r,trt*trt)); b*=b; b*=b; b*=b; b*=b; b.x*=b.x; b.x*=b.x; return b;}
 void main(){
   float t=vUV.y, x=mix(.5+.5*vUV.x/max(.0001,vLock.z),vUV.x,uLash);
+  // Close up, bend the strands inside each straight quad along the curve
+  // through its midpoints, so a turn in the ribbon does not show as a kink.
+  float resolved=1.-smoothstep(.6,1.2,fwidth(x)*max(2.,vLock.x*3.65));
+  float joint=vBend.z, away=1.-2.*joint;
+  float sag=(joint<.5 ? vBend.x/max(1.-joint,.001) : vBend.y/max(joint,.001))*away*away;
+  x-=resolved*(1.-uLash)*clamp(1000.*sag/max(vLock.z,.0001),-.3,.3);
   float under=1.0-step(-0.5,vM.y), pinned=step(1.5,vM.y), layer=clamp(vM.y-2.0*pinned,0.0,1.0);
   float lc=max(uLong,uCurl)*(1.0-uLash)*(1.0-under);
   float loose=uLong*(1.-pinned)*(1.-uLash)*(1.-under);
@@ -970,6 +981,15 @@ void main(){
   float strand=u*count+seed*23.;
   float footprint=fwidth(strand);
   float detail=(1.-smoothstep(.28,1.1,footprint))*(1.-uLash);
+  // Neighbouring fibres wander a fraction of a millimetre along their
+  // length. Parallel lines read as the teeth of a comb at close range.
+  if(detail>0.){
+    float lane=strand*.37, laneId=floor(lane), laneMix=fract(lane);
+    laneMix*=laneMix*(3.-2.*laneMix);
+    vec2 phase=vec2(h3(vec3(laneId,seed*29.,3.1)),h3(vec3(laneId+1.,seed*29.,3.1)));
+    vec2 wander=sin(vAcross.w*(.19+.2*phase)+phase*43.);
+    strand+=.5*mix(wander.x,wander.y,laneMix);
+  }
   float id=floor(strand);
   float n=h3(vec3(id,seed*79.,5.7));
   // Keep a coarser split after the fine fibres become subpixel, especially
@@ -979,17 +999,53 @@ void main(){
   float groupAA=clamp(fwidth(group)*.54,.02,.46);
   float groupEdge=abs(fract(group)-.5);
   float aa=clamp(.53*footprint,.012,.48);
-  float radius=abs(fract(strand)-.5);
   float border=min(u,1.-u);
   float margin=min(x,1.-x);
   float edge=smoothstep(.024,.22,border)*smoothstep(0.,.046,margin);
   float end=vLock.y;
   float finish=.05+.52*bundle+.26*n+.21*(1.-edge);
   float reach=clamp(1.48*edge+.16-.37*bundle,0.,1.);
-  float thickness=(.16+.19*n+.28*edge)*smoothstep(0.,.19,end-finish);
+  // At the closest zoom a real hair is about a pixel wide, so each split
+  // is the smallest strand that can be drawn. Thin the strands there and
+  // let the ribbons behind show between them. Hair then has depth, and
+  // two ribbons that cross blend strand by strand instead of along a line.
+  float near=(1.-smoothstep(.25,.75,footprint))*(1.-uLash);
+  // Strands under two pixels apart would shimmer if they were thinned.
+  float open=(1.-smoothstep(.3,.55,footprint))*(1.-uLash);
+  // Keep every drawn strand at least a pixel and a half wide. Narrower
+  // lines break into dashes as they cross the pixel grid.
+  float thickness=max((.16+.19*n+.28*edge)*mix(1.,.62,open),.75*footprint*open)*smoothstep(0.,.19,end-finish);
+  // Evenly spaced strands over evenly spaced strands make a moire. Shift
+  // each one within its own space and leave a few out.
+  float shift=open*(2.*fract(n*23.7)-1.)*clamp(.5-thickness-aa,0.,.22);
+  float across=fract(strand)-.5-shift, radius=abs(across);
   float thread=1.-smoothstep(thickness-aa,thickness+aa,radius);
   thread*=smoothstep(-.08,.08,reach-n)*smoothstep(-.015,.04,end-finish);
+  thread*=mix(1.,step(.13,fract(n*41.3)),open);
   thread*=smoothstep(0.,.042,margin);
+  float loneHair=step(1.1,vM.y)*(1.-step(1.5,vM.y))*uLong*(1.-uLash);
+  // A flyaway too narrow to split is shaded as one round hair.
+  float single=loneHair*(1.-near)*(1.-smoothstep(.1,.36,fwidth(x)));
+  // Position across the round strand, and how far it faces the viewer.
+  float roundX=0., roundness=1., hairCover=1.;
+  if(near>0.){
+    float span=max(mix(thickness,.36,loneHair),.06);
+    roundX=clamp(across/span,-1.,1.);
+    roundness=sqrt(1.-roundX*roundX);
+    // A phone at full zoom has room for three hairs in each strand.
+    float finer=1.-smoothstep(.1,.18,footprint);
+    if(finer>0.){
+      float third=(.5+.5*roundX)*3., sx=fract(third)*2.-1.;
+      float pick=h3(vec3(id*3.+floor(third),seed*53.,1.9));
+      float reach_=.66+.3*fract(pick*37.3), soft=clamp(3.*footprint/span,.03,.9);
+      float kept=(1.-smoothstep(reach_-soft,reach_+soft,abs(sx)))*step(.16,pick);
+      roundness=mix(roundness,sqrt(max(0.,1.-sx*sx/(reach_*reach_)))*(.74+.52*pick),finer);
+      roundX=mix(roundX,sx/reach_,finer);
+      hairCover=mix(1.,kept,finer);
+    }
+    // Flyaways separate into their own strands.
+    hairCover*=mix(1.,1.-smoothstep(span-aa,span+aa,radius),open*loneHair);
+  }
   float dense=1.-smoothstep(0.05,0.82,layer);
   float coverage=mix(s.r*mix(1.27,1.65,lc),1.04,dense*mix(0.21,0.97,lc));
   coverage=mix(coverage,.12+1.08*s.r,loose*layer);
@@ -1019,6 +1075,7 @@ void main(){
   // continuous instead of punching holes through them with the atlas.
   float bangs=loose*step(1.4,vM.y);
   a=mix(a,(.81+.19*seed)*thin,bangs);
+  a*=hairCover;
   // Short stubble diffuses into the visible scalp at the hairline.
   a*=mix(1.,0.54,uBuzz);
   // Each lash is a single tapered fibre. The scalp atlas left gaps at portrait scale.
@@ -1031,29 +1088,61 @@ void main(){
   if(a<0.12) discard;
   if(uSolid>0.5){ o=vec4(0.0,0.0,0.0,smoothstep(0.12,0.45,a)); return; }   // 1.25.10: soft alpha (blended "over") so strand edges never add light over the page
   vec3 V=normalize(uCam-vP); vec3 T=normalize(vT);
+  // Shade each strand as a round fibre and move tone and highlights from
+  // the ribbon to its strands. Only fragments that are drawn get here.
+  float hairTone=1., hairGloss=1., hairTilt=0.;
+  float tone=fract(seed*17.37+0.13), depthTone=layer, ends=1.;
+  if(near>0.){
+    hairTone=mix(1.,1.22*(.38+.62*roundness),open);
+    hairGloss=mix(1.,1.5*roundness*roundness,open);
+    hairTilt=.8*open*roundX;
+    tone=mix(tone,fract(n*7.13+tone*3.1),near);
+    // Inner and outer ribbons share more of one range of tones close up.
+    // The step between them otherwise draws the outline of every ribbon.
+    depthTone=clamp(mix(layer,.62,.45*near)+near*(fract(n*5.3+.21)-.5)*.6,0.,1.);
+    ends=mix(1.,2.*fract(n*9.7+.4),near);
+    // Locks a few millimetres wide, placed in the unanimated head rather
+    // than on a ribbon, so the shading carries across overlapping ribbons.
+    float hang=uLong*(1.-step(1.5,vM.y))*smoothstep(.6,.93,-T.y);
+    if(hang>0.){
+      float valley=smoothstep(.2,.62,vn(vec3(vRest.x*230.,vRest.y*21.,vRest.z*230.)));
+      hairTone*=mix(1.,.6+.5*valley,near*hang);
+      hairGloss*=mix(1.,.35+.95*valley,near*hang);
+    }
+  }
+  if(single>0.){
+    float fx=2.*x-1., curve=sqrt(max(0.,1.-fx*fx));
+    hairTone=mix(hairTone,1.3*(.4+.6*curve),single);
+    hairGloss=mix(hairGloss,1.9*curve*curve,single);
+    hairTilt=mix(hairTilt,.8*fx,single);
+  }
   // Flatten the lighting response of adjacent fibres hanging in the
   // same lock. Individual pigments and glints still use the atlas.
-  T=normalize(mix(T,vec3(0.,-1.,0.),.27*loose*smoothstep(.74,.98,-T.y)));
+  T=normalize(mix(T,vec3(0.,-1.,0.),mix(.27,.62,near)*loose*smoothstep(.74,.98,-T.y)));
   vec3 head=vP-vec3(0.0,0.035,-0.008); vec3 N=head-T*dot(head,T);
   N=dot(N,N)<1e-8?cross(T,abs(T.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0)):N; N=normalize(N);
+  // Each hair turns its lit side to the key, like a fine cylinder.
+  N=normalize(N+vAcross.xyz*hairTilt);
   // Mip-filtered fibre pigment avoids a repeating comb pattern. Recessed
   // strands stay shaded, with lighter, warmer ends on the surface locks.
-  float fiber=s.g, cn=fract(seed*17.37+0.13);
+  // The atlas is far below this resolution close up. Fade its stretched
+  // streaks to their mean as the single hairs take over.
+  float fiber=mix(s.g,.63,.85*near), cn=tone;
   fiber+=loose*(clamp(.59+2.35*(fiber-.63),.08,1.1)-fiber);
   float ridge=clamp(1.-abs(2.*u-1.),0.,1.);
   float breakup=(0.46+0.87*fiber)*(0.75+0.44*cn);
-  float shade=(0.50+0.81*fiber)*(0.76+0.48*cn)*(0.72+0.39*ridge);
-  shade*=mix(1.,(.64+.47*s.r)*(.99+.10*drift),loose);
+  float shade=(0.50+0.81*fiber)*(0.76+0.48*cn)*(0.72+0.39*mix(ridge,.5,near))*hairTone;
+  shade*=mix(1.,(.64+.47*mix(s.r,.56,.85*near))*(.99+.10*drift),loose);
   // Subpixel fibres merge into the parent lock at a distance.
   float filament=sin(51.*u+seed*71.+.7*drift);
   float resolvedLock=1.-smoothstep(.025,.105,fwidth(u));
   // Break up broad highlights along irregular fibres rather than stripes.
   float silk=loose*(1.-.68*wisp);
-  float variation=detail*(1.-wisp)*(.68*(n-.5)+.36*(bundle-.5));
+  float variation=detail*(1.-wisp)*(mix(.68,.3,near)*(n-.5)+.36*(bundle-.5));
   shade*=1.+lc*.09*filament*resolvedLock+.55*variation;
   breakup*=1.+silk*.14*resolvedLock*filament+variation;
-  float root=mix(0.53,1.0,smoothstep(0.0,mix(0.5,0.33,lc),t))*mix(0.62,1.0,layer);
-  root*=mix(1.,(.51+.49*smoothstep(.03,.43,t))*(.72+.28*layer),loose);
+  float root=mix(0.53,1.0,smoothstep(0.0,mix(0.5,0.33,lc),t))*mix(0.62,1.0,depthTone);
+  root*=mix(1.,(.51+.49*smoothstep(.03,.43,t))*(.72+.28*depthTone),loose);
   // Keep enough light on the crown to see fibres turning out of the part.
   root=mix(root,sqrt(root),silk*.68);
   // Feather dye inside each lock, with darker roots and intermittent
@@ -1072,18 +1161,18 @@ void main(){
   // Scattering in pale hair softens saturation. Retain shaded roots even
   // where the tone mapper would otherwise turn the whole lock gold.
   alb=mix(alb, mix(alb,vec3(dot(alb,vec3(0.30,0.59,0.11))),0.32)*
-    (0.28+0.39*layer)*(0.65+0.4*root),lightHair*(1.-uLash));
+    (0.28+0.39*depthTone)*(0.65+0.4*root),lightHair*(1.-uLash));
   // Pale fibres scatter light into the darker roots beneath each part.
-  alb+=base*loose*lightHair*(.09-.07*layer)*(1.-.65*section);
-  alb*=1.+vec3(0.19,0.13,0.08)*smoothstep(0.53,1.,t)*lc;
+  alb+=base*loose*lightHair*(.09-.07*depthTone)*(1.-.65*section);
+  alb*=1.+vec3(0.19,0.13,0.08)*smoothstep(0.53,1.,t)*lc*ends;
   float j=(fiber-0.5)*0.088+(cn-0.5)*0.12+0.042*drift;
   vec3 TR=normalize(T+N*(0.085+j)), TT=normalize(T+N*(-0.155+j*1.4));   // opposite shifts split the two peaks along the strand
   vec3 tint=mix(vec3(0.02),base*1.3,0.92);   /* TRT tint keeps the hair's own depth, not the lifted sqrt */
-  float sm=smoothstep(0.22,0.78,a)*mix(0.55,1.0,layer)*mix(1.0,0.12,under)*mix(1.0,0.05,uLash)*mix(1.0,0.72,lc)*root;
+  float sm=smoothstep(0.22,0.78,a)*mix(0.55,1.0,depthTone)*mix(1.0,0.12,under)*mix(1.0,0.05,uLash)*mix(1.0,0.72,lc)*root*hairGloss;
   float shine=.020+loose*(.007+.029*smoothstep(.05,.47,base.r));
   // Round the reflection across the lock while keeping the fine glints
   // aligned with its tangent as the head turns.
-  shine+=loose*(.012+.033*ridge*ridge)*(.38+.62*layer)*(1.-.78*wisp);
+  shine+=loose*(.012+.033*ridge*ridge)*(.38+.62*depthTone)*(1.-.78*wisp);
   shine+=lc*(.013+.016*ridge)*(.8+.2*filament*resolvedLock)*(1.-.7*wisp);
   vec3 col=vec3(0.0), reflection=vec3(0.); vec3 Ls[3]=vec3[3](L0,L1,L2); vec3 Cs[3]=vec3[3](C0*keyTint(),C1*uStudio.x,C2);
   for(int i=0;i<3;i++){ vec3 L=Ls[i]; vec3 H=normalize(L+V); float vis=clamp(dot(N,L)*0.5+0.5,0.0,1.0);

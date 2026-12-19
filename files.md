@@ -2,6 +2,8 @@
 
 ## src/
 
+- [Playful Emote moods](prds/playful-emotes.md) covers poses in `engine.ts`, controls in `main.ts` and `studio.css`, and checks in `scripts/mood-poses.mjs` and `scripts/emote-release-test.mjs`.
+
 - `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
 - `engine.ts` separates temporary manual gestures from automatic motion and scripted sequences.
 - `main.ts` shares mood, gesture and assistant state selections across controls.

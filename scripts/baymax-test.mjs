@@ -116,7 +116,7 @@ async function verify(width, height) {
       b.setFeeling(button.dataset.feeling);
       moods.add(render().hash);
     }
-    check(moods.size === 15, "15 rendered moods");
+    check(moods.size === 18, "18 rendered moods");
     b.setFeeling(null);
     const quiet = render();
     b.setVoiceLevel(.93);

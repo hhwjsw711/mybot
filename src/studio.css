@@ -692,3 +692,12 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
 .cost-chart dt:nth-of-type(3) {--share:41.45%}
 .cost-chart dt:nth-of-type(4) {--share:100%}
 .cost-chart dd {margin:0;text-align:right;font-weight:600}
+
+/* Keep all 18 moods in three rows on short phones. */
+@media(max-width:899px) {
+  #hud #tray #wheelstrip {grid-template-columns:repeat(6,minmax(0,1fr));column-gap:2px}
+  #hud #tray #wheelstrip button {font-size:11px}
+}
+@media(max-width:366px), (min-width:540px) and (max-width:899px) and (max-height:500px) {
+  #hud #tray #wheelstrip button {font-size:10px;letter-spacing:-.3px}
+}

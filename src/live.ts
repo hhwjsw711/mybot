@@ -1081,7 +1081,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   const hist: { role: "user" | "assistant"; text: string }[] = [];   // this Chat session's turns, newest last (the last 6 go to the model)
   let chatCoolUntil = 0, replySource = "none";
   interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null; sources: ReplySource[] }
-  const FEEL_IDS = FEELINGS.map((f) => f.id as string);
+  const FEEL_IDS = FEELINGS.filter(f => !f.manualOnly).map((f) => f.id as string);
   async function askBrain(text: string): Promise<Brain | null> {
     if (performance.now() < chatCoolUntil) return null;
     // 1.25.11: 12 s (the server gives the gateway 9 s). A slow or failed call only makes THIS turn local; the next turn asks the model again.

@@ -2,7 +2,7 @@
 
 [![Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits.](public/og.png)](https://secret-bass-765.convex.site/)
 
-[Avatar](https://secret-bass-765.convex.site/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 15 moods without a camera.
+[Avatar](https://secret-bass-765.convex.site/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 18 moods without a camera.
 
 Start with [People](https://secret-bass-765.convex.site/?style=people) to edit one of 21 portraits. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
@@ -24,7 +24,7 @@ Open Baymax directly in [portrait](https://secret-bass-765.convex.site/?style=ba
 
 Choose [Alloy](https://secret-bass-765.convex.site/?style=alloy) in **Look**. Drag to see the narrow faceplate and silver shoulders in profile. Move the light under **Studio light** to catch the blue eyes, or try a wink with **Copy face**. Your People portrait stays intact when you switch back.
 
-All nine styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** tilts the head and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
+All nine styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Choose **Bashful**, **Flirty** or **Smitten** for a playful smile. Automatic mood detection skips these three. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** tilts the head and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
 
 For the charcoal and pink finish, open **Feelings → Colour → Orb**. The colours stay fixed as you change expressions. **Mood colours** restores the automatic palette. [Old Orb links](https://secret-bass-765.convex.site/?style=orb) still work.
 

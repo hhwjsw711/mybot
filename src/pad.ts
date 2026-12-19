@@ -2,7 +2,7 @@
 // Model: Mehrabian and Russell's PAD emotional state model (https://en.wikipedia.org/wiki/PAD_emotional_state_model).
 // Inspired by visi (https://github.com/joshkim456/visi, MIT), which gives agents feelings as PAD points. For Emily’s original styles,
 // the points, the face mapping and the Gaussian blend below are our own.
-import type { FeelingId } from "./engine";
+import { FEELINGS, type FeelingId } from "./engine";
 
 export interface Pad { p: number; a: number; d: number }
 export type EmotionSource = "camera" | "text" | "llm";
@@ -25,8 +25,9 @@ export const FEELING_PAD: Record<FeelingId, Pad> = {
   scream: { p: -0.9, a: 1, d: 0.04 },
   skeptical: { p: -0.28, a: -0.05, d: 0.12 },
   afraid: { p: -0.75, a: 0.77, d: -0.82 },
+  bashful: { p: .58, a: .16, d: -.45 }, flirty: { p: .75, a: .42, d: .58 }, smitten: { p: .96, a: .36, d: -.08 },
 };
-const IDS = Object.keys(FEELING_PAD) as FeelingId[];
+const IDS = FEELINGS.filter(f => !f.manualOnly).map(f => f.id);
 const c1 = (v: number): number => (v < -1 ? -1 : v > 1 ? 1 : v);
 export const clampPad = (x: Pad): Pad => ({ p: c1(x.p), a: c1(x.a), d: c1(x.d) });
 const dist2 = (x: Pad, y: Pad): number => (x.p - y.p) ** 2 + (x.a - y.a) ** 2 + (x.d - y.d) ** 2;

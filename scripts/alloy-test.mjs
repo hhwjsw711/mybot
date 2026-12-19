@@ -90,7 +90,7 @@ async function verify(width, height) {
       b.setFeeling(button.dataset.feeling);
       poses.add(render());
     }
-    check(poses.size === 15, "distinct rendered moods");
+    check(poses.size === 18, "distinct rendered moods");
     b.setFeeling(null);
     const turns = new Set();
     for (const [yaw,pitch] of [[0,0],[.52,.08],[-1.55,0],[2.85,.03],[.18,-.6],[-.15,.58]]) {

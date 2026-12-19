@@ -22,7 +22,7 @@ async function checkEmotes(phone) {
   // Look and Emotes share a toggle state. Calm is a real mood too.
   const moods = {calm:"calm", warm:"warm", listening:"listen", curious:"curious", thinking:"think",
     unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad",
-    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid"};
+    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid", bashful:"bashful", flirty:"flirty", smitten:"smitten"};
   const rows = [find("#feelbtns"),find("#wheelstrip")];
   const selectedMood = mood => b.selectedMood===mood && rows.every((row,i) =>
     row.children.length===Object.keys(moods).length && [...row.children].every(btn => {
@@ -269,7 +269,8 @@ async function checkEmotes(phone) {
     lock(true);
     await wait(70);
     key("3");
-    check(owner+" blocks a conflicting gesture", quick.disabled && !held());
+    if (owner === "demo") check("Demo blocks a conflicting gesture", quick.disabled && !held());
+    else check("Camera button state allows a repeat tap to release", !quick.disabled && !held());
     lock(false);
     await wait(70);
     check(owner+" releases control", !quick.disabled);

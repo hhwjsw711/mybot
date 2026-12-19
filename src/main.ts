@@ -340,11 +340,12 @@ const FEEL_GLYPH: Record<FeelingId, string> = {
   stern: face("angry", "angry", M.flat), furious: face("angry", "angry", M.teeth),
   scream: face("angry", "angry", M.open), skeptical: face("raised", "half", M.slant),
   afraid: face("wide", "wide", M.frown),
+  bashful: face("half", "happy", M.soft), flirty: face("raised", "dot", M.smile), smitten: face("up", "up", M.smile),
 };
 const FEEL_TINT: Record<FeelingId, string> = {
   calm: "#7fbf5a", warm: "#f5a33c", listening: "#4fb3d9", curious: "#8fbf3a", thinking: "#b07be8",
   unsure: "#9a95b8", delighted: "#f06fb0", startled: "#f2c53d", angry: "#e5484d", deflated: "#6f7f99",
-  stern: "#639e99", furious: "#f44025", scream: "#ff9e21", skeptical: "#e2bd53", afraid: "#67bbca",
+  stern: "#639e99", furious: "#f44025", scream: "#ff9e21", skeptical: "#e2bd53", afraid: "#67bbca", bashful: "#f4ab93", flirty: "#f57277", smitten: "#ff93a0",
 };
 type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };
 const WHEEL_GESTURES: WheelItem[] = [

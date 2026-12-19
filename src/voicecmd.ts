@@ -37,6 +37,7 @@ const FEEL_WORDS: Record<FeelingId, string[]> = {
   scream: ["scream", "screaming", "yell", "yelling"],
   skeptical: ["skeptical", "sceptical", "suspicious", "unconvinced"],
   afraid: ["afraid", "scared", "frightened", "spooked", "terrified", "fearful"],
+  bashful: ["bashful"], flirty: ["flirty"], smitten: ["smitten"],
   deflated: ["deflated", "sad", "disappointed", "glum", "defeated", "unhappy", "depressed", "gloomy", "sulky", "tired", "bummed", "heartbroken"],
   listening: [],
 };

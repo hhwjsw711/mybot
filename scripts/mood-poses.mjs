@@ -27,6 +27,9 @@ async function verify() {
     furious: w => w.browDownLeft > .9 && w.jawOpen > .25 && w.jawOpen < .5 && (!b.isPortrait || (w.noseSneerLeft > .85 && w.eyeBlinkLeft > .14)),
     scream: w => w.jawOpen > .75 && (b.styleId === "baymax" ? b.mouthState().vis < .01 : b.mouthState().vis > .95) && !b.isTalking(),
     skeptical: w => w.browOuterUpLeft - w.browOuterUpRight > .65 && w.eyeLookX > .4,
+    bashful: w => w.mouthSmileLeft > .3 && w.eyeLookX < -.2 && w.eyeLookY < -.1,
+    flirty: w => w.mouthSmileLeft > .5 && w.eyeLookX > .3,
+    smitten: w => w.mouthSmileLeft > .8 && w.eyeLookY > .1,
     afraid: w => w.eyeWideLeft > .4 && w.eyeWideRight > .4 && w.browInnerUp > .5,
   };
   const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "baymax", "visi"];

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 81502189] - 2026-12-19
+
 ### Added
 
 - Added [Duo view](prds/duo-view.md) to Edit → Settings. The avatar stands on the fold of a half-folded iPhone Duo and keeps its place as your eyes move. Use the camera, mouse, drag or arrow keys. It works with all nine styles.

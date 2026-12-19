@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 23:00 UTC Published [Duo view](prds/duo-view.md) from 76fe9a7 as static release 81502189. All 42 files and 12 entry URLs matched. Live Chrome passed all five groups across nine styles and six sizes with a simulated camera. Safari, real sensors and physical Duo testing remain open.
 - [x] 2026-12-19 22:53 UTC Published [People hair at full zoom](prds/people-hair-closeup.md) from 677902b as static release aa88a326. All 40 files and 17 entry URLs matched the build. Live close-ups matched the tested build pixel for pixel in six of seven views, and the motion test passed for 19 cuts and 8 fallback cuts. The first release, 2e2a969e, returned 404 for six script files for 145 seconds at one CDN location.
 - [x] 2026-12-19 22:11 UTC Built [Duo view](prds/duo-view.md) locally on feat/duo-view. Passed the geometry checks and five browser parts: nine styles, eye input with a stubbed camera, the preview, six screen sizes and reduced motion. The normal stage matches 8bb6bb1. Not checked on a real iPhone Duo.
 - [x] 2026-12-19 21:31 UTC Published [Cry](prds/cry.md) from cae73ed as static release 35c5d659. Verified Emote and Edit at eight widths, People tears and reduced motion, 110 pose and release checks, 54 Party loops and all 40 production files.

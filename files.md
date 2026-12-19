@@ -2,6 +2,10 @@
 
 ## src/
 
+- `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.
+- `person-real-shaders.ts` separates fibres based on their visible width and length and bends free sections around the collar. `sources.html` lists hair references in the credits.
+- [Party actions](prds/party-actions.md) describes the loops in `src/engine.ts` and the shared Act and Actions buttons in `src/main.ts`.
+
 - [Portrait release](prds/people-portrait-release.md) covers the 22 starting looks, the refreshed picker and long hair movement. `scripts/people-hair-test.mjs` checks fit, fringe clearance and the motion of short and long sections.
 
 - [People lipstick](prds/people-lipstick.md) covers the shade and finish controls in `person-ui.ts` and `studio.css`, pigment and gloss in `person-real-shaders.ts` and the fallback in `person-gl.ts`. `scripts/people-speech-test.mjs` checks lip contact and compression.
@@ -36,6 +40,9 @@
 
 ## scripts/
 
+- `party-release-test.mjs` uses BrowserBear to check all nine styles, both Party controls, Lumi Spin, and Gloss finishes at two viewport sizes.
+- `people-hair-motion-test.mjs` compares moving and reduced-motion frames at matching poses for every People cut and the eight fallback shapes.
+
 - `lip-views-test.mjs` checks mouth angles, speech, saved slots and share links on two screen sizes.
 
 - `mina-replay.mjs` compares two local builds using matching camera and speech inputs, paired frames and a video.
@@ -54,6 +61,9 @@
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
 
 ## prds/
+
+- [Hair detail and motion](prds/people-hair-detail.md) records the phone close-ups, reference links, fitting changes and playback checks.
+- [People, Party and Lumi release](prds/people-party-lumi-release.md) explains how the combined build was checked and published.
 
 - `talk-shortcut.md` covers opting in to Space for Talk and keeping normal keyboard behavior.
 - `lip-shape.md` covers the reference images, saved lip shapes and temporary mouth views.

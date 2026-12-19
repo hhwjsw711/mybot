@@ -1,6 +1,7 @@
 // Run with Node 24. Exercise real guides without browser or GPU dependencies.
 import assert from "node:assert/strict";
-import { looseHair, hairShade, hairMotion } from "../src/person-hair.ts";
+import { hairMotion } from "../src/person-hair-motion.ts";
+import { looseHair, hairShade } from "../src/person-hair.ts";
 
 function measure(cut, width) {
   const skull = new Float32Array([0, .15, 0, width, .06, 0, 0, .06, .098]);
@@ -162,6 +163,31 @@ for (const fps of [20,24,30,60,120]) for (const sign of [-1,1]) {
 }
 assert.ok(Math.max(...swings)-Math.min(...swings)<.004);
 console.log("Free ends follow through in both directions and settle at 20–120 fps");
+
+// A vertical dance beat should lag as the root rises, move past neutral
+// after the stop and settle identically in both sets of head coordinates.
+const bounces = [];
+for (const fps of [20,24,30,60,120]) {
+  const move = hairMotion(), backup = hairMotion(5.2);
+  let rebound = 0, peak = 0;
+  for (let i=0; i<=2*fps; i++) {
+    const t=i/fps, m=yaw(0);
+    m[13]=.009*Math.cos(Math.min(t,.5)*4*Math.PI);
+    const { shift } = move(m,t);
+    m[13]*=5.2;
+    assert.ok(Math.abs(shift[1]-backup(m,t).shift[1])<1e-8);
+    assert.equal(shift[0],0);
+    assert.equal(shift[2],0);
+    if (t===.5) assert.ok(shift[1]<-.003);
+    if (t>.5) rebound=Math.max(rebound,shift[1]);
+    if (t===2) assert.ok(Math.abs(shift[1])<.000001);
+    peak=Math.max(peak,Math.abs(shift[1]));
+  }
+  assert.ok(rebound>.001 && rebound<.003 && peak<.01);
+  bounces.push(peak);
+}
+assert.ok(Math.max(...bounces)-Math.min(...bounces)<.0006);
+console.log("Vertical beat, rebound and settling passed for both renderers at 20–120 fps");
 
 const profile = hairMotion();
 profile(yaw(0),0,{yaw:Math.PI/2,pitch:0});

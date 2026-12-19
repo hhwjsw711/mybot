@@ -3,6 +3,7 @@
 // magnifying a bitmap; high-frequency detail fades out once it is smaller than about two pixels, and specular highlights widen with
 // the screen-space normal variance (geometric specular AA) so nothing sparkles when small.
 import type { PersonParams } from "./person-params";
+import { hairMotion } from "./person-hair-motion";
 import { PARTS_GLSL } from "./parts";
 import { EYES, FRAMES, HAIR, HATC, HIGHLIGHT, LIPS, SHIRT, SKIN, TINTS } from "./person-params";
 import * as G from "./person-geo";
@@ -11,10 +12,18 @@ const VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aAux; layout(location=3) in vec3 aTan;
 uniform mat4 uVP; uniform mat4 uM; uniform mat4 uM2; uniform int uMat; uniform float uJaw; uniform mat3 uGaze;
+uniform vec4 uHairLag; uniform vec4 uHairShift;
 out vec3 vObj; out vec3 vW; out vec3 vN; out vec4 vAux; out vec3 vT; out vec3 vLid;
 void main(){
   vec3 p = aPos;
   if (uMat == 0) { float w = aAux.y; p.y -= w * uJaw; p.z -= w * uJaw * 0.3; }
+  if (uMat == 2 && uHairLag.w>0.) {
+    // The fallback has a continuous shell. Pin the cap and tie and
+    // increase flexibility down the free length, independent of camera.
+    float free=smoothstep(.48,1.,aAux.y)*mix(uHairShift.w,1.,smoothstep(.025,.53,-p.y));
+    vec3 arm=vec3(p.x,max(-.72,p.y),p.z);
+    p+=free*uHairLag.w*(uHairShift.xyz-cross(uHairLag.xyz,arm));
+  }
   vec4 wp = uM * vec4(p, 1.0); vec3 wn = mat3(uM) * aNor;
   if (uMat == 3) { float w = aAux.y; wp = mix(wp, uM2 * vec4(p, 1.0), w); wn = mix(wn, mat3(uM2) * aNor, w); }
   vObj = aPos; vW = wp.xyz; vN = wn; vAux = aAux; vT = mat3(uM) * aTan; vLid = uGaze * aPos;
@@ -361,6 +370,8 @@ void main(){
     float sf = cx * 18.0 + vn2(vec2(cid * 9.0, along * 4.0)) * 2.0;
     float strand = vn2(vec2(sf * 3.0, along * 2.0));
     float k = band(fwidth(sf * 3.0));
+    // A staggered boundary follows the end of each combed section.
+    if (along>.94 && along>.983+.017*mix(.5,strand,k)) discard;
     base *= 1.0 + 0.22 * (strand - 0.5) * k;
     float ao = mix(0.72, 1.0, clump);
     if (!gl_FrontFacing) ao *= 0.6;
@@ -478,6 +489,9 @@ function m3to4(r: number[]): M4 { return new Float32Array([r[0], r[1], r[2], 0, 
 const SHAPE_KEYS: (keyof PersonParams)[] = ["head", "width", "length", "jaw", "chin", "cheeks", "ears", "stylize", "eyeSize", "eyeSpacing", "noseSize", "noseWidth", "mouthWidth", "lips", "age", "shoulders"];
 
 export class PersonRenderer {
+  // The backup mesh uses 5.2 scene units per metre, like the fitted head.
+  private readonly motion = hairMotion(5.2);
+  private readonly reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private gl: WebGL2RenderingContext; private prog: WebGLProgram; private locs = new Map<string, WebGLUniformLocation | null>();
   private p: PersonParams | null = null; shape: G.Shape | null = null;
   private m: Record<string, GMesh | null> = {};
@@ -617,6 +631,11 @@ export class PersonRenderer {
       if (!this.debug.noEyes) draw(this.eyeMesh, 1, M, true);
     }
     gl.uniformMatrix3fv(this.l("uGaze"), false, I3);
+    const {swing,shift} = this.motion(hm,F.time,F.orbit);
+    const flex = this.reduceMotion.matches ? 0 : [0,0,.08,.63,.96,.86,0,.14][p.hair];
+    this.v4("uHairLag",swing[0],swing[1],swing[2],flex);
+    const fringe = p.hat || p.hair===5 ? 0 : p.hair===2 ? .52 : .09;
+    this.v4("uHairShift",shift[0]*5.2,shift[1]*5.2,shift[2]*5.2,fringe);
     draw("hair", 2, hm, false);
     }
     // The glasses follow eye spacing. Hats fit the whole skull, independently

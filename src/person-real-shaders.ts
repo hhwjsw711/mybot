@@ -225,9 +225,15 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
      arc=vec3(-.20*wing,.15,0.);
      len=(.0022+min(.0059,.38*uFur.y))*(1.-.54*row);
    }else if(scalp){
-     vec3 up=vec3(spread+.18+.24*group,1.,-.31);
-     flow=up-n*dot(up,n)+.23*n;
-     len=aZ0.z>1.5 ? .007 : .0026;
+     // Short hairs sweep back around the temples and lift away from
+     // the skin before joining the longer sections above the ears.
+     float temple=smoothstep(.035,.072,abs(aP.x));
+     float sideburn=temple*(1.-smoothstep(.028,.067,aP.y));
+     vec3 up=vec3(spread+.12+.24*group+sign(aP.x)*.31*temple,1.-.47*temple,-.32-.53*temple);
+     up=mix(up,vec3(spread,.95,-.19+.23*group),sideburn);
+     flow=up-n*dot(up,n)+.14*n;
+     arc=vec3(temple*sign(aP.x)*.13,-.23*temple,.16*group)+.13*n;
+     len=aZ0.z>1.5 ? .007+.002*temple-.003*sideburn : .0026;
    }else{
      // Comb diagonal groups along the cheek plane, then let them
      // hang more vertically as they reach the underside of the chin.
@@ -705,8 +711,14 @@ void main(){
   hl=mix(hl,uEye.y-0.012,smoothstep(0.055,0.075,ax2)*(1.0-smoothstep(0.04,0.075,vRest.z))*smoothstep(-0.01,0.03,vRest.z));
   float arch=smoothstep(0.045,0.062,ax2)*smoothstep(-0.055,-0.024,vRest.z)*(1.-smoothstep(0.002,0.021,vRest.z));
   hl=max(hl,-0.055+(uEye.y+0.065)*arch);
-  float jit=(vn(vRest*vec3(900.0,160.0,900.0))-0.5)*0.006+(vn(vRest*90.0)-0.5)*0.004;
+  vec3 growth=vRest*vec3(900.,160.,900.);
+  growth.xz-=vec2(.26*clamp(vRest.x*25.,-1.,1.),-.65)*growth.y;
+  float jit=(vn(growth)-.5)*.006+(vn(vRest*90.)-.5)*.004;
   float hair=step(0.5,uHairOn)*smoothstep(hl-0.003,hl+0.009,vRest.y+jit);
+  // Leave skin visible between the short roots above the ear and along
+  // the nape. The anchored fibres supply the contour in this band.
+  float sideRoots=smoothstep(.047,.071,ax2)*(1.-smoothstep(.036,.078,vRest.z));
+  hair*=mix(1.,.36+.64*smoothstep(.001,.024,vRest.y-hl+jit),sideRoots);
   // Buzz leaves a little scalp visible, especially at the temples.
   if(uHairOn>1.5){
     // Stubble is anchored to the skull. Hash a whole cell together so
@@ -726,7 +738,7 @@ void main(){
       // Group short hairs in uneven patches, fixed in the neutral scalp.
       float border=vRest.y-edge+jit*.47+.0014*(vn(vRest*380.)-.5);
       float line=smoothstep(-.0018,.0037,border);
-      line+=line*(1.-line)*stubble*1.4*resolved;
+      line+=line*(1.-line)*stubble*1.74*resolved;
       hair=mix(1.,line,front);
       hair*=clamp(coverage+coverage*(1.-coverage)*stubble*1.7*resolved,0.,1.);
     }
@@ -838,30 +850,37 @@ layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2)
 layout(location=4) in vec3 aB; layout(location=5) in vec3 aQ; layout(location=6) in vec3 aW; uniform mat4 uVP; uniform mat4 uM; uniform vec2 uBlink2; uniform vec2 uSq; uniform vec2 uSurp2; uniform float uLash;
 uniform mat4 uMb; uniform mat4 uHeadToBody; uniform float uLong;
 uniform vec3 uSway, uTrail, uSwing, uShift, uUp; uniform float uSwayAmt;
-out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out float vFade;
-void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+aB*(bl*uLash)+aQ*uLash*(aP.x>0.0?uSq.x:uSq.y)+aW*(aP.x>0.0?uSurp2.x:uSurp2.y);
+out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out float vFade; out vec3 vLock;
+void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+uLash*(aB*bl+aQ*(aP.x>0.0?uSq.x:uSq.y)+aW*(aP.x>0.0?uSurp2.x:uSurp2.y));
+  vLock=vec3(max(0.,aW.x),aW.y/clamp(.21*aW.z,1.,52.),abs(aUV.x));
   float upL=step(0.95,aM.y)*uLash; p+=vec3(0.0,-0.0062,0.0018)*aUV.y*bl*upL;   // 1.25.10: upper lashes fold down onto the closed lid
   vFade=1.0-smoothstep(0.55,0.95,bl)*upL;   // and fade as the lid shuts, so a closed eye reads as one clean lash line
   // Scalp ribbons use aB for the centreline and aQ for the rest tip.
   // Compute motion on that guide, never separately on its two edges.
   float freeHair=(1.-uLash)*step(-0.5,aM.y)*(1.-step(1.5,aM.y));
   vec3 guide=aB;
-  float t=aUV.y, outer=clamp(aM.y,0.,1.);
+  float arc=1.-aW.y/max(aW.z,.001);
+  float t=mix(aUV.y,arc,freeHair*.67), outer=clamp(aM.y,0.,1.);
   float hanging=1.-smoothstep(-.105,.065,guide.y);
   float lengthWeight=uLong*(1.-smoothstep(-.233,.018,aQ.y));
-  float opens=smoothstep(.09,.48,t);
-  float weight=t*t*opens*uSwayAmt*freeHair;
-  weight*=mix(1.,.29+1.13*hanging,uLong);
+  float opens=smoothstep(.11,.48,t);
+  float weight=t*mix(t,1.,.39)*opens*uSwayAmt*freeHair;
+  weight*=mix(1.,.38+1.04*hanging,uLong);
   // Related tips move together. Shorter face-framing pieces recover first.
-  float lock=sin(83.*aQ.x+52.*aQ.z);
-  float delay=smoothstep(.32,.94,t)*(.68+.14*lock+.15*outer);
+  float lock=sin(83.*aQ.x+52.*aQ.z+.012*aW.z);
+  float delay=smoothstep(.26,.89,t)*(.61+.18*lock+.17*outer);
   vec3 turn=mix(uSway,uTrail,delay);
-  float swing=lengthWeight*smoothstep(.33,.93,t)*(.68+.18*lock+.11*outer);
+  float swing=lengthWeight*smoothstep(.3,.93,t)*(.61+.24*lock+.14*outer);
   turn=mix(turn,uSwing,swing);
   vec3 arm=guide-vec3(0.,.041,0.);
   arm.y=max(arm.y,-.145);
   float stiffness=.89+.13*lock+.15*outer+.07*aM.x;
-  vec3 lag=(uShift-cross(turn,arm))*stiffness;
+  vec3 lag=(uShift*(.68+.56*lengthWeight)-cross(turn,arm))*stiffness;
+  // Compression on a downbeat bows a hanging lock away from the neck.
+  // Suppress vertical stretching and let neighbouring tips recover in order.
+  float freeEnd=lengthWeight*smoothstep(.22,.85,t);
+  lag.xz+=arm.xz*(uShift.y*5.8+turn.z*.17*lock)*freeEnd;
+  lag.y*=1.-.37*freeEnd;
   // Gravity keeps hanging ends closer to vertical during a held head tilt.
   // The world up vector is already expressed in head space for lighting.
   lag+=(vec3(0.,1.,0.)-uUp)*(.009+.062*lengthWeight)*hanging*uLong;
@@ -874,34 +893,35 @@ void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+aB*(bl*uLash)+aQ*uL
   vec4 world=uM*vec4(p,1.);
   // Use the rest guide, not the individual edges of the ribbon, for
   // the head/torso weights and the side of the collar it rests on.
-  if(uLong>0.5 && freeHair>0.5 && guide.y < -0.05){
-    float fall=smoothstep(0.05,0.16,-guide.y);
-    vec3 q=mix((uHeadToBody*vec4(p,1.)).xyz,p,0.69*fall);
+  if(uLong>0.5 && freeHair>0.5 && guide.y < -0.018){
+    float fall=smoothstep(.018,.19+.018*lock,-guide.y);
+    vec3 q=mix((uHeadToBody*vec4(p,1.)).xyz,p,(.66-.075*outer)*fall);
     float side=smoothstep(0.085,0.17,abs(q.x));
-    float chest=0.023+0.5*max(0.,-q.y-0.122)-0.03*side;
+    float collar=-q.y-.122;
+    float chest=.023+.25*(collar+sqrt(collar*collar+.00054))-.03*side;
     float back=0.099+0.019*smoothstep(0.10,0.187,-q.y)-0.014*side;
     // A lock passing the ear can cross z=0. Keep the whole contact
     // region on the shoulder chosen by its tip.
     float dir=aQ.z>=0.?1.:-1.;
-    float depth=mix(back,chest,step(0.,aQ.z));
+    float depth=mix(back,chest,step(0.,aQ.z))+.002*aM.x+.0065*outer;
     // Soft contact avoids a hard shelf where the locks touch fabric.
     float gap=depth-dir*q.z;
     float shoulder=smoothstep(.062,.115,abs(guide.x));
-    float contact=smoothstep(.053,.129+.031*shoulder,-q.y)*smoothstep(.05,.092,-guide.y);
-    q.z+=dir*contact*0.5*(gap+sqrt(gap*gap+0.00012));
+    float contact=smoothstep(.032,.136+.023*shoulder,-q.y)*smoothstep(.018,.103,-guide.y);
+    q.z+=dir*contact*0.5*(gap+sqrt(gap*gap+.00032));
     world=uMb*vec4(q,1.);
   }
   vP=p;vT=aT+weight*(lag*6.-cross(turn,aT));vUV=aUV;vM=aM;gl_Position=uVP*world;}`;
 
 export const HAIR_FS = /* glsl */ `#version 300 es
 precision highp float;
-in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in float vFade;
+in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in float vFade; in vec3 vLock;
 uniform vec3 uCam; uniform vec3 uHair; uniform sampler2D uStr; uniform float uLash; uniform float uSolid; uniform vec4 uHi; uniform float uLong; uniform float uCurl; uniform float uBuzz; uniform float uFringe; out vec4 o;
 ${NOISE}
 // 1.25.15 two-lobe strand highlight: sin^128 (R, tight, white) and sin^32 (TRT, broad, pigment tinted) by squaring, no pow()
 vec2 lobes(float r,float trt){vec2 b=max(vec2(0.0),1.0-vec2(r*r,trt*trt)); b*=b; b*=b; b*=b; b*=b; b.x*=b.x; b.x*=b.x; return b;}
 void main(){
-  float t=vUV.y, x=vUV.x;
+  float t=vUV.y, x=mix(.5+.5*vUV.x/max(.0001,vLock.z),vUV.x,uLash);
   float under=1.0-step(-0.5,vM.y), pinned=step(1.5,vM.y), layer=clamp(vM.y-2.0*pinned,0.0,1.0);
   float lc=max(uLong,uCurl)*(1.0-uLash)*(1.0-under);
   float loose=uLong*(1.-pinned)*(1.-uLash)*(1.-under);
@@ -914,36 +934,68 @@ void main(){
   // portion of the atlas for the narrower top locks.
   float density=mix(.41+.26*seed, .38-.23*layer+.08*seed, loose);
   vec4 s=texture(uStr,vec2(u*density+seed*1.71,tv));
-  float edge=smoothstep(0.,0.23,min(x,1.-x));
+  // Keep each fibre attached to its rest curve. Width and distance are
+  // measured in mm, so shorter cuts get proportionally shorter splits.
+  // At a distance, integrate the gaps instead of sampling subpixel lines.
+  float count=max(2.,vLock.x*3.65);
+  float strand=u*count+seed*23.;
+  float footprint=fwidth(strand);
+  float detail=(1.-smoothstep(.28,1.1,footprint))*(1.-uLash);
+  float id=floor(strand);
+  float n=h3(vec3(id,seed*79.,5.7));
+  // Keep a coarser split after the fine fibres become subpixel, especially
+  // where the lock narrows over fabric. Each group has its own end length.
+  float group=(u+.027*drift)*max(2.,2.5*sqrt(vLock.x))+seed*13.;
+  float bundle=h3(vec3(floor(group),seed*41.,2.3));
+  float groupAA=clamp(fwidth(group)*.54,.02,.46);
+  float groupEdge=abs(fract(group)-.5);
+  float aa=clamp(.53*footprint,.012,.48);
+  float radius=abs(fract(strand)-.5);
+  float border=min(u,1.-u);
+  float margin=min(x,1.-x);
+  float edge=smoothstep(.024,.22,border)*smoothstep(0.,.046,margin);
+  float end=vLock.y;
+  float finish=.05+.52*bundle+.26*n+.21*(1.-edge);
+  float reach=clamp(1.48*edge+.16-.37*bundle,0.,1.);
+  float thickness=(.16+.19*n+.28*edge)*smoothstep(0.,.19,end-finish);
+  float thread=1.-smoothstep(thickness-aa,thickness+aa,radius);
+  thread*=smoothstep(-.08,.08,reach-n)*smoothstep(-.015,.04,end-finish);
+  thread*=smoothstep(0.,.042,margin);
   float dense=1.-smoothstep(0.05,0.82,layer);
   float coverage=mix(s.r*mix(1.27,1.65,lc),1.04,dense*mix(0.21,0.97,lc));
   coverage=mix(coverage,.12+1.08*s.r,loose*layer);
   // Retain a continuous core along exposed locks as atlas gaps shrink.
   float core=1.-smoothstep(.06,.42,abs(x-.5));
   coverage=max(coverage,uLong*(1.-under)*(1.-uLash)*core*(.66-.23*layer));
-  float split=clamp(0.74+0.28*s.g+0.1*seed,0.76,1.0);
-  float tip=1.-smoothstep(split-mix(0.31,0.13,lc),split,t);
-  float a=min(1.,coverage*edge*tip*smoothstep(0.,mix(0.027,0.08,pinned),t));
+  float tip=smoothstep(.04,.92,end+.27*(s.g-.63));
+  float gap=end-.13-.58*bundle-.18*(1.-edge);
+  float width=smoothstep(-.03,.38,gap)*(.33+.4*edge);
+  float tuft=(1.-smoothstep(width-groupAA,width+groupAA,groupEdge))*smoothstep(-.03,.06,gap);
+  float grouped=mix(tuft,tip,smoothstep(.14,.44,groupAA));
+  float intact=clamp(coverage,0.,1.)*edge*grouped;
+  float a=mix(intact,thread,detail)*smoothstep(0.,mix(.027,.08,pinned),t);
   // Diffuse the hard scalp ends of the swept-up cuts.
   a*=mix(1.,smoothstep(0.,0.175,t),pinned);
   a*=mix(1.,0.66,step(1.1,vM.y)*(1.-pinned));
   // Narrow flyaways behave as single fibres. Atlas gaps here produced
   // isolated dots on light backgrounds as the head moved.
   float wisp=loose*step(1.1,vM.y);
-  a=mix(a,.94*smoothstep(0.,.105,min(x,1.-x))*tip*smoothstep(.05,.38,t),wisp);
+  float taper=1.-smoothstep(.81,1.,t);
+  float thin=smoothstep(.03,.26,margin)*smoothstep(.0,.14,t)*taper;
+  a=mix(a,thin,wisp);
   // Fine hairs along the forehead fade in gradually from the visible skin.
   float fine=wisp*step(1.29,vM.y);
   a*=mix(1.,.34+.27*smoothstep(.1,.68,t),fine);
   // The fringe is already tapered in geometry. Keep its thin strands
   // continuous instead of punching holes through them with the atlas.
   float bangs=loose*step(1.4,vM.y);
-  a=mix(a, (.74+.25*seed)*smoothstep(0.,.15,t)*(1.-smoothstep(.8,1.,t)),bangs);
+  a=mix(a,(.81+.19*seed)*thin,bangs);
   // Short stubble diffuses into the visible scalp at the hairline.
   a*=mix(1.,0.54,uBuzz);
   // Each lash is a single tapered fibre. The scalp atlas left gaps at portrait scale.
-  float span=abs(x-0.5), radius=mix(0.26,0.025,t);
-  float aa=clamp(fwidth(x)*0.55,0.02,0.42);
-  float la=(1.0-smoothstep(radius-aa,radius+aa,span))*(1.0-smoothstep(0.66,1.0,t));
+  float span=abs(x-0.5), lashRadius=mix(0.26,0.025,t);
+  float lashAA=clamp(fwidth(x)*0.55,0.02,0.42);
+  float la=(1.0-smoothstep(lashRadius-lashAA,lashRadius+lashAA,span))*(1.0-smoothstep(0.66,1.0,t));
   la*=mix(0.42,0.82,step(0.95,vM.y));
   a=mix(a,la,uLash)*vFade;
 
@@ -964,13 +1016,13 @@ void main(){
   float shade=(0.50+0.81*fiber)*(0.76+0.48*cn)*(0.72+0.39*ridge);
   shade*=mix(1.,(.64+.47*s.r)*(.99+.10*drift),loose);
   // Subpixel fibres merge into the parent lock at a distance.
-  float filament=sin(63.*u+seed*71.+.7*drift);
+  float filament=sin(51.*u+seed*71.+.7*drift);
   float resolvedLock=1.-smoothstep(.025,.105,fwidth(u));
   // Break up broad highlights along irregular fibres rather than stripes.
   float silk=loose*(1.-.68*wisp);
-  float grain=sin(u*137.+seed*86.+drift+filament*.83);
-  shade*=1.+lc*.17*filament*resolvedLock+silk*.16*grain*(1.-smoothstep(.014,.048,fwidth(u)));
-  breakup*=1.+silk*.28*resolvedLock*filament;
+  float variation=detail*(1.-wisp)*(.68*(n-.5)+.36*(bundle-.5));
+  shade*=1.+lc*.09*filament*resolvedLock+.55*variation;
+  breakup*=1.+silk*.14*resolvedLock*filament+variation;
   float root=mix(0.53,1.0,smoothstep(0.0,mix(0.5,0.33,lc),t))*mix(0.62,1.0,layer);
   root*=mix(1.,(.51+.49*smoothstep(.03,.43,t))*(.72+.28*layer),loose);
   // Keep enough light on the crown to see fibres turning out of the part.
@@ -1022,6 +1074,8 @@ void main(){
   col+=vec3(.018,.019,.024)*lc*root*(.32+.68*sky*sky)*(.53+.47*fiber);
   float sheen=(.42+.58*sky*sky)*(.64+.36*fiber)*(.64+.36*ridge);
   col+=vec3(.022,.023,.029)*silk*sheen*(.36+.64*root)*(1.-lightHair);
+  // Diffuse bounce keeps the inner lengths legible in dark hair.
+  col+=vec3(.009,.007,.006)*silk*(.4+.6*fiber)*(1.-lightHair)*smoothstep(.24,.61,t);
   // Light transmitted through fine isolated hairs over the forehead.
   col+=vec3(.045,.032,.026)*bangs*(.42+.58*seed)*smoothstep(.22,.82,t);
   // Scattered light from the scalp between the two banks of roots.

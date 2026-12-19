@@ -5,6 +5,8 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 19:34 UTC Refined [People hair at close range and in motion](prds/people-hair-detail.md) locally. Checked 19 hair settings, eight fallback shapes, 22 portraits, turn and dance motion, reduced motion and playback timing. Saved close-ups and a 344-frame replay.
+- [x] 2026-12-19 18:28 UTC Added [Party actions](prds/party-actions.md) locally. The build and 72 motion and toggle checks passed across nine styles at 390 and 1280 px.
 - [x] 2026-12-19 19:33 UTC Saved [Lumi and Gloss finishes](prds/lumi.md) locally. Kept old Flat links and added tap to spin.
 - [x] 2026-12-19 18:21 UTC Published [Hana, hair movement and portrait lip finishes](prds/people-portrait-release.md) from 6cfd690 in static release 08d4684f. All 33 files, 19 URLs and 200 replay frames matched the tested build. Live Chrome passed 22 portrait links, 88 speech views, 12 skin tones, normal and reduced motion, and lip editing at two widths.
 - [x] 2026-12-19 18:14 UTC Refined [Hana’s part, temples and long hair motion](prds/people-portrait-release.md). Tuned lip finishes and regenerated all 22 portraits. Checked both profiles and a matched replay of 200 frames.

@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 20:37 UTC Published the [Edit rename](prds/edit-rename.md) from 3048dcf in static release 4ed77e8b. All 33 files and 31 URLs matched. Verified Edit, Settings and focus return on Feelings and People at desktop and phone widths.
 - [x] 2026-12-19 20:25 UTC Renamed Panel to Edit locally in the desktop dock, phone More menu, heading and guide. The build passed. Verified opening Settings, resizing the phone sheet, closing and returning focus in Chrome at 1280 and 390 px.
 - [x] 2026-12-19 19:53 UTC Published [People hair, Party and Lumi](prds/people-party-lumi-release.md) from 4abf350 in static release 3b8840f1. All 33 files, 31 entry URLs and 344 replay frames matched. Verified live controls, tap to spin, legacy links, embeds, all 22 portraits and 88 speech views.
 - [x] 2026-12-19 19:34 UTC Refined [People hair at close range and in motion](prds/people-hair-detail.md) locally. Checked 19 hair settings, eight fallback shapes, 22 portraits, turn and dance motion, reduced motion and playback timing. Saved close-ups and a 344-frame replay.

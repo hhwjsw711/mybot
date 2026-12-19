@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 23:20 UTC Published [Duo sharing](prds/duo-view.md) from ce13485 as static release 6d3ff57e. All 42 files and five entry URLs matched. Chrome opened both modes with the camera off and reopened a copied Lumi look in Duo.
 - [x] 2026-12-19 23:05 UTC Added [Duo sharing](prds/duo-view.md) locally. Verified address changes, history, portrait fragments, reopening a copied Lumi link, embed isolation and camera opt-in in Chrome.
 - [x] 2026-12-19 23:00 UTC Published [Duo view](prds/duo-view.md) from 76fe9a7 as static release 81502189. All 42 files and 12 entry URLs matched. Live Chrome passed all five groups across nine styles and six sizes with a simulated camera. Safari, real sensors and physical Duo testing remain open.
 - [x] 2026-12-19 22:53 UTC Published [People hair at full zoom](prds/people-hair-closeup.md) from 677902b as static release aa88a326. All 40 files and 17 entry URLs matched the build. Live close-ups matched the tested build pixel for pixel in six of seven views, and the motion test passed for 19 cuts and 8 fallback cuts. The first release, 2e2a969e, returned 404 for six script files for 145 seconds at one CDN location.

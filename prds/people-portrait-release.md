@@ -21,3 +21,9 @@ Hair now bends along each guide. Both sides of a ribbon share the same rest tip.
 The portrait picker and Zuri example use the same lip values as the editor. Bare looks keep their natural pigment. Existing links keep their stored gloss and default to 70% coverage when the field is absent. The new sheet uses version 22.
 
 Checked 200 pairs of frames with identical turns, tilts and speech. No hair mesh rebuilt during either replay. Long fringe uses 79,128 triangles against the existing 80,000 limit. The hair tests cover 20 to 120 frames per second with a simulated clock. This does not measure phone performance.
+
+## Live review, 2026-12-19 18:21 UTC
+
+[Release 08d4684f](https://secret-bass-765.convex.site/?style=person#p=AQAlOgAyOScSIkQyRAFMMk0BAgAqMh0eLxMLEgAAAAAAAAAaMgAAAEoYADIyJzJWMgEBHy1AMlI-) was built from 6cfd690. All 33 files and 19 entry URLs matched. In Chrome, the 200 live frames of the same turn and speech sequence were byte-identical to the local release render.
+
+With the camera held still after a turn, the hair continued to move and settled. With reduced motion enabled, the image stayed still immediately after release. Checked the Hana and Zuri links, 22 portraits, 88 speech views, 12 skin tones, lip editing, saved slots and sharing at 390 and 1280 pixels. Physical iPhone playback was not tested.

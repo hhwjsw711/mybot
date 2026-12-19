@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 08d4684f] - 2026-12-19
+
 ### Added
 
 - Added Petal and a Lipstick coverage slider to Edit People → Mouth. Lip gloss works with or without color.

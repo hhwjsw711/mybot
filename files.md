@@ -2,6 +2,9 @@
 
 ## src/
 
+- `index.html` defines the Edit button and editor heading. `studio.ts` moves the same button into More on phones.
+- [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
+
 - `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.
 - `person-real-shaders.ts` separates fibres based on their visible width and length and bends free sections around the collar. `sources.html` lists hair references in the credits.
 - [Party actions](prds/party-actions.md) describes the loops in `src/engine.ts` and the shared Act and Actions buttons in `src/main.ts`.

@@ -7,8 +7,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Changed
 
 - Switched the typeface from Bricolage Grotesque to Figtree across the dock, panel, trays and About. The font file is self-hosted with its license and is half the size.
-- Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Panel → Settings. The page now fits the window with nothing below the stage.
+- Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Edit → Settings. The page now fits the window with nothing below the stage.
 - Merged three copies of Credits and sources into one list and folded Resources and Licenses into it.
+
+## [Release 4ed77e8b] - 2026-12-19
+
+### Changed
+
+- Renamed Panel to Edit in the dock, the phone’s More menu and the editor heading.
 
 ## [Release 3b8840f1] - 2026-12-19
 

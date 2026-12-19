@@ -33,3 +33,11 @@ Review `take/mina.mp4` and compare the numbered WebP files and `poses.json` on e
 2026-12-19 07:37 UTC
 
 The same build produced identical frames in all 200 pairs. With the new haircut, all 200 pairs changed while the pose logs matched to six decimal places. The locks clear more of Mina’s jaw at 1.95 and 4.40 seconds. The fringe sweeps sideways above her eyes during the smile at 5.80 seconds. Both builds drew 50,184 hair triangles with zero mesh rebuilds. The 20 fps export uses estimated mouth cues and the bundled voice track. See [the sustained turn test](mina-bob.md) for real-time performance.
+
+## Production verification
+
+2026-12-19 07:40 UTC
+
+Static release `4844c6c2` shipped the Bob cut and portrait picker from `50b024e`. The replay stays in the development scripts. All 33 production files and 19 entry URLs matched the tested build. BrowserBear captured Mina again from the production link. All 200 WebP frames and the pose log matched the local result exactly.
+
+The local checks covered 434 interface and voice cases, 199 hands-free and panel cases, 560 Emote checks, 126 zoom checks and 164 rendered comparisons across 55 editor settings. Live checks covered all 21 portrait links, 12 skin tones, 84 speech views and 90 expression and release cases. Phone layouts, tracking and microphone input were simulated. The release left the backend unchanged.

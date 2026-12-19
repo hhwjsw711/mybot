@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 22:53 UTC Published [People hair at full zoom](prds/people-hair-closeup.md) from 677902b as static release aa88a326. All 40 files and 17 entry URLs matched the build. Live close-ups matched the tested build pixel for pixel in six of seven views, and the motion test passed for 19 cuts and 8 fallback cuts. The first release, 2e2a969e, returned 404 for six script files for 145 seconds at one CDN location.
 - [x] 2026-12-19 21:31 UTC Published [Cry](prds/cry.md) from cae73ed as static release 35c5d659. Verified Emote and Edit at eight widths, People tears and reduced motion, 110 pose and release checks, 54 Party loops and all 40 production files.
 - [x] 2026-12-19 21:22 UTC Published the [Portrait inspector](prds/portrait-inspector.md) from c2fa929 in static release fb864b9d. All 40 files and 31 entry URLs matched. Verified Edit, the dock and About in six layouts, all 22 portrait links and 54 Party loops.
 - [x] 2026-12-19 21:09 UTC Applied the [Portrait inspector](prds/portrait-inspector.md) to Edit, the dock and About locally. The build and 235 interface, 110 avatar and 130 simulated voice checks passed. Verified the compact lists, all six guide sections and short landscape layouts.

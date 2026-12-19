@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 3b8840f1] - 2026-12-19
+
 ### Added
 
 - Added Head bob, Sway and Bounce under Party in Act and the Actions panel. Tap the active move again to stop.

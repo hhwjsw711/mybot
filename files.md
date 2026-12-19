@@ -82,6 +82,8 @@
 
 ## Release history
 
+- 2026-12-19. Static release 3b8840f1 ships [People, Party and Lumi](prds/people-party-lumi-release.md) from 4abf350. The live replay matched all 344 frames.
+
 - 2026-12-18. Static release 4c313ca8 includes the [one-tap controls](prds/one-tap-controls.md) and [speech changes](prds/speech-articulation.md) from commit 15da093. Live checks covered the dock, panel, speech and material views.
 
 - prds/fix-1251-progress.md through prds/fix-1265-progress.md and prds/person-progress.md record earlier fixes and People development.

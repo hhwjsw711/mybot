@@ -50,7 +50,7 @@ export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[
   { id: "offline", label: "Offline", caption: "Offline" },
 ];
 export type FeelingId = "calm" | "warm" | "listening" | "curious" | "thinking" | "unsure" | "delighted" | "startled" | "angry" | "deflated"
-  | "stern" | "furious" | "scream" | "skeptical" | "afraid" | "bashful" | "flirty" | "smitten";
+  | "stern" | "furious" | "scream" | "skeptical" | "afraid" | "bashful" | "flirty" | "smitten" | "cry";
 type NumKey = "dark" | "shading" | "gloss" | "matte" | "glowAmt" | "elw" | "elh" | "erw" | "erh" | "slant" | "halfMoon" | "lidTop" | "brow" | "spikes" | "dots" | "swirl" | "eyeY" | "gap" | "core" | "dither";
 type CKey = "s0" | "s1" | "s2" | "s3" | "s4" | "neck" | "throat" | "body" | "haze" | "eye" | "glow" | "bg";
 
@@ -90,6 +90,7 @@ export const FEELINGS: { id: FeelingId; label: string; manualOnly?: boolean }[] 
   { id: "calm", label: "Calm" }, { id: "warm", label: "Warm" }, { id: "listening", label: "Listening" },
   { id: "curious", label: "Curious" }, { id: "thinking", label: "Thinking" }, { id: "unsure", label: "Unsure" },
   { id: "delighted", label: "Delighted" }, { id: "startled", label: "Startled" }, { id: "angry", label: "Angry" },
+  { id: "cry", label: "Cry", manualOnly: true },
   { id: "deflated", label: "Deflated" }, { id: "stern", label: "Stern" }, { id: "furious", label: "Furious" },
   { id: "scream", label: "Scream" }, { id: "skeptical", label: "Skeptical" }, { id: "afraid", label: "Afraid" },
   { id: "bashful", label: "Bashful", manualOnly: true }, { id: "flirty", label: "Flirty", manualOnly: true },
@@ -133,7 +134,7 @@ export const STYLES: StyleDef[] = [
     colors: { s0: "#f2c9a0", s1: "#e8a77c", s2: "#d9876a", s3: "#c9706a", s4: "#a8708a", neck: "#e8a77c", throat: "#f2c9a0", body: "#7fa38f", haze: "#a9c4b6", eye: "#3a2a26", glow: "#000000", bg: "#efe6da" },
     nums: { shading: 0.95, gloss: 0, matte: 1, glowAmt: 0 } },
   { id: "feelings", name: "Feelings", bodyMode: "3d",
-    blurb: "After Josh Kim's take: eighteen moods, follows the cursor, melts into a ball when thinking or working.",
+    blurb: "After Josh Kim's take: nineteen moods, follows the cursor, melts into a ball when thinking or working.",
     colors: { s0: "#c8d640", s1: "#9bcd3c", s2: "#8fbf3a", s3: "#b4a15a", s4: "#9db83a", neck: "#9bcd3c", throat: "#e3ec9a", body: "#b4a15a", haze: "#cfe08a", eye: "#ffffff", glow: "#ffffff", bg: "#ffffff" },
     nums: { shading: 0.2, gloss: 0.15, glowAmt: 0.8 } },
   { id: "alloy", name: "Alloy", bodyMode: "3d",
@@ -183,6 +184,7 @@ const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, nu
   flirty: { stops: ["#b33447", "#d84e63", "#f57277", "#ff995e", "#ffc273"], nums: { swirl: .45, elh: 1.24, erh: .77 } },
   smitten: { stops: ["#bc495f", "#f06783", "#ff93a0", "#ffc597", "#ffe08f"], nums: { dots: .79, halfMoon: .48, elh: 1.19, erh: 1.19 } },
   afraid: { stops: ["#28668f", "#428eaf", "#67bbca", "#99dcd7", "#d7eee2"], nums: { spikes: .4, dots: .75, elh: 1.45, erh: 1.45, gap: 1.12 } },
+  cry: { stops: ["#426589", "#5884a8", "#76a4bc", "#96bfd1", "#c2dae1"], nums: { dots: .28, lidTop: .5, slant: .38, elh: .64, erh: .64 } },
   deflated: { stops: ["#7d8aa0", "#7886a0", "#8a8fb0", "#9a96bd", "#a8a0c8"], nums: { dots: 0.3, lidTop: 0.65, slant: 0.25, elw: 0.8, elh: 0.8, erw: 0.8, erh: 0.8 } },
 };
 
@@ -750,7 +752,7 @@ function gestureDelta(g: GestureId, time: number): Delta {
 
 // Sustained face for "Emote with me": eye shape, gaze and small rigid head offsets per mood axis. Blended with springs.
 export type Axis = "joy" | "warm" | "anger" | "sad" | "surprise" | "curious" | "think" | "unsure" | "playful" | "agree" | "calm" | "listen" | "neutral"
-  | "stern" | "furious" | "scream" | "skeptical" | "afraid" | "bashful" | "flirty" | "smitten";
+  | "stern" | "furious" | "scream" | "skeptical" | "afraid" | "bashful" | "flirty" | "smitten" | "cry";
 interface FacePose {
   w: number; jaw: number; round: number; squeeze: number; snarl: number; doubt: number; worry: number;
   smile: number; squint: number; slant: number; halfMoon: number; lidTop: number; brow: number;
@@ -758,7 +760,7 @@ interface FacePose {
   lookX: number; lookY: number; lookW: number; pitch: number; roll: number; slowBlink: number; droop: number; lean: number; lift: number; bounce: number; yaw: number;
 }
 const FEELING_FACE: Record<FeelingId, Axis> = { calm: "calm", warm: "warm", listening: "listen", curious: "curious", thinking: "think", unsure: "unsure", delighted: "joy", startled: "surprise", angry: "anger", deflated: "sad",
-  stern: "stern", furious: "furious", scream: "scream", skeptical: "skeptical", afraid: "afraid", bashful: "bashful", flirty: "flirty", smitten: "smitten" };
+  stern: "stern", furious: "furious", scream: "scream", skeptical: "skeptical", afraid: "afraid", bashful: "bashful", flirty: "flirty", smitten: "smitten", cry: "cry" };
 const NEUTRAL_FACE: FacePose = { w: 0, jaw: 0, round: 0, squeeze: 0, snarl: 0, doubt: 0, worry: 0, smile: 0, squint: 0, slant: 0, halfMoon: 0, lidTop: 0, brow: 0, elw: 1, elh: 1, erw: 1, erh: 1, eyeScale: 1, lookX: 0, lookY: 0, lookW: 0, pitch: 0, roll: 0, slowBlink: 0, droop: 0, lean: 0, lift: 0, bounce: 0, yaw: 0 };
 const deg2 = Math.PI / 180;
 const face = (o: Partial<FacePose>): FacePose => ({ ...NEUTRAL_FACE, w: 1, ...o });
@@ -770,6 +772,7 @@ const FACES: Record<Axis, FacePose> = {
   agree: face({ smile: 0.55, lidTop: 0.3 }),
   listen: face({ elw: 1.25, elh: 1.3, erw: 1.25, erh: 1.3, roll: 6 * deg2 }),
   anger: face({ brow: 1, slant: 0.6, squint: 0.6, elh: 0.95, erh: 0.95, lean: 0.14, pitch: -4 * deg2 }),
+  cry: face({ droop: 1, worry: .78, lidTop: .32, squint: .23, slant: .32, pitch: -9 * deg2, roll: 3 * deg2, lookY: -.32, lookW: .7, jaw: .16, slowBlink: .55, lift: -.025 }),
   sad: face({ droop: 1, lidTop: 0.42, pitch: -17 * deg2, lift: -0.05 }),
   surprise: face({ elw: 1.0, elh: 1.2, erw: 1.0, erh: 1.2, eyeScale: 1.22, lean: -0.1, pitch: 6 * deg2 }),
   curious: face({ elw: 0.8, elh: 0.85, erw: 1.7, erh: 2.1, roll: 17 * deg2, lookX: 0.1, lookY: 0.35, lookW: 0.6, lean: 0.07 }),
@@ -1144,7 +1147,9 @@ export class BroskiScene {
   // A cleared mood keeps the base palette, but releases even the Calm eyelid pose.
   private moodOff = false;
   get selectedMood(): FeelingId | null { return this.moodOff ? null : this.feeling; }
+  private cryStart = 0;
   setFeeling(f: FeelingId | null): void {
+    if (f === "cry" && this.selectedMood !== f) this.cryStart = this.time;
     this.moodOff = f === null;
     this.feeling = f ?? "calm"; this.mix = null; this.mixFace = null;
     if (this.styleId === "feelings") this.applyFeelingTo(this.tgt, this.feeling);
@@ -2087,7 +2092,9 @@ export class BroskiScene {
       const rotL = (v: number[]): number[] => { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch * 0.5), sp = Math.sin(cam.pitch * 0.5);
         const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; const x = v[0] * cy + z1 * sy, z = -v[0] * sy + z1 * cy; const l = Math.hypot(x, y1, z); return [x / l, y1 / l, z / l]; };
       const FX = this.fx;
-      const PF = { alloy: this.styleId === "alloy", material: this.material, orbit: cam, contact: this.debugPose ? 0 : this.eyeContact, vp, cam: eyePos, model, bodyM: torsoM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
+      const crying = this.styleId === "person" && this.faceId === "cry" && !this.angryActive && !this.track && !this.asleep;
+      const cryTime = crying ? (this.reducedMotion.matches ? 1.6 : this.time - this.cryStart) : 0;
+      const PF = { cryTime, alloy: this.styleId === "alloy", material: this.material, orbit: cam, contact: this.debugPose ? 0 : this.eyeContact, vp, cam: eyePos, model, bodyM: torsoM, time: this.debugPose ? 7.3 : this.time, w: this.fw, tint: FX.tint, dim: FX.dim, orb: FX.orb, ring: FX.ring, ringA: FX.ringA, mask: this.debugMask,
         light: this.portraitLight,
         lights: [rotL(useReal && this.portraitLight?.enabled ? this.portraitLight.key : [-0.72, 0.46, 0.64]), rotL([0.8, 0.05, 0.55]), rotL([0.4, 0.5, -0.8])] };
       if (useReal) {

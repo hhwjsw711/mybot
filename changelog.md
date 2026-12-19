@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Added Cry to Emote and Edit. On People, water gathers along the lower lids and tears roll down each cheek. Reduced motion holds the drops in place.
+
 ## [Release fb864b9d] - 2026-12-19
 
 ### Changed

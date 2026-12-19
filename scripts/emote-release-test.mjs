@@ -22,7 +22,7 @@ async function checkEmotes(phone) {
   // Look and Emotes share a toggle state. Calm is a real mood too.
   const moods = {calm:"calm", warm:"warm", listening:"listen", curious:"curious", thinking:"think",
     unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad",
-    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid", bashful:"bashful", flirty:"flirty", smitten:"smitten"};
+    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid", bashful:"bashful", flirty:"flirty", smitten:"smitten", cry:"cry"};
   const rows = [find("#feelbtns"),find("#wheelstrip")];
   const selectedMood = mood => b.selectedMood===mood && rows.every((row,i) =>
     row.children.length===Object.keys(moods).length && [...row.children].every(btn => {

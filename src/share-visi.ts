@@ -4,6 +4,7 @@ import { FIGURES, PAIRS } from "./visi/parts/figure";
 import { createVisi } from "./visi/state";
 
 export function visiMood(mood: FeelingId | null): FeelingName | "rest" {
+  if (mood === "cry") return "deflated";
   if (mood === "bashful") return "docile";
   if (mood === "flirty") return "warm";
   if (mood === "smitten") return "delighted";

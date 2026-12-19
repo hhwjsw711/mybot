@@ -207,6 +207,7 @@ async function suite(phone){
     await check("Avatar share cards",`(() => {
       const meta = key => document.querySelector('meta[property="'+key+'"],meta[name="'+key+'"]')?.content;
       return meta('og:url') === document.querySelector('link[rel=canonical]').href
+        && meta('description').includes(wheelstrip.children.length + ' moods')
         && meta('twitter:card') === 'summary_large_image'
         && ['og','twitter'].every(prefix =>
           meta(prefix+':title') === document.title && meta(prefix+':description') === meta('description')
@@ -355,7 +356,7 @@ async function suite(phone){
     await click("mood-toggle");
     await check("Edit exposes every Emote mood",`(()=>{
       const moods = new Set([...wheelstrip.children].map(b=>b.dataset.feeling));
-      return moods.size>=18 && feelbtns.children.length===moods.size && [...feelbtns.children].every(b=>{
+      return moods.has("cry") && feelbtns.children.length===moods.size && [...feelbtns.children].every(b=>{
         b.click();
         return !b.hidden && moods.delete(b.dataset.feeling) && broski.selectedMood===b.dataset.feeling;
       });

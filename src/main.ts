@@ -375,6 +375,7 @@ const FEEL_GLYPH: Record<FeelingId, string> = {
   stern: face("angry", "angry", M.flat), furious: face("angry", "angry", M.teeth),
   scream: face("angry", "angry", M.open), skeptical: face("raised", "half", M.slant),
   afraid: face("wide", "wide", M.frown),
+  cry: face("half", "half", M.frown + '<path d="M27 16q-4 5 0 5t0-5" fill="currentColor"/>'),
   bashful: face("half", "happy", M.soft), flirty: face("raised", "dot", M.smile), smitten: face("up", "up", M.smile),
 };
 type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };

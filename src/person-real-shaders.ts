@@ -286,7 +286,7 @@ precision highp float;
 uniform float uAlloy; uniform vec3 uMouth;
 uniform sampler2D uPortrait; uniform float uComplexion; in vec2 vLipUV; in vec3 vAction; in vec3 vRest; in vec3 vP; in vec3 vN; in vec4 vZ0; in vec4 vZ1; in vec4 vZ2;
 in vec2 vBeard;
-uniform vec3 uCam; uniform vec3 uSkin; uniform vec3 uBrow; uniform vec3 uShirt; uniform float uAge; uniform vec3 uEye; uniform float uEyeR;
+uniform vec3 uCam; uniform vec3 uSkin; uniform vec3 uBrow; uniform vec3 uShirt; uniform float uAge; uniform vec3 uEye; uniform float uEyeR; uniform float uCry;
 uniform float uSilver;
 uniform vec3 uHair; uniform float uHairOn; uniform float uTempleScale; uniform sampler2D uBrowAtlas; uniform sampler2D uDetail; uniform int uDebug; uniform vec4 uLip; uniform vec2 uGroom; uniform vec4 uSkinX; uniform vec4 uBrowS; uniform vec4 uBrowE;   // uBrowE: brow down, inner raise (sad), whole-brow raise L, R (surprise) (1.25.12: the painted brows follow the face)
 out vec4 o;
@@ -831,6 +831,35 @@ void main(){
   col*=1.-.28*creaseLip;
   col*=mix(1.0,clamp(1.0-max(cav,0.0)*1.2,0.4,1.0),0.6);
   col*=mix(0.45,1.0,smoothstep(-0.29,-0.15,vP.y));
+  // Measure in millimetres on the resting mesh so the trail follows the cheek through expressions.
+  if(uCry>0.){
+    vec2 q=vec2(abs(vRest.x)-uEye.x,uEye.y-vRest.y)*1000.;
+    float rightSide=step(0.,vRest.x);
+    float clock=max(0.,uCry-.36-rightSide*.83);
+    float phase=mod(clock,3.8+rightSide*.51);
+    float travel=smoothstep(.85,3.52,phase);
+    float startY=uEyeR*360.;
+    float y=q.y-startY;
+    float x=q.x+3.2-4.7*sin(clamp(y*.041,0.,2.9))-.055*y;
+    float progress=travel*(55.+rightSide*6.);
+    float aa=clamp(footprint*450.,.12,1.1);
+    float fade=smoothstep(.0,.65,phase)*(1.-smoothstep(2.94,3.72,phase));
+    float lane=1.-smoothstep(.54,1.14+aa,abs(x));
+    float track=lane*smoothstep(-1.,1.,y)*(1.-smoothstep(progress,progress+1.,y));
+    float line=y+.018*q.x*q.x;
+    float rim=exp(-line*line*.68)*(1.-smoothstep(6.,13.,abs(q.x)));
+    vec2 uv=vec2(x,y-progress)/vec2(2.2,3.45);
+    uv.x*=1.-.32*clamp(uv.y,-1.,1.);
+    float r=length(uv);
+    float bead=1.-smoothstep(.8,1.+aa*.5,r);
+    float glint=exp(-16.*dot(uv+vec2(.32,.28),uv+vec2(.32,.28)));
+    float edgeLight=exp(-28.*(r-.76)*(r-.76))*smoothstep(-.28,.74,uv.y);
+    float skinMask=frontF*(1.-hair)*(1.-lips)*smoothstep(.024,.052,vRest.z);
+    float water=fade*skinMask;
+    col*=1.-water*(.23*track+.36*bead);
+    col+=vec3(.66,.84,1.)*skinMask*(.092*rim*smoothstep(0.,.8,uCry)
+      +fade*(track*(.026+.115*exp(-5.*(x+.49)*(x+.49)))+bead*(.048+2.1*glint+.44*edgeLight)));
+  }
   // Preserve highlight detail on lighter complexions and open the toe on deep skin.
   float exposure=0.65+0.92*exp(-lumS*10.);
   col=aces(max(col,vec3(0.))*mix(exposure,0.92,shirt));
@@ -1093,7 +1122,7 @@ layout(location=0) in vec3 aP; uniform mat4 uVP; uniform mat4 uM; uniform vec3 u
 void main(){vL=aP; vW=uC+aP*uR; gl_Position=uVP*uM*vec4(vW,1.0);}`;
 
 export const EYE_FS = /* glsl */ `#version 300 es
-precision highp float; uniform float uAlloy; in vec3 vL; in vec3 vW; uniform vec3 uCam; uniform vec3 uIris; uniform float uSide; uniform mat3 uGaze; uniform vec2 uLid; uniform float uIrisS; out vec4 o;
+precision highp float; uniform float uAlloy; in vec3 vL; in vec3 vW; uniform vec3 uCam; uniform vec3 uIris; uniform float uSide; uniform mat3 uGaze; uniform vec2 uLid; uniform float uIrisS; uniform float uCry; out vec4 o;
 ${NOISE}
 void main(){
   vec3 n0=normalize(vL); vec3 V=uGaze*normalize(uCam-vW); vec3 n=uGaze*n0;
@@ -1169,6 +1198,13 @@ void main(){
   float tear=1.-smoothstep(.006,.028,abs(n0.y+.37-.045*uLid.x-.28*arc));
   float wet=tear*smoothstep(.42,.95,n0.z)*smoothstep(.31,.77,vessels);
   col+=vec3(.12,.11,.10)*wet;
+  if(uCry>0.){
+    float pool=smoothstep(.0,.75,uCry)*smoothstep(.52,.91,n0.z);
+    float waterline=n0.y+.245-.06*uLid.x-.24*arc;
+    float film=1.-smoothstep(.0,.16,abs(waterline));
+    col+=vec3(.48,.68,.84)*pool*(.045*film+.28*exp(-1500.*waterline*waterline)*(.3+vessels));
+    col+=pool*vec3(.005,.007,.009);
+  }
   // A small camera-side fill stays visible when the main lights reflect behind the lids.
   vec3 windowLight=normalize(normalize(uCam-vW)*0.81+L0*0.19);
   vec2 glint=(n0.xy-windowLight.xy)*vec2(.84,1.16);

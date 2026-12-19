@@ -25,6 +25,7 @@ export const FEELING_PAD: Record<FeelingId, Pad> = {
   scream: { p: -0.9, a: 1, d: 0.04 },
   skeptical: { p: -0.28, a: -0.05, d: 0.12 },
   afraid: { p: -0.75, a: 0.77, d: -0.82 },
+  cry: { p: -.94, a: .34, d: -.85 },
   bashful: { p: .58, a: .16, d: -.45 }, flirty: { p: .75, a: .42, d: .58 }, smitten: { p: .96, a: .36, d: -.08 },
 };
 const IDS = FEELINGS.filter(f => !f.manualOnly).map(f => f.id);

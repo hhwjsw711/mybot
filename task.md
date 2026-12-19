@@ -7,6 +7,7 @@
 ## Completed
 - [x] 2026-12-19 21:22 UTC Published the [Portrait inspector](prds/portrait-inspector.md) from c2fa929 in static release fb864b9d. All 40 files and 31 entry URLs matched. Verified Edit, the dock and About in six layouts, all 22 portrait links and 54 Party loops.
 - [x] 2026-12-19 21:09 UTC Applied the [Portrait inspector](prds/portrait-inspector.md) to Edit, the dock and About locally. The build and 235 interface, 110 avatar and 130 simulated voice checks passed. Verified the compact lists, all six guide sections and short landscape layouts.
+- [x] 2026-12-19 21:07 UTC Added [Cry](prds/cry.md) locally. Passed 110 pose and release checks and 576 Emote checks, including eight simulated phone sizes.
 - [x] 2026-12-19 20:37 UTC Published the [Edit rename](prds/edit-rename.md) from 3048dcf in static release 4ed77e8b. All 33 files and 31 URLs matched. Verified Edit, Settings and focus return on Feelings and People at desktop and phone widths.
 - [x] 2026-12-19 20:25 UTC Renamed Panel to Edit locally in the desktop dock, phone More menu, heading and guide. The build passed. Verified opening Settings, resizing the phone sheet, closing and returning focus in Chrome at 1280 and 390 px.
 - [x] 2026-12-19 19:53 UTC Published [People hair, Party and Lumi](prds/people-party-lumi-release.md) from 4abf350 in static release 3b8840f1. All 33 files, 31 entry URLs and 344 replay frames matched. Verified live controls, tap to spin, legacy links, embeds, all 22 portraits and 88 speech views.

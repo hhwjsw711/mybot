@@ -829,6 +829,7 @@ function buildCards(hat: number) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.CULL_FACE);
     if (F.alloy) (alloyBody ??= createAlloyBody(gl, prog)).draw(F, Mh, Mb);
     gl.useProgram(pSkin.p); common(pSkin); gl.uniformMatrix4fv(pSkin.u("uMb"), false, Mb);
+    gl.uniform1f(pSkin.u("uCry"), F.cryTime ?? 0);
     gl.uniform1f(pSkin.u("uWrinkles"), F.light?.wrinkles ?? 0);
     gl.uniform4f(pSkin.u("uExpr"), expr[0], expr[1], expr[2], expr[3]); gl.uniform1f(pSkin.u("uBrowUp"), expr[4]);
     // Speech already closes the jaw on M, B and P. A light seal keeps the
@@ -897,7 +898,7 @@ function buildCards(hat: number) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, rootCount);
       gl.depthMask(true);
     }
-    gl.useProgram(pEye.p); common(pEye); gl.uniform3fv(pEye.u("uIris"), hexLin(EYES[p.eyeColor] ?? EYES[0])); gl.uniform1f(pEye.u("uIrisS"), 1 + 0.2 * sgn(p.iris));
+    gl.useProgram(pEye.p); common(pEye); gl.uniform1f(pEye.u("uCry"), F.cryTime ?? 0); gl.uniform3fv(pEye.u("uIris"), hexLin(EYES[p.eyeColor] ?? EYES[0])); gl.uniform1f(pEye.u("uIrisS"), 1 + 0.2 * sgn(p.iris));
     gl.bindVertexArray(eyeVao);
     for (const [e, side, gaze, lid] of [[eyes.L, 1, left, lidL], [eyes.R, -1, right, lidR]] as const) {
       const cy = Math.cos(gaze.yaw), sy = Math.sin(gaze.yaw), cp = Math.cos(gaze.pitch), sp = Math.sin(gaze.pitch);

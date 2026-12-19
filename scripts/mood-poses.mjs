@@ -29,10 +29,11 @@ async function verify() {
     skeptical: w => w.browOuterUpLeft - w.browOuterUpRight > .65 && w.eyeLookX > .4,
     bashful: w => w.mouthSmileLeft > .3 && w.eyeLookX < -.2 && w.eyeLookY < -.1,
     flirty: w => w.mouthSmileLeft > .5 && w.eyeLookX > .3,
+    cry: w => w.mouthFrownLeft > .9 && w.browInnerUp > .8,
     smitten: w => w.mouthSmileLeft > .8 && w.eyeLookY > .1,
     afraid: w => w.eyeWideLeft > .4 && w.eyeWideRight > .4 && w.browInnerUp > .5,
   };
-  const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "baymax", "visi"];
+  const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "baymax", "lumi", "visi"];
   for (const look of looks) {
     b.setStyle(look);
     const ready = () => b.isPortrait ? b.realActive() : look !== "visi" || b.visi;

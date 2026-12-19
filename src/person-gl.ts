@@ -468,6 +468,7 @@ interface GMesh { vao: WebGLVertexArrayObject; count: number; bufs: WebGLBuffer[
 export interface FaceWeights { [k: string]: number }
 export interface PersonFrame {
   alloy?: boolean;
+  cryTime?: number;
   light?: import("./portrait-light").PortraitLight;
   material?: { layer: number; previous: number; start: number; parts?: number; meshReveal?: number };
   orbit?: { yaw: number; pitch: number };

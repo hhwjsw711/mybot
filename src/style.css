@@ -35,21 +35,6 @@ canvas#view:active{cursor:grabbing}
 #knob.spring{transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
 @media (max-width:640px){#joy{width:104px;height:104px}}
 [hidden]{display:none!important}
-#credits{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 20px;margin:4px 20px 20px;padding:14px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
-#credits nav{display:flex;flex-wrap:wrap;gap:6px 14px}
-#credits p{margin:0}
-#credits a{color:var(--mut);text-decoration:none;border-bottom:1px solid var(--line)}
-#credits a:hover{color:var(--fg);border-color:var(--mut)}
-@media (max-width:640px){#credits{flex-direction:column;align-items:flex-start;margin:4px 16px 20px}}
-#guide{margin:4px 20px 8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-#guide summary{cursor:pointer;padding:12px 16px;font-weight:600}
-#guide .guide-body{padding:0 16px 16px;color:var(--fg)}
-#guide h2{margin-top:14px}
-#guide ul,#guide ol{padding-left:20px;margin:6px 0}
-#guide li{margin:3px 0}
-#guide a{color:inherit}
-#guide code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--bg);padding:1px 5px;border-radius:5px}
-@media (max-width:640px){#guide{margin:4px 16px 8px}}
 
 /* ---------- Game-style HUD ---------- */
 :root{--hud-bg:rgba(255,255,255,.72);--hud-line:rgba(0,0,0,.10);--hud-fg:#1c1b1a;--hud-mut:#5f5b56;--glow:#f7616e;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px)}
@@ -103,7 +88,6 @@ canvas#view{position:absolute;inset:0;width:100%;height:100%;min-height:0;border
 body.panel-open #panel{display:block}
 #panel .close{position:sticky;top:0;float:right;width:36px;height:36px;border-radius:50%;padding:0;margin-top:8px}
 
-#below{padding:24px 0 8px;max-width:980px;margin:0 auto}
 kbd{font-family:ui-monospace,Menlo,monospace}
 @media (hover:none),(pointer:coarse){kbd{display:none!important}}
 
@@ -246,7 +230,7 @@ button,.act,.em-btn,#emotebtn,.iconbtn,#wheel .wi,#wheelstrip .wi.feel .glyph{tr
 /* 1.8.0 typing view on phones: page locked, stage + HUD pinned to the visual viewport, compact composer */
 html.typing-lock,html.typing-lock body{position:fixed;left:0;right:0;width:100%;height:100%;overflow:hidden}
 body.typing #stage,body.typing #hud{position:fixed;left:0;right:0}
-body.typing #topbar h1,body.typing #styles,body.typing #emotebtn,body.typing #joywrap,body.typing #actions,body.typing #wheel,body.typing #wheelstrip,body.typing #below{display:none}
+body.typing #topbar h1,body.typing #styles,body.typing #emotebtn,body.typing #joywrap,body.typing #actions,body.typing #wheel,body.typing #wheelstrip{display:none}
 body.typing .em-hint{display:none}
 body.typing #emote{padding:6px 10px 8px;border-radius:18px}
 body.typing .em-head{margin-bottom:2px}
@@ -370,8 +354,6 @@ body.typing #tray{display:none}
 body.typing #statecap,body.emote-on #statecap{display:none}
 @media (prefers-reduced-motion:reduce){#staterow .st,#mouthtoggle,#mouthtoggle .mt-sw span,#statecap .sc-i,#statecap .sc-t{transition:none}#statecap .sc-i svg,#staterow .st svg{animation:none!important}}
 
-/* 1.12.1: on phones the fixed style rail covered the left edge of the guide/credits below the stage. */
-@media (max-width:640px){#below{padding-left:calc(92px + var(--safe-l, 0px));padding-right:12px}}
 
 
 /* ===== 1.13.0 camera + ear buttons, live caption, camera preview ===== */
@@ -661,14 +643,8 @@ body.reports-on #campreview:not(.hidden-view){right:calc(320px + var(--safe-r))}
 .srcs li{margin:4px 0}
 .srcs a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:3px;border-bottom:0}
 .srcs a:hover{text-decoration-color:currentColor}
-#guide .srcs{margin:6px 0}
-#credits .srcs{flex:1 1 100%;margin:0}
-#credits .srcs a{border-bottom:0}
 @media (prefers-reduced-motion:reduce){.srcs>summary::after{transition:none}}
 
-#credits .srcs a{color:inherit}
-#credits .srcs a,#guide .srcs a{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:3px;color:inherit}
-#credits .srcs a:hover,#guide .srcs a:hover{text-decoration-color:currentColor}
 
 
 
@@ -830,7 +806,7 @@ body.demo-on :is(#cleanbtn,#railtab){pointer-events:auto}
 #cleanbtn:active{transform:scale(.96)}
 #cleanbtn:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 @media (max-width:640px){#cleanbtn{width:40px;height:44px;margin-top:30px}#cleanbtn svg{margin-left:-11px}}
-body.clean :is(#hud,#railwrap,#bgopts,#panel,#statecap,#em-caption,#demobar,#scope,#reports,#rpcue,#emote,#toast,#tooltip,#below){opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity 180ms ease-out,visibility 0s linear 180ms}
+body.clean :is(#hud,#railwrap,#bgopts,#panel,#statecap,#em-caption,#demobar,#scope,#reports,#rpcue,#emote,#toast,#tooltip,#aboutfab){opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity 180ms ease-out,visibility 0s linear 180ms}
 body.clean #campreview{opacity:0!important;pointer-events:none!important}
 body.clean{overflow:hidden}
 #cleanpill{position:fixed;z-index:70;left:50%;bottom:calc(14px + var(--safe-b));transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;color:#fff;background-color:var(--lg-dark);background-image:var(--lg-sheen-dark);-webkit-backdrop-filter:var(--lg-bf-dark);backdrop-filter:var(--lg-bf-dark);border:1px solid var(--lg-dark-line);box-shadow:var(--lg-rim-dark),var(--lg-drop-dark);opacity:.62;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:opacity 160ms ease-out}
@@ -859,7 +835,7 @@ body.clean{overflow:hidden}
 #cleanpill.min #cleanmin,#cleanpill.min .cl-t,#cleanpill.min #cleanst{display:none}
 #cleanpill.min #cleanshow{width:34px;min-height:34px;padding:0;justify-content:center}
 #cleanpill.min{opacity:.5}
-@media (prefers-reduced-motion:reduce){#cleanpill,#cleanpill.in,#cleanpill.free.in{animation:none;transition:none}#cleanpill button{transition:none}#cleanpill #cleandot{animation:none!important}body.clean :is(#hud,#railwrap,#bgopts,#panel,#statecap,#em-caption,#demobar,#scope,#reports,#rpcue,#emote,#toast,#tooltip,#below){transition:none}#cleanbtn{transition:none}}
+@media (prefers-reduced-motion:reduce){#cleanpill,#cleanpill.in,#cleanpill.free.in{animation:none;transition:none}#cleanpill button{transition:none}#cleanpill #cleandot{animation:none!important}body.clean :is(#hud,#railwrap,#bgopts,#panel,#statecap,#em-caption,#demobar,#scope,#reports,#rpcue,#emote,#toast,#tooltip,#aboutfab){transition:none}#cleanbtn{transition:none}}
 
 /* 1.24.1: double click / double tap reset cue */
 #resetcue{position:fixed;left:50%;top:60px;z-index:62;padding:6px 12px;border-radius:10px;background:var(--fg);color:var(--bg);font-size:13px;font-weight:600;line-height:1.3;box-shadow:0 6px 20px rgba(0,0,0,.22);pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,-4px) scale(.97);transition:opacity 160ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1),visibility 0s linear 160ms}

@@ -1,6 +1,7 @@
 import { COLOR_KEYS, FEELINGS, STYLES, SWATCHES, type AvatarScene, type StyleId } from "./engine";
 import { encodePerson } from "./person-params";
 import type { BgLayer } from "./backgrounds";
+import { openAbout } from "./about";
 
 // Keep existing links and saved style IDs working alongside the public names.
 export function sharedStyle(name: string | null): StyleId | undefined {
@@ -87,10 +88,7 @@ function embedCode(url: URL): string {
 
 export function initShareLook(scene: AvatarScene, bg: BgLayer, shareVisi: ShareVisi): void {
   if (location.hash === "#share" || location.hash === "#costs") {
-    document.querySelector<HTMLDetailsElement>("#guide")!.open = true;
-    if (location.hash === "#costs") document.querySelector<HTMLDetailsElement>("#costs")!.open = true;
-    const target = document.getElementById(location.hash.slice(1))!;
-    requestAnimationFrame(() => target.scrollIntoView());
+    openAbout(location.hash.slice(1));
   }
   const status = document.getElementById("share-status")!;
   const output = document.querySelector<HTMLTextAreaElement>("#share-output")!;

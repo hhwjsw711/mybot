@@ -331,106 +331,11 @@
       </div>
       <p id="seedstat" class="seedstat" role="status" aria-live="polite">No seed. Default background.</p>
   </details>
-  <p class="note"><a href="https://github.com/joshkim456/visi">Visi</a> by Josh Kim (<a href="/visi-license.txt">MIT license</a>).</p>
-      <p class="note">Shapes and gestures follow <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">Joe Blau’s native project</a>. Feelings and Flat are inspired by <a href="https://x.com/joshkim456/status/2130614176251007227" target="_blank" rel="noopener">Josh Kim</a> and <a href="https://x.com/alanomrv/status/2130294575193641092" target="_blank" rel="noopener">Alan</a> on X. Eye shapes and colors are approximations.</p>
-      <details class="srcs" id="srcs-gear"><summary>Credits and sources</summary><!--SOURCES--></details>
 </section>
   </div>
 </aside>
 
-<section id="below" aria-label="About Avatar">
-<details id="guide">
-    <summary>About Avatar</summary>
-    <div class="guide-body">
-      <h1>Nine 3D styles. Your expressions.</h1>
-      <p>Open <strong>Look</strong> and pick a style. Try a wink on the silver face of <strong>Alloy</strong> or a smile in <strong>People</strong>. Use <strong>Copy face</strong> to mirror your expressions, <strong>Talk</strong> to chat by voice or <strong>Type</strong> to send a message.</p>
-      <p>Choose <strong>Baymax</strong>, then open <strong>Act</strong> for a wave, a fist bump or a hug. Tap <strong>Full body</strong> to see the whole figure. Drag to turn it.</p>
-      <p>All nine styles share 18 moods. Open <strong>Emote</strong> to try them. On a phone, tap <strong>More</strong> to see the full list. Tap a mood again to clear it.</p>
-      <p>Choose <strong>Edit People</strong> to customize a portrait. For the charcoal and pink <strong>Orb</strong> finish, choose <strong>Feelings</strong>, then <strong>Edit look</strong> and find <strong>Colour</strong>.</p>
-      <p><a href="/?style=people&amp;bg=cyc&amp;backdrop=1&amp;b_tone=3&amp;b_glow=0&amp;b_window=false&amp;mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyceMAEC&amp;l=r" target="_blank" rel="noopener">Try Zuri in the studio</a> or choose <strong>Edit People → Portraits → Zuri</strong>. Find <strong>Low bun</strong> in Hair and <strong>Umber</strong> in the Studio Cove background options. Open <strong>Panel → Look → Material breakdown → Mesh</strong> and drag <strong>Mesh reveal</strong> to compare a smile with its moving wireframe.</p>
-      <p>Choose <strong>Parts</strong> under <strong>Material breakdown</strong> to see the pieces of any style. Drag <strong>Parts colour</strong> to compare them with the finished avatar.</p>
-      <p>On phones, find <strong>Copy face</strong> and <strong>Move</strong> under <strong>More</strong>. Choose <strong>Move</strong> for the joystick at the lower left. <strong>Hide</strong> tucks away the dock and keeps the joystick available. Choose <strong>Controls</strong> to bring the dock back.</p>
-      <h2>Credits</h2>
-      <details class="srcs" id="srcs-guide"><summary>Credits and sources</summary><!--SOURCES--></details>
-      <h2>Resources</h2>
-      <p>What Copy face, feelings and the shared emotion space are built on, and what inspired them.</p>
-      <ul id="resources">
-        <li><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js" target="_blank" rel="noopener">MediaPipe Face Landmarker for Web</a>: the on-device face tracker (478 points, 52 blendshapes, head pose).</li>
-        <li><a href="https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Blendshape%20V2.pdf" target="_blank" rel="noopener">MediaPipe blendshape model card</a>: what the 52 expression scores measure and how well.</li>
-        <li><a href="https://gery.casiez.net/1euro/" target="_blank" rel="noopener">One Euro filter</a> (Casiez, Roussel and Vogel): the smoothing that keeps tracking steady when still and quick when moving.</li>
-        <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback" target="_blank" rel="noopener">requestVideoFrameCallback on MDN</a>: runs the tracker once per new camera frame.</li>
-        <li><a href="https://en.wikipedia.org/wiki/PAD_emotional_state_model" target="_blank" rel="noopener">PAD emotional state model</a>: pleasure, arousal and dominance, the one emotion space shared by the camera, typed text and the chat model.</li>
-        <li><a href="https://github.com/joshkim456/visi" target="_blank" rel="noopener">visi by Josh Kim</a> and <a href="https://x.com/joshkim456/status/2132788333193413068" target="_blank" rel="noopener">its launch post</a>: the inspiration for giving agents feelings as PAD points. The Visi style uses the original renderer under the <a href="/visi-license.txt">MIT license</a>.</li>
-      </ul>
-      <h2>Backgrounds</h2>
-      <ul>
-        <li><strong>Turn on:</strong> open Panel, choose Settings, turn on Background, then pick one of 13 backdrops. Off keeps the plain colour of your style. Your choice is remembered on this device.</li>
-        <li><strong>Options:</strong> tap the selected swatch again, or the sliders button, to change its palette, speed, density, voice reaction and extras such as Max Headroom scanlines and glitch, the Synthwave grid, the Chroma Key colour or the Terminal Rain glyph colour. Reset restores that backdrop's defaults.</li>
-        <li><strong>Reactions.</strong> The backdrop follows Avatar’s voice, mood and state. Thinking dims it, Error turns it red, Done glows green and Listening adds ripples. With reduced motion on, it moves slowly and never flashes.</li>
-        <li><strong>Seed:</strong> open Panel, choose Settings and type any name or word in Seed, under Background. The same seed always gives the same background colours and layout, on every device. The address bar updates, so you can share the link (for example ?seed=wayne). Random picks a seed, and Clear goes back to the default background. Chroma Key keeps its key colour so it stays easy to key out.</li>
-      </ul>
-      <h2>Camera &amp; voice</h2>
-      <ul>
-        <li><strong>Copy face</strong> is in the dock or under More on a phone. Hold still for the first second and a half while Avatar learns your resting expression. Try sliding a kiss left or right or pushing out just your lower lip. Under Settings → Camera and voice settings, use Set neutral to start over or Freeze to hold a pose. In People, compare Blendshapes with Direct rig fit while the camera stays on. Tap Copy face again or leave the tab to stop tracking.</li>
-        <li><strong>Camera privacy.</strong> MediaPipe processes camera frames on this device. Your video and face measurements stay here. While Chat is on, a short description of your expression can accompany your message. Turn this off under Camera in Settings.</li>
-        <li><strong>Scope</strong> is in the dock or under More on a phone. It shows your own face and voice signals live: brow raises, blinks, gaze, head tilt and turn, lip press, pitch against your own baseline, level and pauses, with numbered moments on a 30 second timeline. It measures everything in this page and uploads nothing. Words (speech rate, fillers, repeats) are off until you turn them on, because they use your browser's speech service. Stop shows a summary you can download as JSON. The verdict is always Inconclusive: these are behavioural signals, and they can't show whether anyone is being truthful. It shares the camera with Copy face and can run alongside Chat.</li>
-        <li><strong>Chat</strong> starts with Talk. Allow microphone access, speak, then pause for a reply. Speak over Avatar to interrupt. Mute pauses the mic, Type lets you send a message and End closes the conversation. When hands-free audio is unavailable, use the browser microphone controls or type.</li>
-        <li><strong>Space shortcut.</strong> Turn on Use Space for Talk under Settings → Camera and voice settings. Press Space to start or end a hands-free conversation. The shortcut is off by default and saved in this browser.</li>
-        <li><strong>Web search</strong> Say or type “Search for the moons of Mars” or ask about news or weather. Open the links below a reply to check its sources. Only the current question goes to search. Firecrawl finds pages for Gemini to summarize. Perplexity Sonar handles time-sensitive questions and steps in when Firecrawl is unavailable.</li>
-        <li><strong>Voice and privacy</strong> Speech detection runs on your device. Spoken clips of up to 30 seconds go to ElevenLabs for transcription. The fallback mic uses your browser’s speech service. Regular chat sends your words and recent conversation to the Convex AI Gateway. ElevenLabs reads replies aloud unless you choose Device under Voice. The site keeps usage counts and does not save audio or transcripts on the server.</li>
-      </ul>
-      <h2>1. Native iOS and Mac</h2>
-      <p>Use the <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">SwiftUI project by Joe Blau</a> for iPhone, iPad and Mac. Its reusable character view is <code>PersonaView(engine:)</code>.</p>
-      <h2 id="share">2. Share or embed your avatar</h2>
-      <p>Choose a look and mood above, then share a link or paste the embed code into your page’s HTML. Your background settings travel with the look. Custom seed text, studio lighting, camera movement and conversations stay out of the link.</p>
-      <div id="share-look">
-        <button type="button" id="copy-look">Copy look link</button>
-        <button type="button" id="copy-embed">Copy embed code</button>
-        <span id="share-status" role="status"></span>
-        <textarea id="share-output" aria-label="Copy manually" rows="3" readonly hidden></textarea>
-      </div>
-      <p>The link opens an editable copy in Avatar. Chat, search and voice use this site’s limits. The view-only embed runs in the browser without a camera, microphone or chat. It uses the host’s bandwidth to load the files.</p>
-      <details>
-        <summary>Use the renderer with your own copy of the source</summary>
-        <ol>
-          <li>Keep the <code>src/</code> modules and <code>public/</code> assets together in your Vite app. Add a <code>&lt;canvas&gt;</code> for the character.</li>
-          <li>Use <code>import { AvatarScene } from "./engine"</code> in <code>src/main.ts</code>. After mounting the canvas, create the scene with <code>const scene = new AvatarScene(canvas)</code>. In React, do this in a <code>useEffect</code> and call <code>scene.dispose()</code> on cleanup.</li>
-          <li>Try <code>scene.setStyle("clay")</code> and <code>scene.setColor("headStart", "#ffdb40")</code> to change the look.</li>
-          <li>Use <code>scene.perform("nod")</code> to nod. Call <code>scene.joystick(x, y)</code> with values from -1 to 1 to turn the head and move the body. Call <code>scene.joystickRelease()</code> to let go.</li>
-        </ol>
-      </details>
-      <details id="costs">
-        <summary>What would 1,000 visitors cost?</summary>
-        <p>Estimated AI and speech cost in US dollars if everyone takes one turn. Hosting and bandwidth are extra.</p>
-        <dl class="cost-chart">
-          <dt>View-only embed</dt><dd>$0.00</dd>
-          <dt>Chat with device voice</dt><dd>$0.06</dd>
-          <dt>Voice conversation</dt><dd>$3.54</dd>
-          <dt>Live search by voice</dt><dd>$8.54</dd>
-        </dl>
-        <p>These estimates use short Gemini replies or a Sonar search, with five seconds of speech and an 80-character reply for voice. Device voice assumes typed input. Actual costs depend on usage and your <a href="https://elevenlabs.io/pricing/api">voice</a> and <a href="https://www.convex.dev/pricing">hosting</a> plans.</p>
-        <p>The default daily limits cover 62 complete spoken replies of this length, 360 five-second recordings and up to 10 Sonar searches. Search has its own 10¢ budget, which resets at midnight UTC. Serving everyone at once would require higher limits and capacity testing.</p>
-      </details>
-      <h2>3. Run your own copy</h2>
-      <p>With access to the source, fork or clone it and create a separate Convex project. Your deployment pays for its own traffic and services. A copied look link stays on this site.</p>
-      <ol>
-        <li>Run <code>npm ci</code> and <code>npx convex dev --once</code>. Choose a new project. Run <code>npm run dev</code> to preview it.</li>
-        <li>Chat and search use the AI Gateway on a paid Convex plan. For hosted voice, set your own <code>ELEVENLABS_API_KEY</code> in the Convex dashboard. Set <code>WEB_SEARCH_DAILY_CENTS</code> to zero to disable search.</li>
-        <li>Check your production project and its settings, then run <code>npx convex deploy</code> and <code>npx @convex-dev/static-hosting upload --build --prod</code>. Copy your embed code from your own site.</li>
-        <li>See the <a href="https://www.convex.dev/components/static-hosting" target="_blank" rel="noopener">Convex static hosting component</a>.</li>
-      </ol>
-      <h2>Licenses</h2>
-      <ul>
-        <li>The original native project by Joe Blau has no license file. Check the repository before reusing its code or assets.</li>
-        <li>Angelo: GNU GPL (the repo's LICENSE is GPL version 3; its README says version 3 or later).</li>
-      </ul>
-    </div>
-  </details>
-<footer id="credits">
-    <details class="srcs" id="srcs-footer"><summary>Credits and sources</summary><!--SOURCES--></details>
-    <p>Site built with <a href="https://rosy-ostrich-351.convex.site/" target="_blank" rel="noopener">Grok Bot</a> and <a href="https://convex.dev" target="_blank" rel="noopener">Convex</a></p>
-  </footer>
-</section>
+<button id="aboutfab" type="button" title="About, credits and sources" aria-label="About, credits and sources" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.2" r="1.6"/><rect x="10.7" y="10.2" width="2.6" height="8.2" rx="1.3"/></svg></button>
 <script type="module" src="/src/main.ts"></script>
 <dialog id="clip" aria-labelledby="clipTitle">
   <header><h2 id="clipTitle">Record a clip</h2><button id="clipClose" aria-label="Close">Close</button></header>
@@ -445,5 +350,6 @@
   <p id="clipStatus" role="status"></p>
   <footer><button id="clipEdit" hidden>Edit</button><a id="clipSave" hidden>Download</a><button id="clipShare" hidden>Share</button><button id="clipStart">Create video</button></footer>
 </dialog>
+<!--ABOUT-->
 </body>
 </html>

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Panel → Settings. The page now fits the window with nothing below the stage.
+- Merged three copies of Credits and sources into one list and folded Resources and Licenses into it.
+
 ## [Release a4a8f42e] - 2026-12-18
 
 ### Fixed

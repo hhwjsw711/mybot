@@ -194,7 +194,7 @@ async function checkEmotes(phone) {
       const label = width+"×"+height+" ";
       const box = tray.getBoundingClientRect(), dock = find("#dock").getBoundingClientRect();
       const head = b.headBox();
-      check(label+"footer stays clear", scrollY===0 && !find("#below").offsetHeight && find("#stage").offsetHeight===innerHeight);
+      check(label+"footer stays clear", scrollY===0 && !find("#below") && document.documentElement.scrollHeight===innerHeight && find("#stage").offsetHeight===innerHeight);
       check(label+"safe dock", box.bottom<=dock.top && dock.bottom<=innerHeight-bottom+1);
       check(label+"portrait visible", head.y-head.ry>=top && (width>height ? head.x+head.rx<box.left : head.y+head.ry<box.top));
       for (const id of ["actrow","wheelstrip"]) {

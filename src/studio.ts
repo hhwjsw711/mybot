@@ -217,6 +217,12 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     };
   });
   select(tabs[0]);
+  // Desktop only. The same About button sits in Settings, and under More on a phone.
+  byId("aboutfab").onclick = () => {
+    select(tabs[3]);
+    if (!open) panelState(true);
+    byId("info").click();
+  };
   person.addEventListener("editoropen", () => {
     if (!open) panelState(true);
     scroll.scrollTop = 0;
@@ -283,7 +289,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     hidePop();
     if (open) panelState(false);
   };
-  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","info","reportsopen","earbtn","livemic"]) {
+  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","reportsopen","earbtn","livemic"]) {
     byId(id).addEventListener("click",closeTools,true);
   }
   addEventListener("broski:reports-open", closeTools, true);

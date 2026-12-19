@@ -192,7 +192,7 @@ async function shot(page, name) { await page.screenshot({ path: out + pre + "-" 
     await page.keyboard.down("d"); await page.waitForTimeout(700); r.keyD = await page.evaluate(() => window.broski.poseState().x); await page.keyboard.up("d");
     await page.keyboard.press("1"); await page.waitForTimeout(150); r.key1 = await page.evaluate(() => window.broski.activeGestures().includes("smile"));
   }
-  r.infoOpensGuide = await (async () => { await tap(page, "#info"); await page.waitForTimeout(400); return page.evaluate(() => document.getElementById("guide").open); })();
+  r.infoOpensGuide = await (async () => { await tap(page, "#info"); await page.waitForTimeout(400); return page.evaluate(() => { const d = document.getElementById("about"); const open = d.open; d.close(); return open; }); })();
   log("existingControls", r); log("errors2", errs);
   await page.close();
 }

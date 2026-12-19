@@ -18,6 +18,7 @@ import { initMaterials, initPanelAvailability } from "./panel";
 import { initPortraitLight } from "./portrait-light";
 import { initPerson } from "./person-ui";
 import { applyLook, initShareLook, sharedStyle } from "./share-look";
+import { initAbout } from "./about";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -276,10 +277,7 @@ for (const [id, b] of styleBtns) {
   b.setAttribute("role", "radio"); b.setAttribute("aria-label", lab.textContent ?? "");
 }
 
-$("info").addEventListener("click", () => {
-  const g = $<HTMLDetailsElement>("guide"); g.open = true;
-  $("below").scrollIntoView({ behavior: reduceMotion.matches ? "instant" : "smooth", block: "start" });
-});
+initAbout();
 
 // Quick actions light up only while the gesture plays. The mood row owns lasting selections.
 const ACTIONS: { id: GestureId; key: string }[] = [{ id: "smile", key: "1" }, { id: "nod", key: "2" }, { id: "angry", key: "3" }, { id: "winkRight", key: "4" }];

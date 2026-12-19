@@ -61,6 +61,8 @@
 - `one-tap-controls.md` defines repeat taps, switching tools and facial movement checks.
 - `lessons.md` records regressions and how to prevent them.
 
+- 2026-12-19. src/about.html holds the About modal and src/sources.html its single credits list. vite.config.ts injects both into index.html. src/about.ts opens the modal and tracks sections. src/studio.ts wires the desktop info button, src/share-look.ts opens #share and #costs inside it, and src/studio.css styles it. Add new features and links to src/about.html or src/sources.html.
+
 ## Release history
 
 - 2026-12-18. Static release 4c313ca8 includes the [one-tap controls](prds/one-tap-controls.md) and [speech changes](prds/speech-articulation.md) from commit 15da093. Live checks covered the dock, panel, speech and material views.

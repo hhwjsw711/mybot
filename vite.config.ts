@@ -8,11 +8,11 @@ for (const file of ["silero_vad_v5.onnx", "vad.worklet.bundle.min.js", "ort-wasm
   copyFileSync("node_modules/" + pkg + "/dist/" + file, "public/vad/" + file);
 }
 
-// One list of credits and sources, used by every closed Credits toggle (<!--SOURCES-->).
+// The About modal (<!--ABOUT-->) carries the one list of credits and sources (<!--SOURCES-->).
 const sources = () => ({
   name: "inject-sources",
   transformIndexHtml: (html: string) => {
-    const page = html.split("<!--SOURCES-->").join(readFileSync("src/sources.html", "utf8"));
+    const page = html.replace("<!--ABOUT-->", () => readFileSync("src/about.html", "utf8")).replace("<!--SOURCES-->", () => readFileSync("src/sources.html", "utf8"));
     // Static Hosting sets the target deployment before building a fork.
     const cloud = process.env.VITE_CONVEX_URL;
     if (!cloud || !/^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(cloud)) return page;

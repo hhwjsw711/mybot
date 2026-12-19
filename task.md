@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 18:00 UTC Built the [About modal](prds/about-modal.md) locally. One modal holds the guide, sharing, costs, credits and sources. Removed the sections below the stage and the three duplicate credit lists. Checked the desktop info button, Panel → Settings, More on a phone-sized frame, section jumps and the #share and #costs links in Chrome. Not committed or deployed.
 - [x] 2026-12-19 07:59 UTC Published [Talk cancellation](prds/talk-shortcut.md) from 4ff9cd2 in static release a4a8f42e. All 33 files and 19 entry URLs matched the verified build. Chrome checked default scrolling, the optional shortcut and audio track release with a silent stream.
 - [x] 2026-12-19 07:57 UTC Fixed [Talk cancellation](prds/talk-shortcut.md) after focus loss, Escape, overlapping inputs and slide cancellation at the time limit. All 647 desktop and phone-layout checks passed across voice, controls and avatars.
 - [x] 2026-12-19 07:40 UTC Published [Mina’s revised bob and replay](prds/mina-replay.md) from 50b024e in static release 4844c6c2. All 33 files, 19 entry URLs and 200 live replay frames matched the tested build. Verified 21 portraits, 12 tones, 84 speech views and 90 pose checks in Chrome.

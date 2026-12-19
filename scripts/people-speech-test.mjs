@@ -83,7 +83,9 @@ async function verify(looks, sounds){
     for (const [sound,pose] of Object.entries(sounds)) {
       sample.lips=pose;
       const jaw=await frame(.12);
-      poses[sound]={jaw,round:window.__realExpr[10],pucker:scene.faceWeights().mouthPucker??0};
+      const weights=scene.faceWeights();
+      poses[sound]={jaw,round:window.__realExpr[10],pucker:weights.mouthPucker??0,
+        bite:weights.lowerLipBite,tongue:weights.tongueUp,press:weights.lipPress};
     }
     spoken.push(poses);
   }
@@ -91,6 +93,27 @@ async function verify(looks, sounds){
   await frame(.8);
   const restingPucker=scene.faceWeights().mouthPucker??0;
   scene.setFeeling(null);
+  // An M can have a closed jaw and still fold the lips too far inward.
+  // Compare visible lipstick against the same face at rest.
+  scene.debugScale=1;
+  scene.setPerson({...looks.Hana,lipColor:9,lipCoverage:100,lipGloss:0});
+  scene.focus("mouth","detail");
+  scene.setCamera(0,-.02,.72);
+  // Framing eases on real display frames even when the pose clock is frozen.
+  await wait(950);
+  scene.setVoiceSource(sample);
+  async function lipstickArea(pose) {
+    sample.lips=pose;
+    await frame(1.5);
+    const {px}=await scene.capture();
+    let red=0;
+    for(let i=0;i<px.length;i+=4) if(px[i]-px[i+1]>85 && px[i]-px[i+2]>55) red++;
+    return red;
+  }
+  const neutral=await lipstickArea(sounds[" "]);
+  const pressed=await lipstickArea(sounds.m);
+  const retained=pressed/neutral;
+  scene.setVoiceSource(null);
   scene.setTracking({yaw:0,pitch:0,roll:0,blinkL:0,blinkR:0,jaw:0});
   const lipShapes=[];
   for (const [jawOpen,mouthPucker,mouthFunnel] of [[0,1,0],[.27,0,1],[0,0,0]]) {
@@ -98,12 +121,12 @@ async function verify(looks, sounds){
     const jaw=await frame(1.5);
     lipShapes.push({jaw,round:window.__realExpr[10]});
   }
-  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,smile,warm,articulation,spoken,restingPucker,lipShapes,gl:scene.canvas.getContext("webgl2").getError()};
+  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,smile,warm,articulation,spoken,restingPucker,retained,lipShapes,gl:scene.canvas.getContext("webgl2").getError()};
 }
 const id=bear("open",base+"/?style=person","--id");
 try{
   const looks=Object.fromEntries(Object.entries(portraits).map(([name,look])=>[name,{...defaultPerson(),...look}]));
-  const sounds=Object.fromEntries(["oh","oo","w","sh","ee","m"].map(s=>[s,lipsAt(estimateCues(s,.16),0,1)]));
+  const sounds=Object.fromEntries(["oh","oo","w","sh","ee","m","b","p","f","v","l"," "].map(s=>[s,lipsAt(estimateCues(s,.16),0,1)]));
   const result=JSON.parse(bear("eval",id,"("+verify+")("+JSON.stringify(looks)+","+JSON.stringify(sounds)+")"));
   console.log(result);
   assert.equal(result.views,4*Object.keys(looks).length);
@@ -117,8 +140,12 @@ try{
     const {oh,oo,w,sh,ee,m}=poses;
     assert.ok(oh.jaw>oo.jaw+.07 && oo.jaw>w.jaw+.07 && w.jaw>0);
     assert.ok(oo.round>=oh.round && oh.round>sh.round && sh.round>ee.round && w.round>.55);
-    assert.ok(m.jaw<.005 && m.round<.005 && Object.values(poses).every(p=>p.pucker===0));
+    assert.ok([m,poses.b,poses.p].every(p=>p.jaw<.005 && p.round<.005 && p.press===1));
+    assert.ok([poses.f,poses.v].every(p=>p.bite>.85 && p.jaw>0 && p.jaw<ee.jaw));
+    assert.ok(poses.l.tongue>.5 && poses[" "].tongue===0 && poses[" "].bite===0);
+    assert.ok(Object.values(poses).every(p=>p.pucker===0));
   }
+  assert.ok(result.retained>.75 && result.retained<1,"M should gently compress the lips");
   assert.ok(result.restingPucker>.1,"Thinking resumes after speech");
   const [kiss,open,rest]=result.lipShapes;
   assert.ok(kiss.jaw<.01 && kiss.round>.85 && open.jaw>.25 && open.round>.7 && rest.jaw<.01 && rest.round<.01);

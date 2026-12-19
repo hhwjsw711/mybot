@@ -10,6 +10,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Panel → Settings. The page now fits the window with nothing below the stage.
 - Merged three copies of Credits and sources into one list and folded Resources and Licenses into it.
 
+## [Release 08d4684f] - 2026-12-19
+
+### Added
+
+- Added Petal and a Lipstick coverage slider to Edit People → Mouth. Lip gloss works with or without color.
+
+- Added Hana and Long fringe to People.
+
+### Changed
+
+- Updated lip finishes and picker images for all 22 portraits. Refined nose shading, teeth and tongue depth during speech.
+- Separated the part and temple locks on long cuts. The ends follow head turns, tilt with gravity and settle at different speeds.
+
+### Fixed
+
+- Lipstick follows the lip contours through smiles and speech. The lower lip reflects light more softly, and M, B and P no longer pinch the corners inward.
+
 ## [Release a4a8f42e] - 2026-12-18
 
 ### Fixed

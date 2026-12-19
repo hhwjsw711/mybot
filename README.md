@@ -4,7 +4,7 @@
 
 [Avatar](https://secret-bass-765.convex.site/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 18 moods without a camera.
 
-Start with [People](https://secret-bass-765.convex.site/?style=people) to edit one of 21 portraits. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
+Start with [People](https://secret-bass-765.convex.site/?style=people) to edit one of 22 portraits. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
 [Run locally](#run-locally) · [Tech stack](#tech-stack) · [Credits and model sources](src/sources.html)
 
@@ -34,7 +34,9 @@ For the charcoal and pink finish, open **Feelings → Colour → Orb**. The colo
 2. Open **Settings → Camera and voice settings** to set a new neutral pose, freeze and resume, or adjust smoothing. **Blendshapes** is the default. **Direct rig fit** compares 106 tracked points with the current People mesh. With either method, keep your face in view. The lower-lip motion is inferred and can overlap with a frown. Open [tracker debug](https://secret-bass-765.convex.site/?style=person&trackdebug=1) to see the fit time and distance by region.
 3. Under **Look**, enable **Studio light** and drag the light or choose a preset. Raise **Wrinkle detail** to see creases during expressions. Both start off. Sweep stops when reduced motion is enabled.
 
-Open [Zuri in the studio](https://secret-bass-765.convex.site/?style=people&bg=cyc&backdrop=1&b_tone=3&b_glow=0&b_window=false&mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyceMAEC&l=r) or choose **Edit People → Portraits → Zuri**. Any portrait can wear **Low bun** in Hair. To use the warm brown background, choose **Studio Cove → Tone → Umber**.
+Choose **Edit People → Portraits → Hana** to try **Long fringe**. In **Mouth**, choose a lip color, then adjust **Lipstick coverage** and **Lip gloss** separately. Bare lips can have gloss too.
+
+Open [Zuri in the studio](https://secret-bass-765.convex.site/?style=people&bg=cyc&backdrop=1&b_tone=3&b_glow=0&b_window=false&mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyc0MAECMjIyMjJG&l=r) or choose **Edit People → Portraits → Zuri**. Any portrait can wear **Low bun** in Hair. To use the warm brown background, choose **Studio Cove → Tone → Umber**.
 
 Try **Panel → Look → Material breakdown → Mesh**. Drag **Mesh reveal** to see the wireframe move with an expression. On any style, choose **Parts** and drag **Parts colour** to identify the surfaces. Close the breakdown to return to the finished look.
 

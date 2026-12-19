@@ -44,11 +44,13 @@ async function test(look, ranges) {
     return image.px;
   }
   // Some controls need an accessory or a visible row of teeth.
-  const context = {frame:{glasses:2}, tint:{glasses:2}, hatColor:{hat:1}, hatTurn:{hat:1},
+  const context = {lipCoverage:{lipColor:11},frame:{glasses:2}, tint:{glasses:2}, hatColor:{hat:1}, hatTurn:{hat:1},
     beardLength:{beard:3}, hairColor:{hair:2}, highlight:{hair:2}};
   await wait(1150);
   const still = await capture(base);
   expect(diff(still,await capture(base))===0,"Unstable reference frame");
+  const clear = await capture({...base,lipColor:11,lipCoverage:0},"clear gloss");
+  expect(diff(still,clear)===0,"Zero lipstick coverage should match bare lips with the same gloss");
   for (const [key,lo,hi] of ranges) {
     if (key === "enamel") {
       scene.setTracking({yaw:0,pitch:0,roll:0,blinkL:0,blinkR:0,jaw:.4});

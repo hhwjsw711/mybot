@@ -2,6 +2,12 @@
 
 ## src/
 
+- [Portrait release](prds/people-portrait-release.md) covers the 22 starting looks, the refreshed picker and long hair movement. `scripts/people-hair-test.mjs` checks fit, fringe clearance and the motion of short and long sections.
+
+- [People lipstick](prds/people-lipstick.md) covers the shade and finish controls in `person-ui.ts` and `studio.css`, pigment and gloss in `person-real-shaders.ts` and the fallback in `person-gl.ts`. `scripts/people-speech-test.mjs` checks lip contact and compression.
+
+- [Long hair and close portraits](prds/people-fringe.md) describes Hana, the Long fringe cut and how to review the shared rendering changes.
+
 - `person-params.ts` stores lip settings and supplies neutral values for earlier portrait links.
 - `person-groom.ts` shapes the lips around the closed seam.
 - `person-real.ts` applies the shape before smoothing the mesh and animating speech.

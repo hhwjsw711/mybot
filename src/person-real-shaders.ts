@@ -1089,7 +1089,7 @@ void main(){
   if(uSolid>0.5){ o=vec4(0.0,0.0,0.0,smoothstep(0.12,0.45,a)); return; }   // 1.25.10: soft alpha (blended "over") so strand edges never add light over the page
   vec3 V=normalize(uCam-vP); vec3 T=normalize(vT);
   // Shade each strand as a round fibre and move tone and highlights from
-  // the ribbon to its strands. Only fragments that are drawn get here.
+  // the ribbon to its strands. This runs only for fragments that are drawn.
   float hairTone=1., hairGloss=1., hairTilt=0.;
   float tone=fract(seed*17.37+0.13), depthTone=layer, ends=1.;
   if(near>0.){

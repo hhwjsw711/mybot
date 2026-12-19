@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release a4a8f42e] - 2026-12-18
+
 ### Fixed
 
 - Cancelling a hold in browser voice mode now leaves the mic idle. Switching windows releases Space, and pressing Space during a pointer hold no longer sends the message.

@@ -2,11 +2,13 @@
 
 [![Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits.](public/og.png)](https://secret-bass-765.convex.site/)
 
-**Nine 3D styles. Your expressions.**
+[Avatar](https://secret-bass-765.convex.site/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 15 moods without a camera.
 
-[Open Avatar](https://secret-bass-765.convex.site/) in your browser on mobile or desktop. Use **Copy face** to mirror your expressions, **Emote** to try 15 moods, **Talk** to chat by voice or **Type** to send a message.
+Start with [People](https://secret-bass-765.convex.site/?style=people) to edit one of 21 portraits. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
-Pick a style in **Look** or open one directly.
+[Run locally](#run-locally) · [Tech stack](#tech-stack) · [Credits and model sources](src/sources.html)
+
+## Choose a style
 
 [Gloss](https://secret-bass-765.convex.site/?style=gloss) · [Visi](https://secret-bass-765.convex.site/?style=visi) · [Clay](https://secret-bass-765.convex.site/?style=clay) · [People](https://secret-bass-765.convex.site/?style=people) · [Feelings](https://secret-bass-765.convex.site/?style=feelings) · [Flat](https://secret-bass-765.convex.site/?style=flat) · [Alloy](https://secret-bass-765.convex.site/?style=alloy) · [Visor](https://secret-bass-765.convex.site/?style=visor) · [Baymax](https://secret-bass-765.convex.site/?style=baymax)
 
@@ -50,23 +52,37 @@ The default search budget is **10¢ per UTC day**. Set the Convex environment va
 - Choose **Copy embed code** and paste the HTML into another page. The view-only iframe downloads the avatar files from the host and renders locally. It makes no chat, search, camera or microphone requests.
 - Check the [cost chart for 1,000 visitors](https://secret-bass-765.convex.site/#costs). These estimates model one turn per person. A simultaneous launch requires separate capacity testing and higher limits for hosted voice and search.
 
+## Tech stack
+
+The [lockfile](package-lock.json) pins the npm versions below. The [camera module](src/camhub.ts) loads MediaPipe separately from a CDN.
+
+| Feature | Technology | What it does |
+| --- | --- | --- |
+| Browser app | [TypeScript](https://www.typescriptlang.org/docs/) 5.9.3 and [Vite](https://vite.dev/guide/) 5.4.21 | [The editor](src/main.ts) and [view-only embed](src/embed.ts) use native DOM controls and share the renderer. |
+| 3D graphics | [WebGL2](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext) and GLSL | [The renderer](src/engine.ts) draws each frame. [People shaders](src/person-real-shaders.ts) handle skin, eyes and lighting. |
+| Copy face | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) 0.10.14 | Camera frames stay in the browser. You can opt in to sending a short description of your expression to chat. |
+| Hands-free Talk | [vad-web](https://docs.vad.ricky0123.com/) 0.0.31, Silero VAD v5 and [ONNX Runtime Web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html) 1.22.0 | [The speech detector](src/detector.ts) identifies when you start and stop speaking on your device. |
+| Voice | [ElevenLabs](https://elevenlabs.io/docs/overview) | [Convex HTTP actions](convex/http.ts) send speech to Scribe v2 for transcription and text to Eleven v4 Turbo for playback, with Flash v2.5 as a fallback. |
+| Chat and search | [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Firecrawl](https://docs.firecrawl.dev/features/search) and [Perplexity Sonar](https://docs.perplexity.ai/) | Chat tries Gemini 2.5 Flash-Lite first by default. [Search](convex/search.ts) selects a provider and returns source links. |
+| Recording | [MediaRecorder](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder) | [The clip recorder](src/clips.ts) combines animation, voice and timed captions in the browser. |
+| Backend and hosting | [Convex](https://docs.convex.dev/) 1.52.0 and [Static Hosting](https://github.com/convex/static-hosting) 0.2.2 | Convex serves the built site and API on one origin. [Usage limits](convex/chat.ts) control spending. |
+| Browser tests | [Playwright Core](https://playwright.dev/docs/api/class-playwright) 1.65.2 | [The screenshot script](scripts/shots.mjs) uses Chromium to capture avatar styles. |
+
 ## Run locally
 
-Use a browser with WebGL2 and install dependencies with Node.js and npm.
+Use [Node.js](https://nodejs.org/en/download) 22 or newer, npm and a browser with WebGL2. From the repository root, run
 
 ```sh
 npm ci
 npm run dev
 ```
 
+Open the URL Vite prints. You can edit portraits, try moods and use camera tracking without a Convex deployment. [Vite](vite.config.ts) forwards `/api` requests only when you set `VITE_CONVEX_SITE_URL`. Those requests count against the configured deployment’s limits.
+
 Run `npm run build` to type-check the TypeScript and build the site in `dist/`. Use `npm run preview` to serve that build locally.
 
-To host a separate copy, fork or clone with repository access, run `npx convex dev --once` and choose a new project. Check that `VITE_CONVEX_SITE_URL` in `.env.local` points to your development HTTP site before starting Vite. Chat and search use the [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview) on a paid plan. For hosted speech, set `ELEVENLABS_API_KEY` in the Convex dashboard. Keep provider keys out of Vite and the browser.
+## Connect your own backend
+
+For a separate deployment, run `npx convex dev --once` and choose a new project. Check that `VITE_CONVEX_SITE_URL` in `.env.local` points to your development HTTP site before starting Vite. Chat and search use the [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview) on a paid plan. For hosted speech, set `ELEVENLABS_API_KEY` in the Convex dashboard. Keep provider keys out of Vite and the browser.
 
 Check your production project, budget and keys, then run `npx convex deploy` followed by `npx @convex-dev/static-hosting upload --build --prod`. Generate links and embeds on that site to use its own origin and billing.
-
-## How it works
-
-- [The renderer](src/engine.ts) draws the scene in WebGL2. [The app](src/main.ts) connects the controls to the scene.
-- **Copy face** processes camera frames in the browser. It can share a short expression description with chat when enabled in Settings.
-- [Convex HTTP actions](convex/http.ts) handle chat, search, transcription and voice playback. Vite forwards `/api` only when you configure a site. Requests use that deployment’s service quotas.

@@ -1,6 +1,7 @@
 # task.md
 
 ## Done
+- 2026-12-19 05:35 UTC. Updated README.md with the Avatar stack, resource links and setup instructions. Checked installed packages against the lockfile.
 - 2026-12-18 21:14 UTC. Published Avatar release da95a17b to secret-bass-765 and verified all 33 files and 13 entry URLs. Live BrowserBear checks passed for 21 portraits, 12 skin tones, smile and mood transitions, Parts on nine styles, editable links and view-only embeds. Added Zuri, Low bun and Umber. Copy face used simulated inputs and phone layouts used narrow viewports. Physical iPhone feedback is still open.
 - 2026-12-18 21:14 UTC. Deployed web answers with linked sources and a 10¢ daily search budget. Verified Firecrawl with Gemini and a current Sonar answer on production. Checked contention at the limit in development. Compared ten prompts per model and kept Gemini 2.5 Flash-Lite. Added estimates for 1,000 visitors, separate from concurrent capacity testing.
 - 2026-12-18 20:02 UTC. Published Baymax in Look on secret-bass-765 in static release 9be7d7fa. All 26 files and 13 entry URLs matched the build. Production passed 252 Baymax checks, 60 shared mood checks and 106 style and link checks. Verified Move, Emote, Type, the speaking preview and a full-body hug from the live controls. Phone sizes, voice and Copy face inputs were simulated.

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- In Edit People, open Mouth to adjust the upper and lower lips, Cupid’s bow, projection and corners. Inspect the result from the front, in detail or from either side. Saved looks and share links keep the shape.
+
+### Fixed
+
+- Edit People now scrolls with the controls panel when a feature option has focus.
+
 ## [Release 29dbc32a] - 2026-12-18
 
 ### Fixed

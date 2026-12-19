@@ -16,6 +16,9 @@ export const P_DEFS = [
   ["beard", 3, 0], ["beardLength", 100, 50], ["ridge", 100, 50], ["bridge", 100, 50], ["jawAngle", 100, 50],
   ["lipGloss", 100, 40], ["enamel", 100, 50], ["speech", 2, 1],
   ["smile", 2, 1], // Older looks keep a Natural smile.
+  // Append only. At 50 the existing lip mesh stays untouched.
+  ["upperLip", 100, 50], ["lowerLip", 100, 50], ["cupidBow", 100, 50],
+  ["lipDepth", 100, 50], ["mouthCorners", 100, 50],
 ] as const;
 export type PKey = (typeof P_DEFS)[number][0];
 export type PersonParams = Record<PKey, number>;

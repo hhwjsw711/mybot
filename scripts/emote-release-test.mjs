@@ -67,6 +67,18 @@ async function checkEmotes(phone) {
   };
   panel();
   find("#personedit").click();
+  await wait(350);
+  const scroll = find(".panel-scroll"), pane = find(".pc-pane");
+  const inPanel = el => {
+    const r = el.getBoundingClientRect(), box = scroll.getBoundingClientRect();
+    return r.top >= box.top-1 && r.bottom <= box.bottom+1;
+  };
+  check("Editor hands vertical scrolling to the panel", getComputedStyle(pane).overflowY==="visible" &&
+    getComputedStyle(pane).overscrollBehaviorY==="auto" && !scroll.inert);
+  scroll.scrollTop = scroll.scrollHeight;
+  check("Panel reaches saved looks", scroll.scrollTop>0 && inPanel(find(".pc-slots .pc-slot:last-child")));
+  scroll.scrollTop = 0;
+  check("Panel returns to camera controls", inPanel(find(".pc-focus")));
   const person = window.broskiPerson;
   person.set({hair:3,hairColor:5,glasses:4,frame:0});
   const empty = person.slots().indexOf(null);

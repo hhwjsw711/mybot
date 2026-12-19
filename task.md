@@ -5,6 +5,8 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 06:43 UTC Added [lip shaping and four mouth views](prds/lip-shape.md) locally in src/person-params.ts, src/person-ui.ts, src/person-groom.ts, src/person-real.ts and src/engine.ts. Verified scripts/lip-views-test.mjs and scripts/people-motion-test.mjs, 164 rendered comparisons across 55 controls, 12 skin tones and 84 speech views.
+- [x] 2026-12-19 06:36 UTC Fix [Edit People scrolling](prds/panel-scroll.md) in src/style.css and src/person-ui.ts. Verified Page Down, End and Home with a Hair option focused. All 560 local checks in scripts/emote-release-test.mjs passed at desktop and phone widths.
 - [x] 2026-12-19 06:30 UTC Published [close zoom](prds/close-zoom.md) from 524dd36 in release 29dbc32a. Updated src/engine.ts, src/visi-ui.ts, scripts/zoom-test.mjs and scripts/emote-release-test.mjs. Verified 33 files, 19 entry URLs and 126 live Chrome checks across nine styles at 390 and 1280 CSS pixels with simulated input.
 - [x] 2026-12-19 06:27 UTC Restore close zoom up to 16× on all nine styles. [Close zoom](prds/close-zoom.md). The local build passed 126 zoom checks and 554 Emote and camera checks on desktop and simulated phone layouts.
 - [x] 2026-12-19 06:23 UTC Published Bashful, Flirty and Smitten from 2ce7ec3 in static release 9d671631. All 33 files and seven entry URLs matched. Live Chrome passed 156 control checks and 90 pose and release checks across nine styles and legacy Orb. Phone sizes were simulated.

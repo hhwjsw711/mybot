@@ -6,6 +6,31 @@ function smooth(a: number, b: number, v: number) {
   return t * t * (3 - 2 * t);
 }
 
+// Shape the neutral mouth before subdivision. Both sides of the seal
+// travel together at the corners, while each lip grows away from the seam.
+export function sculptLips(points: Float32Array, p: PersonParams) {
+  const upper = (p.upperLip-50)/50, lower = (p.lowerLip-50)/50;
+  const bow = (p.cupidBow-50)/50, depth = (p.lipDepth-50)/50, corners = (p.mouthCorners-50)/50;
+  if (!upper && !lower && !bow && !depth && !corners) return;
+  // Same inner rim vertices as the dental surface in the portrait renderer.
+  const seam = (points[474*3+1] + points[493*3+1]) / 2;
+  const width = 1 + .18 * (p.mouthWidth-50)/50;
+  for (let i=0; i<points.length; i+=3) {
+    const x = Math.abs(points[i])/width, y = points[i+1]-seam, z = points[i+2];
+    const h = Math.abs(y);
+    if (x >= .038 || h >= .024 || z <= .058) continue;
+    const face = smooth(.058,.083,z) * (1-smooth(.022,.038,x));
+    const pad = face * (1-smooth(.010,.024,x)) * (1-smooth(.009,.021,h));
+    const size = y > 0 ? upper : lower;
+    const peaks = smooth(0,.006,x) * (1-smooth(.006,.014,x));
+    const contour = bow * (.0017*peaks - .0013*(1-smooth(0,.006,x)));
+    const corner = face * smooth(.008,.023,x) * (1-smooth(.004,.020,h));
+    points[i+1] += .0035*corners*corner + pad * (
+      .44*size*Math.sign(y)*Math.min(.009,Math.max(0,h-.0015)) + contour*smooth(.002,.008,y));
+    points[i+2] += pad * (.0045*depth + .0014*size*smooth(.0015,.006,h));
+  }
+}
+
 export function sculptProfile(points: Float32Array, p: PersonParams) {
   const ridge = (p.ridge - 50) / 50, bridge = (p.bridge - 50) / 50, angle = (p.jawAngle - 50) / 50;
   if (!ridge && !bridge && !angle) return;

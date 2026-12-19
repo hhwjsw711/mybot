@@ -97,7 +97,7 @@ console.log("Aligned and estimated speech poses, transitions, pauses and release
 for (const preset of Object.values(portraits)) {
   const person = { ...defaultPerson(), ...preset };
   assert.deepEqual(decodePerson(encodePerson(person)), person);
-  for (const firstMissing of ["stubble", "beard", "lipGloss"]) {
+  for (const firstMissing of ["stubble", "beard", "lipGloss", "upperLip"]) {
     const offset = P_KEYS.indexOf(firstMissing);
     const old = Buffer.from(encodePerson(person), "base64url").subarray(0,offset+1);
     const known = Object.fromEntries(P_KEYS.slice(0,offset).map(k => [k,person[k]]));

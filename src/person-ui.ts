@@ -1,7 +1,7 @@
 // 1.25.0 Person creator (Wayne, pt53u): category tabs, sliders, swatches and choices on a Liquid Glass sheet. Live preview, no Apply.
 // Randomize (with Undo), Reset (tap twice), 3 saved looks in localStorage, a share link (base64url in the URL hash), and one-tap
 // camera focus (Full, Face, Eyes, Mouth). On a phone it is a bottom sheet and the avatar is framed in the space above it.
-import type { BroskiScene } from "./engine";
+import type { BroskiScene, MouthView } from "./engine";
 import { toast } from "./modes";
 import * as P from "./person-params";
 import type { PKey, PersonParams } from "./person-params";
@@ -32,12 +32,17 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
     { t: "swatch", k: "browColor", label: "Color", colors: ["", ...P.HAIR], names: ["Match hair", ...P.HAIR_NAMES], none: "Match hair" },
     { t: "slider", k: "browThick", label: "Thickness" }, { t: "slider", k: "browHeight", label: "Height" }] },
   { id: "mouth", label: "Mouth", ctl: [
+    { t: "slider", k: "mouthWidth", label: "Mouth width" }, { t: "slider", k: "lips", label: "Lip fullness" },
+    { t: "slider", k: "upperLip", label: "Upper lip", ends: ["Thin", "Full"] },
+    { t: "slider", k: "lowerLip", label: "Lower lip", ends: ["Thin", "Full"] },
+    { t: "slider", k: "cupidBow", label: "Cupid’s bow", ends: ["Soft", "Defined"] },
+    { t: "slider", k: "lipDepth", label: "Lip projection", ends: ["Back", "Forward"] },
+    { t: "slider", k: "mouthCorners", label: "Mouth corners", ends: ["Down", "Up"] },
+    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
+    { t: "slider", k: "lipGloss", label: "Lip gloss" },
     { t: "choice", k: "smile", label: "Smile", names: ["Closed", "Natural", "Broad"] },
     { t: "slider", k: "enamel", label: "Teeth brightness" },
     { t: "choice", k: "speech", label: "Speaking style", names: ["Soft", "Natural", "Expressive"] },
-    { t: "slider", k: "mouthWidth", label: "Mouth width" }, { t: "slider", k: "lips", label: "Lips" },
-    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
-    { t: "slider", k: "lipGloss", label: "Lip gloss" },
     { t: "slider", k: "noseSize", label: "Nose size" }, { t: "slider", k: "noseWidth", label: "Nose width" }] },
   { id: "hair", label: "Hair", ctl: [
     { t: "choice", k: "hair", label: "Style", names: P.HAIR_STYLES },
@@ -58,7 +63,7 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
     { t: "slider", k: "shoulders", label: "Size" },
     { t: "swatch", k: "shirt", label: "Shirt", colors: P.SHIRT, names: P.SHIRT_NAMES }] },
 ];
-const SHAPE = new Set<PKey>(["head", "width", "length", "jaw", "chin", "cheeks", "ears", "stylize", "eyeSize", "eyeSpacing", "noseSize", "noseWidth", "mouthWidth", "lips", "age", "shoulders", "ridge", "bridge", "jawAngle"]);
+const SHAPE = new Set<PKey>(["head", "width", "length", "jaw", "chin", "cheeks", "ears", "stylize", "eyeSize", "eyeSpacing", "noseSize", "noseWidth", "mouthWidth", "lips", "upperLip", "lowerLip", "cupidBow", "lipDepth", "mouthCorners", "age", "shoulders", "ridge", "bridge", "jawAngle"]);
 const K_CUR = "broski-person", K_SLOTS = "broski-person-slots";
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FACE_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 40c1-7 6-10.5 13-10.5S32 33 33 40Z" fill="#79aee0"/><path d="M16.6 27.5h6.8v4.2c-1 1.3-5.8 1.3-6.8 0Z" fill="#d79a72"/><ellipse cx="20" cy="17.5" rx="9.6" ry="11" fill="#e8b48f"/><ellipse cx="16.3" cy="18" rx="1.9" ry="2.3" fill="#2a1d17"/><ellipse cx="23.7" cy="18" rx="1.9" ry="2.3" fill="#2a1d17"/><circle cx="16.9" cy="17.2" r=".7" fill="#fff"/><circle cx="24.3" cy="17.2" r=".7" fill="#fff"/></svg>';
@@ -147,7 +152,30 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.textContent = label; b.dataset.focus = id;
     b.addEventListener("click", () => { scene.focus(scene.focusId === id ? "full" : id); syncFocus(); }); focusEl.appendChild(b); focusBtns.set(id, b);
   }
-  function syncFocus(): void { for (const [id, b] of focusBtns) { const on = scene.focusId === id; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } }
+  const mouthViews = document.createElement("div");
+  mouthViews.className = "pc-focus pc-angles";
+  mouthViews.setAttribute("role", "group");
+  mouthViews.setAttribute("aria-label", "Mouth view");
+  const angles: [MouthView, string][] = [["front","Front"],["detail","Detail"],["left","Left"],["right","Right"]];
+  for (const [id,label] of angles) {
+    const button = document.createElement("button");
+    button.type = "button"; button.dataset.angle = id; button.textContent = label;
+    button.onclick = () => {
+      scene.focus(scene.focusId === "mouth" && scene.mouthView === id ? "full" : "mouth", id);
+      syncFocus();
+    };
+    mouthViews.append(button);
+  }
+  function syncFocus(): void {
+    for (const [id, b] of focusBtns) {
+      const on = scene.focusId === id;
+      b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
+    }
+    for (const b of mouthViews.querySelectorAll("button")) {
+      const on = scene.focusId === "mouth" && scene.mouthView === b.dataset.angle;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+    }
+  }
   document.getElementById("view")?.addEventListener("broski-viewreset", () => { syncFocus(); });
 
   function selectTab(id: string): void {
@@ -204,7 +232,15 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   }
   function renderPane(): void {
     for (const [id, b] of tabBtns) { const on = id === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
-    const t = TABS.find((x) => x.id === tab)!; const keep = pane.dataset.tab === tab ? pane.scrollTop : 0; pane.innerHTML = ""; pane.dataset.tab = tab;
+    const t = TABS.find((x) => x.id === tab)!;
+    pane.replaceChildren(); pane.dataset.tab = tab;
+    if (tab === "mouth") {
+      const label = document.createElement("div");
+      label.className = "pc-lab"; label.textContent = "Mouth view";
+      const row = document.createElement("div"); row.className = "pc-row";
+      row.append(label, mouthViews); pane.append(row);
+      syncFocus();
+    }
     for (const c of t.ctl) {
       const row = document.createElement("div"); row.className = "pc-row pc-" + c.t; row.dataset.key = c.k;
       const lab = document.createElement("div"); lab.className = "pc-lab"; lab.textContent = c.label; row.appendChild(lab);
@@ -270,7 +306,6 @@ export function initPerson(scene: BroskiScene): PersonDebug {
       pane.appendChild(row); syncRow(row, c.k);
     }
     pane.appendChild(slotsEl);   // saved looks sit at the end of every tab, so the sliders get the room on a phone
-    pane.scrollTop = keep;
   }
   function syncRow(row: HTMLElement, k: PKey): void {
     const reason = unavailable(k);

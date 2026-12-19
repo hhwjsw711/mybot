@@ -6,7 +6,7 @@ import { createAlloyBody } from "./alloy-body";
 // face state (jaw, blink, smile, brow) runs as GPU morph attributes every frame; hair and lash cards are rebuilt from the morphed mesh.
 import { hairMotion, hairShade, looseHair, type HairCard as CardFn } from "./person-hair";
 import { browAtlas, eyeAim, followLid } from "./person-eyes";
-import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptProfile, strandRoots } from "./person-groom";
+import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptLips, sculptProfile, strandRoots } from "./person-groom";
 import { MOUTH_CENTER, sealMouth } from "./person-mouth";
 import { SKIN_VS, SKIN_FS, HAIR_VS, HAIR_FS, EYE_VS, EYE_FS } from "./person-real-shaders";
 import type { PersonParams } from "./person-params";
@@ -668,6 +668,7 @@ function buildCards(hat: number) {
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
     sculptProfile(pos, p);
     if (alloy) shapeAlloy(pos);
+    else sculptLips(pos, p);
     // Round the open ends of the source bust before recomputing normals.
     // Side views otherwise expose the inside of each cut sleeve.
     for (let i=0; i<pos.length; i+=3) {

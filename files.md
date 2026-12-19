@@ -2,6 +2,10 @@
 
 ## src/
 
+- `person-params.ts` stores lip settings and supplies neutral values for earlier portrait links.
+- `person-groom.ts` shapes the lips around the closed seam.
+- `person-real.ts` applies the shape before smoothing the mesh and animating speech.
+
 - [Playful Emote moods](prds/playful-emotes.md) covers poses in `engine.ts`, controls in `main.ts` and `studio.css`, and checks in `scripts/mood-poses.mjs` and `scripts/emote-release-test.mjs`.
 
 - `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
@@ -10,10 +14,10 @@
 - `studio.ts` manages the dock, panel, mobile sheet and transitions between tools.
 - `modes.ts` turns off incompatible tools when another activity takes over.
 - `studio.css` gives an open control tray room above the dock.
-- `style.css` keeps mobile Emote and Move accessible while Scope is active.
+- `style.css` keeps Edit People in the main panel scroller and mobile controls accessible during Scope.
 - `panel.ts` handles manual control availability and material inspection.
 - `portrait-light.ts` stops a moving studio light when the user leaves Look or inspects materials.
-- `person-ui.ts` shows when the silent speech preview is active and lets the user stop it.
+- `person-ui.ts` offers four mouth views, lip editing and silent speech playback.
 - `visi-ui.ts` applies shared zoom once and manages speech accent previews and activity recovery.
 - `visi/render.ts` reports and cancels queued and active speech accents.
 - `emote.ts` restores the mood saved when Type opened.
@@ -25,8 +29,10 @@
 
 ## scripts/
 
+- `lip-views-test.mjs` checks mouth angles, speech, saved slots and share links on two screen sizes.
+
 - `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles.
-- `emote-release-test.mjs` checks manual moods, People crops and camera recovery.
+- `emote-release-test.mjs` checks panel scrolling, manual moods, People crops and camera recovery.
 
 - `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
 - `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
@@ -37,6 +43,10 @@
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
 
 ## prds/
+
+- `lip-shape.md` covers the reference images, saved lip shapes and temporary mouth views.
+
+- `panel-scroll.md` describes how to check scrolling in Edit People.
 
 - `close-zoom.md` defines close-up framing and recovery checks.
 

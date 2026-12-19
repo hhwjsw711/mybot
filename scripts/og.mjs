@@ -37,7 +37,7 @@ async function render(person) {
   scene.setPerson(person);
   scene.setHeadRegion(null);
   scene.bgOn = true;
-  const font = new FontFace("Bricolage", "url(/fonts/bricolage.woff2)", { weight: "400 800" });
+  const font = new FontFace("Figtree", "url(/fonts/figtree.woff2)", { weight: "300 900" });
   document.fonts.add(await font.load());
 
   const canvas = document.createElement("canvas");
@@ -47,10 +47,10 @@ async function render(person) {
   ctx.fillStyle = "#fbfbf6";
   ctx.fillRect(0, 0, 1200, 630);
   ctx.fillStyle = "#1b1c18";
-  ctx.font = "800 115px Bricolage";
+  ctx.font = "800 115px Figtree";
   ctx.letterSpacing = "-5px";
   ctx.fillText("Avatar", 52, 289);
-  ctx.font = "500 36px Bricolage";
+  ctx.font = "500 36px Figtree";
   ctx.letterSpacing = "-1px";
   ctx.fillText("Eight 3D styles.", 60, 363);
   ctx.fillText("Your expressions.", 60, 405);

@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 18:10 UTC Replaced Bricolage Grotesque with Figtree locally. Checked the dock, panel, More menu and About in desktop Chrome and a 390 px frame. No label is clipped and all text except code uses the new font. public/og.png still shows the old font until it is regenerated.
 - [x] 2026-12-19 18:00 UTC Built the [About modal](prds/about-modal.md) locally. One modal holds the guide, sharing, costs, credits and sources. Removed the sections below the stage and the three duplicate credit lists. Checked the desktop info button, Panel → Settings, More on a phone-sized frame, section jumps and the #share and #costs links in Chrome. Not committed or deployed.
 - [x] 2026-12-19 07:59 UTC Published [Talk cancellation](prds/talk-shortcut.md) from 4ff9cd2 in static release a4a8f42e. All 33 files and 19 entry URLs matched the verified build. Chrome checked default scrolling, the optional shortcut and audio track release with a silent stream.
 - [x] 2026-12-19 07:57 UTC Fixed [Talk cancellation](prds/talk-shortcut.md) after focus loss, Escape, overlapping inputs and slide cancellation at the time limit. All 647 desktop and phone-layout checks passed across voice, controls and avatars.

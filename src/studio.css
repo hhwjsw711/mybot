@@ -1,9 +1,10 @@
 @import "./style.css" layer(components);
 
+/* Figtree: open letterforms that stay legible at 13px in the dock and in long About text. */
 @font-face {
-  font-family: "Bricolage Grotesque";
-  src: url(/fonts/bricolage.woff2) format("woff2");
-  font-weight: 400 800;
+  font-family: "Figtree";
+  src: url(/fonts/figtree.woff2) format("woff2");
+  font-weight: 300 900;
   font-display: swap;
 }
 :root {
@@ -20,7 +21,7 @@
 body {
   --shift:0px;
   --lower:calc(112px + var(--safe-b));
-  font:400 15px/1.3 "Bricolage Grotesque",system-ui,sans-serif;
+  font:400 15px/1.3 "Figtree",system-ui,sans-serif;
   letter-spacing:-.005em;
 }
 #panel,#hud,#bgopts,#livebar,#demobar,#emote,#recorder {
@@ -138,7 +139,7 @@ body.fit-page:not(.typing) {
 }
 #hud #acttray {width:min(732px,calc(100% - 28px))}
 .pophead,.panel-head {display:flex; align-items:center; gap:12px}
-#panel h2,#hud h2,#hud h3 {font:700 15px/1.25 "Bricolage Grotesque",system-ui,sans-serif; color:inherit; text-transform:none; letter-spacing:inherit; margin:20px 0 10px}
+#panel h2,#hud h2,#hud h3 {font:700 15px/1.25 "Figtree",system-ui,sans-serif; color:inherit; text-transform:none; letter-spacing:inherit; margin:20px 0 10px}
 #panel .panel-head h2,#hud h2 {font-size:20px;margin:0}
 .pophead span,#peek span {font-size:13px;color:var(--mut)}
 #hud .pophead button,#panel .panel-head #panelclose {margin-left:auto; width:44px; height:44px; margin-block:-7px}
@@ -342,13 +343,13 @@ body:not(.chat-on) #liverow,#campreview .cp-dot,#liveicon,#statecap,#livephase::
 #scope,#reports {
   --sc-bg:var(--paper); --sc-bg2:var(--fill); --sc-fg:var(--ink); --sc-mut:#575f4d; --sc-acc:#496e12;
   max-height:calc(100svh - var(--lower) - 74px);z-index:3;background:var(--paper);
-  box-shadow:var(--float);font:400 13px/1.35 "Bricolage Grotesque",system-ui,sans-serif;
+  box-shadow:var(--float);font:400 13px/1.35 "Figtree",system-ui,sans-serif;
 }
 #sc-status {background:#1b1c18db;color:var(--paper)}
 .sc-grab {touch-action:none}
 #clip,#emote {
   --bg:var(--paper);--fg:var(--ink);--hud-bg:var(--fill);--hud-fg:var(--ink);--hud-mut:#58604b;--hud-line:transparent;
-  color-scheme:light;color:var(--ink);font:400 15px/1.35 "Bricolage Grotesque",system-ui,sans-serif;
+  color-scheme:light;color:var(--ink);font:400 15px/1.35 "Figtree",system-ui,sans-serif;
 }
 #clip button,#clip a,#emote .em-btn {font:inherit;border-radius:14px;box-shadow:none}
 #clip textarea,#em-input {background:var(--fill);color:var(--ink);font:inherit}
@@ -718,7 +719,7 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
   box-sizing:border-box; margin:auto; padding:0; border:0; overflow:hidden;
   width:min(1000px,calc(100vw - 48px)); height:min(840px,calc(100dvh - 48px)); max-width:none; max-height:none;
   border-radius:24px; background:var(--paper); color:var(--ink); color-scheme:light; box-shadow:var(--float);
-  font:400 16px/1.6 "Bricolage Grotesque",system-ui,sans-serif; letter-spacing:0;
+  font:400 16px/1.6 "Figtree",system-ui,sans-serif; letter-spacing:0;
 }
 #about[open] {display:grid; grid-template:auto minmax(0,1fr) / 228px minmax(0,1fr)}
 #about::backdrop {background:#11151b73}
@@ -735,9 +736,9 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
 .ab-body {overflow:auto; overscroll-behavior:contain; padding:8px 40px 48px; overflow-wrap:anywhere; outline:0; scroll-behavior:auto}
 .ab-body > section {max-width:66ch; padding-top:24px; scroll-margin-top:0}
 .ab-body > section + section {margin-top:28px; border-top:1px solid var(--line)}
-.ab-body h1 {font:700 30px/1.15 "Bricolage Grotesque",system-ui,sans-serif; letter-spacing:-.02em; margin:0 0 14px}
-.ab-body h2 {font:700 22px/1.2 "Bricolage Grotesque",system-ui,sans-serif; letter-spacing:-.01em; text-transform:none; color:inherit; margin:0 0 12px}
-.ab-body h3 {font:700 16px/1.3 "Bricolage Grotesque",system-ui,sans-serif; letter-spacing:0; text-transform:none; color:inherit; margin:26px 0 8px}
+.ab-body h1 {font:700 30px/1.15 "Figtree",system-ui,sans-serif; letter-spacing:-.02em; margin:0 0 14px}
+.ab-body h2 {font:700 22px/1.2 "Figtree",system-ui,sans-serif; letter-spacing:-.01em; text-transform:none; color:inherit; margin:0 0 12px}
+.ab-body h3 {font:700 16px/1.3 "Figtree",system-ui,sans-serif; letter-spacing:0; text-transform:none; color:inherit; margin:26px 0 8px}
 .ab-body p {margin:0 0 14px}
 .ab-body :is(ul,ol) {margin:0 0 14px; padding-left:22px}
 .ab-body li {margin:8px 0}

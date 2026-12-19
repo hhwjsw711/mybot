@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 9d671631] - 2026-12-18
+
 ### Added
 
 - Choose Bashful, Flirty or Smitten in Emote. Tap again to return to neutral. Automatic mood detection skips these expressions.

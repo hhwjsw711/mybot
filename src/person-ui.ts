@@ -32,14 +32,15 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
     { t: "swatch", k: "browColor", label: "Color", colors: ["", ...P.HAIR], names: ["Match hair", ...P.HAIR_NAMES], none: "Match hair" },
     { t: "slider", k: "browThick", label: "Thickness" }, { t: "slider", k: "browHeight", label: "Height" }] },
   { id: "mouth", label: "Mouth", ctl: [
+    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
+    { t: "slider", k: "lipCoverage", label: "Lipstick coverage", ends: ["Sheer", "Full"] },
+    { t: "slider", k: "lipGloss", label: "Lip gloss", ends: ["Matte", "Glossy"] },
     { t: "slider", k: "mouthWidth", label: "Mouth width" }, { t: "slider", k: "lips", label: "Lip fullness" },
     { t: "slider", k: "upperLip", label: "Upper lip", ends: ["Thin", "Full"] },
     { t: "slider", k: "lowerLip", label: "Lower lip", ends: ["Thin", "Full"] },
     { t: "slider", k: "cupidBow", label: "Cupid’s bow", ends: ["Soft", "Defined"] },
     { t: "slider", k: "lipDepth", label: "Lip projection", ends: ["Back", "Forward"] },
     { t: "slider", k: "mouthCorners", label: "Mouth corners", ends: ["Down", "Up"] },
-    { t: "swatch", k: "lipColor", label: "Lip color", colors: P.LIPS, names: P.LIP_NAMES, none: "Natural" },
-    { t: "slider", k: "lipGloss", label: "Lip gloss" },
     { t: "choice", k: "smile", label: "Smile", names: ["Closed", "Natural", "Broad"] },
     { t: "slider", k: "enamel", label: "Teeth brightness" },
     { t: "choice", k: "speech", label: "Speaking style", names: ["Soft", "Natural", "Expressive"] },
@@ -204,6 +205,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   });
 
   function unavailable(key: PKey): string {
+    if (key === "lipCoverage" && !cur.lipColor) return "Pick a shade";
     if (key === "hatTurn" && cur.hat !== 1) return "Baseball cap only";
     if (key === "hatColor" && !cur.hat) return "Choose a hat first";
     if ((key === "frame" || key === "tint") && !cur.glasses) return "Choose glasses first";
@@ -247,7 +249,15 @@ export function initPerson(scene: BroskiScene): PersonDebug {
       if (c.t === "slider") {
         const out = document.createElement("output"); lab.appendChild(out);
         const inp = document.createElement("input"); inp.type = "range"; inp.min = String(P.pMin(c.k)); inp.max = String(P.pMax(c.k)); inp.value = String(cur[c.k]); inp.setAttribute("aria-label", c.label);
-        const show = (): void => { const v = cur[c.k]; out.textContent = c.k === "age" ? String(v) : c.ends ? (v < 34 ? c.ends[0] : v > 66 ? c.ends[1] : "Middle") + " " + v : String(v); };
+        const show = (): void => {
+          const v = cur[c.k];
+          if (c.k === "lipCoverage" || c.k === "lipGloss") {
+            out.textContent = v + "%";
+            inp.setAttribute("aria-valuetext", out.textContent);
+          } else {
+            out.textContent = c.k !== "age" && c.ends ? (v < 34 ? c.ends[0] : v > 66 ? c.ends[1] : "Middle") + " " + v : String(v);
+          }
+        };
         show();
         inp.addEventListener("input", () => { apply({ ...cur, [c.k]: +inp.value }, c.k, true); show(); });
         inp.addEventListener("change", () => {
@@ -265,9 +275,15 @@ export function initPerson(scene: BroskiScene): PersonDebug {
           const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.dataset.v = String(i);
           b.setAttribute("aria-label", c.names[i]); b.title = c.names[i];
           if (col) b.style.setProperty("--c", col); else b.classList.add("none");
-          b.innerHTML = col ? CHECK : '<span class="pc-x">' + (c.none === "Match hair" ? "Hair" : c.none === "Natural" ? "Auto" : "Off") + "</span>" + CHECK;
+          b.innerHTML = col ? CHECK : '<span class="pc-x">' + (c.none === "Match hair" ? "Hair" : c.none === "Natural" ? "Bare" : "Off") + "</span>" + CHECK;
           if (col && lum(col) > 0.72) b.classList.add("light");
-          b.addEventListener("click", () => { apply({ ...cur, [c.k]: i }, c.k, false); syncRow(row, c.k); renderSlots(); });
+          b.addEventListener("click", () => {
+            apply({ ...cur, [c.k]: i }, c.k, false);
+            syncRow(row, c.k);
+            // Keep focus and scroll position while comparing shades.
+            if (c.k === "lipColor") syncRow($('[data-key="lipCoverage"]'), "lipCoverage");
+            renderSlots();
+          });
           g.appendChild(b);
         });
         row.appendChild(g);
@@ -309,11 +325,18 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   }
   function syncRow(row: HTMLElement, k: PKey): void {
     const reason = unavailable(k);
+    if (k === "lipColor") {
+      const lab = row.querySelector(".pc-lab")!;
+      const shade = lab.querySelector("output") ?? document.createElement("output");
+      shade.textContent = P.LIP_NAMES[cur.lipColor];
+      lab.append(shade);
+    }
+    row.classList.toggle("pc-inactive", !!reason);
+    row.querySelector(".pc-lab small")?.remove();
+    for (const ctl of row.querySelectorAll<HTMLInputElement|HTMLButtonElement>("input, button")) ctl.disabled = !!reason;
     if (reason) {
       const note = document.createElement("small"); note.textContent = reason;
       row.querySelector(".pc-lab")!.append(note);
-      row.classList.add("pc-inactive");
-      for (const ctl of row.querySelectorAll<HTMLInputElement|HTMLButtonElement>("input, button")) ctl.disabled = true;
     }
     for (const b of row.querySelectorAll<HTMLButtonElement>("[data-v]")) { const on = !reason && +b.dataset.v! === cur[k]; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }
     const inp = row.querySelector<HTMLInputElement>("input[type=range]"); if (inp && +inp.value !== cur[k]) { inp.value = String(cur[k]); inp.dispatchEvent(new Event("person-sync")); }

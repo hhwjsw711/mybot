@@ -3,7 +3,7 @@
 type Point = number[];
 export type HairCard = (points: Point[], sides: Point[], widths: number[], seed: number, layer: number) => void;
 type PortraitCut = "cascade" | "pixie" | "tucked" | "lowpony";
-type Cut = "bob" | "long" | "waves" | "shag" | "swept" | PortraitCut;
+type Cut = "bob" | "fringe" | "long" | "waves" | "shag" | "swept" | PortraitCut;
 const { sin, cos, PI } = Math;
 function ease(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -68,6 +68,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
       shapeBob(path, layer, angle, phase, pair, fringe);
       if (fringe) width *= layer > .6 ? .76 : 1.03;
     }
+    const bangs = layer === 1.43; // Separate from the short translucent hairline fibres.
     const points = spline(path, wave && !fringe ? 4 : 3);
     const drift = random()*2*PI, wisp = width < 2;
     const sides: Point[] = [], widths: number[] = [];
@@ -75,19 +76,19 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
     // Two neighbouring ribbons share a smaller turn within the lock.
     // Keep their roots still and let the individual tips separate.
     const twist = phase*1.93 + pair*2.4;
-    const spread = (portrait ? 1.4 : fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
+    const spread = bangs ? .35 : (portrait ? 1.4 : fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
     for (let k = 0; k < points.length; k++) {
       const p = points[k], t = k / (points.length - 1);
       const fall = swept ? ease(.34, .65, t) : ease(0.17, 0.61, t);
       const turn = (swept ? 13.6 : wave ? 19.7 : 9)*t + phase + 1.35*sin(phase)*t;
       const curl = fringe ? 0 : fall*lateral*(sin(turn)+0.11*sin(turn*2+phase));
       const arc = spread*fall*(.42+.58*t);
-      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8);
+      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (bangs ? 1.25 : wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8);
       const depth = fringe ? 0 : fall*(portrait ? .75 : wave ? 6 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
       p[0] = (p[0] + (curl + bend)*cos(angle) + depth*sin(angle)) * sx;
       p[1] *= sy;
       p[2] = (p[2] - (curl + bend)*sin(angle) + depth*cos(angle)) * sz;
-      const taper = ease(fringe ? 0.39 : (bob ? 0.76 : 0.87)-0.09*layer, 1, t);
+      const taper = ease(bangs ? .58 : fringe ? 0.39 : (bob ? 0.76 : 0.87)-0.09*layer, 1, t);
       widths.push(width * 0.001 * (0.61 + 0.39 * ease(0, 0.27, t)) * (1 - taper * (fringe || layer > 0.6 ? 0.95 : 0.59)));
     }
     for (let k = 0; k < points.length; k++) {
@@ -117,6 +118,55 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
     emit(points, sides, widths, random(), layer);
   }
 
+  // The roots meet along a slightly irregular part. Sweep the wisps in
+  // small bunches, with uneven gaps and longer sides outside the eyes.
+  const parted = cut === "fringe";
+  const partX = (z: number) => -6 + .035*z + .82*sin(z*.12);
+  if (parted) {
+    for (const side of [-1, 1]) for (let g = 0; g < 14; g++) {
+      const f = (g + .5 + .78*jitter()) / 14;
+      const sweep = ease(.76, 1, f);
+      const phase = 17*f + side;
+      const tip = 31 + 8*sin(PI*f) - 28*sweep + 10*jitter();
+      const center = side*(49*f + 20*sweep) - 3 + 3*sin(phase);
+      const curve = 6*sin(phase*.57) + 4*jitter();
+      for (let i = 0; i < 6; i++) {
+        const x = center + 6*jitter();
+        const z = 103 - 18*f*f + 3*jitter();
+        const start = partX(54)+side*(1+3*f)+3*jitter();
+        const bend = curve + 1.7*jitter();
+        ribbon([
+          [start,141+4*jitter(),54],
+          [start*.83+x*.17+bend*.35,128+6*jitter(),z-17],
+          [start*.54+x*.46+bend*.55,103,z-4],
+          [start*.34+x*.66+bend,80,z+2],
+          [x*.84+bend,57-13*sweep,z+3],
+          [x+side*4*sweep,tip+8*jitter(),z+2-5*sweep],
+        ], (i < 2 ? .79 : .36)*(1+.44*jitter()), 1.43, side*f*.58, phase, i, true);
+      }
+    }
+
+    // A sparse second bank leaves the crown at oblique angles. Its tips
+    // bridge the transition between the short bangs and the long sections.
+    for (const side of [-1, 1]) for (let g=0; g<9; g++) {
+      const f = g/8, z = 58-24*f, x = partX(z);
+      const phase = side*8*f, sweep = 3*sin(phase*2);
+      for (let i=0; i<5; i++) {
+        const a = f + .07*jitter(), lift = 4*jitter();
+        const across = (mm: number) => x+side*mm+sweep+2*jitter();
+        ribbon([
+          [x+side*(1+jitter()),148-.003*z*z,z],
+          [across(2+8*a),141+9*a+lift,75-23*a],
+          [across(6+23*a),121+12*a,96-14*a+lift],
+          [across(12+39*a),92+9*a,106-19*a+lift],
+          [across(19+48*a),70+5*a,106-27*a+lift],
+          [across(31+48*a),44,101-37*a+lift],
+          [across(38+49*a),36-33*a+11*jitter(),94-43*a+lift],
+        ], (i===0 ? 2.7 : .74)*(1+.48*jitter()), i===0 ? .88 : 1.15, side*a*.65, phase, i, true);
+      }
+    }
+  }
+
   if (portrait) return portraitGuides(cut, random, ribbon);
 
   for (const sign of [-1,1]) {
@@ -139,9 +189,10 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
           const bundle = (layer ? 0.59 : 0.17)*(center-a);
           const angle = a + bundle + (layer ? 0.045 : 0.019)*sin(phase);
           const x = sin(angle)*sign, back = cos(angle);
-          const lift = arch - f*f*8 + 1.7*jitter();
+          const lift = arch - f*f*8 + 1.7*jitter() - (!bob && layer === 3 ? 3 : 0);
           const temple = sign*(1-ease(base,1.49,a))*8;
-          const part = (swept ? 16 : -6) + 2*sin(2*a) + jitter()*3 - sign*2;
+          const part = !bob ? partX(79*v)+sign*(.7+.48*layer)+1.6*jitter()
+            : (swept ? 16 : -6) + 2*sin(2*a) + jitter()*3 - sign*2;
           const z = 79*v, rootY = 151 + lift*0.46 - z*z*0.0047 + jitter()*1.1;
           const path = [
             [part, rootY, z],
@@ -151,6 +202,25 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
             [u*(84+lift)+temple, 47, v*(105+lift)],
             [x*(87+lift)+temple, 6+4*crest, back*(107+lift)-1],
           ];
+          if (!bob) {
+            // Rise out of the part on each side before wrapping the skull.
+            path[0][1] -= .6 + .13*lift;
+            // Let flyaways graze the supporting layer at the silhouette.
+            const halo = layer === 3 ? 2.7 : 0;
+            path[1][1] += 1.4*crest - 2 - halo;
+            path[2][1] -= halo;
+            if (parted) path.splice(1, 0, [part+sign*(6+.28*lift), rootY+1+.11*lift-halo, z*1.04]);
+          }
+          if (parted) {
+            // Carry the temple's sweep into the first long sections so
+            // the tips do not cut across a vertical wall of hair.
+            const curve = 1-ease(base,1.36,center);
+            path[3][0] -= sign*curve*10;
+            path[4][0] -= sign*curve*13;
+            path[4][2] += curve*6;
+            path[5][0] -= sign*curve*6;
+            path[5][2] += curve*3;
+          }
           if (bob) {
             // Graduated at the nape, with longer sections framing the jaw.
             const cutY = swept ? -77-21*ease(.85,2.1,center) : -98 + 31*ease(0.71,2.92,center);
@@ -160,20 +230,29 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
               [x*(82+lift), end+20, back*(99+lift)+2],
               [x*(79+lift-tuck), end, back*(97+lift-tuck)+2]);
           } else {
-            const fore = center < 1.43;
+            // Around the ear, keep the locks together until they reach
+            // the shoulder. A single part at the jaw leaves a rigid wedge
+            // of exposed neck and snaps the entire edge on a head turn.
+            const sideFall = ease(.97,1.38,center)*(1-ease(1.55,2.02,center));
+            const fore = center < 1.43 + .084*sin(phase*2.4)+.024*f;
             const h = (wave ? -257 : -278) + cutOffset + 17*jitter() + 4*layer + (fore ? 34*ease(1.21,0.66,center) : 25*sin(center));
             const endZ = fore ? 57 + lift + 14*v : -110 - lift + 18*x*x;
-            const out = x*(88+lift), flick = sign*(5+9*crest);
-            const chest = fore ? sign*(44 + 66*ease(0.68,1.48,angle) + lift) : out*1.08;
-            path.push([out, -42+10*crest, back*(106+lift)+0.18*(endZ-back*108)],
-              [out*1.04, -91+12*crest, endZ*0.7+back*14],
+            const out = x*(88+lift), flick = sign*(5+(parted ? 5 : 9)*crest);
+            // Keep a finer, more even fan across the chest, with the
+            // outer tips drifting back into the body of the haircut.
+            const fan = parted ? .32*ease(.68,1.48,angle)+.68*(a-.68)/.8 : ease(.68,1.48,angle);
+            const chest = fore ? sign*(44 + 66*fan + lift) : out*1.08;
+            const drape = sideFall*(.45+.27*sin(phase*3.1)+.09*f);
+            const neckZ = endZ*.7+back*14;
+            path.push([out, -42+10*crest, back*(106+lift)+.18*(endZ-back*108)*(1-.72*sideFall)],
+              [out*(1.04+.08*drape), -91+12*crest, neckZ+(back*110-neckZ)*drape],
               [(out+chest)*0.53+flick*0.55, -143+10*crest, endZ],
               [chest+flick, (h-143)*0.5, endZ+6*sin(phase)],
               [chest*0.98+flick*0.48, h, endZ-4+6*crest]);
           }
           // Keep the dense core. Split the surface into narrower, irregular
           // locks so overlapping ends don't read as the edge of a sheet.
-          const width = [15.7,9.1,3.7,.72][layer]*(1+(.28+.11*layer)*jitter());
+          const width = (bob ? [15.7,9.1,3.7,.72] : [15.7,8.2,3.15,.64])[layer]*(1+(.28+.11*layer)*jitter());
           ribbon(path, width, [0,0.45,0.87,1.2][layer], a*sign, phase, Math.floor(i/2));
         }
       }
@@ -206,6 +285,26 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
             [sign*(74+drift),-12+20*f,67+h-25*f],
             [sign*(91+drift),-51+24*f,57+h-42*f],
             [sign*(82+drift),-77+34*f+8*jitter(),43+h-33*f]);
+        } else if (parted) {
+          // Spread the temple locks in depth. Tuck the right side back,
+          // keeping shorter sections free to hang in front of the cheek.
+          const rootZ = 51-28*f+3*jitter();
+          const rootX = partX(rootZ)+sign*(.6+1.7*f)+1.7*jitter();
+          const tuck = sign > 0 ? 6 : 0;
+          const loose = (1-ease(.015,.24,mid))*(wisp ? 1.45 : 1);
+          const bow = (2+2*sin(phase*1.53))*(inner ? .45 : 1);
+          const veil = ease(.17,.87,f)*(inner ? 5 : wisp ? 17 : 13);
+          const tip = end - 32 + 4*sin(phase);
+          const arch = (w: number) => rootX + sign*w;
+          path[0] = [rootX,150-.004*rootZ*rootZ+h*.25,rootZ];
+          path.push([arch(5+13*f-3*loose),139+10*f+h*.5,74-27*f],
+            [arch(13+30*f-8*loose)+drift,116+11*f+h*.6,95+h*.65-19*f],
+            [arch(25+40*f+tuck*.55-10*loose+bow)+drift,84+14*f,104+h-27*f+veil*.28],
+            [arch(44+34*f+tuck-8*loose+bow)+drift,55+8*f,98+h-35*f-tuck+3*loose+veil*.78],
+            [sign*(58+25*f+tuck-8*loose)+drift,26,87+h-41*f-tuck+5*loose+veil],
+            [sign*(69+19*f+tuck-9*loose-bow)+drift,2,81+h-41*f-tuck+6*loose+veil],
+            [sign*(69+22*f+tuck-6*loose-bow)+drift*2,tip*.62,75+h-33*f-tuck+7*loose+veil*.7],
+            [sign*(65+29*f+tuck+3*loose)+drift*2,tip,70+h-28*f-tuck+7*loose]);
         } else if (bob) {
           // The underside of the fringe overlaps the temple. Let the
           // outer fibres split away without opening a stripe of bare skin.
@@ -218,19 +317,46 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
             [at(0.91)+.53*tuck,(end+74-16*length)*0.5,104+h-0.006*x*x],
             [x,end,99+h-0.007*x*x]);
         } else {
-          const part = -6+sign*(f*5+2*jitter());
+          const part = partX(52)+sign*(f*5+2*jitter());
+          const face = 1-ease(.03,.36,mid);
+          const sweep = (wisp ? 1.4 : inner ? .7 : 1)*face;
+          const curve = sign*(3*sin(phase)+2.5*jitter());
+          path[0] = [partX(51-20*f)+sign*(1+f),141+7*f,51-20*f];
           // Fan the inner roots across the gap between the swept fringe
           // and the temple. Keep parting lines narrow in three-quarter view.
           const bridge = ease(.09,.96,f)*(wisp ? .64 : 1);
-          path.push([part+sign*(4+11*bridge),142+.54*h,68-f*19],
-            [part+sign*(6+f*12+23*bridge),110+.58*h+f*11,94+.64*h-25*f],
-            [part+sign*(20+f*20+14*bridge),83+f*24,100+h-22*f],
-            [at(0.89),61+f*15,90+h-34*f],
-            [x+sign*6,27,84+h-36*f],
-            [x+sign*(3+drift),end,79+h-23*f]);
+          path.push([part+sign*(4+11*bridge-4*face),140+.54*h,68-f*19+4*face],
+            [part+sign*(6+f*12+23*bridge-7*face)+curve*.46,110+.58*h+f*11,94+.64*h-25*f+2*face],
+            [part+sign*(20+f*20+14*bridge-9*sweep)+curve,83+f*24,100+h-22*f],
+            [at(.87)-sign*17*sweep+curve,61+f*15,93+h-34*f+6*sweep],
+            [x+sign*(6-15*sweep),27,84+h-36*f+6*sweep],
+            [x+sign*(3+drift-6*sweep),end-46*sweep,79+h-23*f]);
         }
-        const width = shag ? (inner ? 5.6 : 3.1) : bob ? (inner ? 7.6 : 3.25) : 9;
+        const width = !bob && g < 3 ? (inner ? (parted ? 2.6 : 4.5) : 1.2)
+          : parted ? (inner ? 6.2 : 2.8)
+          : shag ? (inner ? 5.6 : 3.1)
+          : bob ? (inner ? 7.6 : 3.25) : (inner ? 8.6 : 4.3);
         ribbon(path,wisp ? 0.72 : width,wisp ? 1.15 : (inner ? 0.32 : 0.85),sign*mid*0.6,phase,Math.floor(i/2),true);
+      }
+    }
+  }
+
+  if (parted) {
+    // Slender, longer locks travel independently over the waves. Some
+    // fall forward at the neck, others settle against the shoulder.
+    for (const side of [-1,1]) for (let g=0; g<6; g++) {
+      const f = g/5, offset = side === 1 ? 4 : 0;
+      for (let i=0; i<3; i++) {
+        const x = (mm: number) => side*(mm+offset+2*jitter());
+        const z = 4*jitter()-18*f, phase=side*(.41+f*4.6);
+        ribbon([
+          [partX(36)+side,145,36], [x(12+10*f),140,75-21*f],
+          [x(31+9*f),108,99+z], [x(45+19*f),72,102+z],
+          [x(56+23*f),36,93+z], [x(66+19*f),-3,87+z],
+          [x(71+15*f),-47,86+z], [x(68+21*f),-91,81+z],
+          [x(62+33*f),-133,87+z], [x(56+43*f),-180,94+z],
+          [x(51+51*f),-228+28*jitter(),93+z],
+        ], i===0 ? 2.7 : i===1 ? .97 : .54, i===0 ? .87 : 1.2, side*.67, phase, i);
       }
     }
   }
@@ -451,8 +577,8 @@ export function hairShade() {
 // Head-local angular lag and a small linear pull when the whole body moves.
 // Integrate once per frame, including when a recording draws a second view.
 export function hairMotion() {
-  const state = { bend: [0,0,0], trail: [0,0,0], shift: [0,0,0] };
-  const speed = [0,0,0], tipSpeed = [0,0,0];
+  const state = { bend: [0,0,0], trail: [0,0,0], swing: [0,0,0], shift: [0,0,0] };
+  const speed = [0,0,0], tipSpeed = [0,0,0], swingSpeed = [0,0,0];
   let previous: Point[] | undefined, lastTime = -1, yaw = 0, pitch = 0;
   const dot = (a: Point,b: Point) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   return (matrix: ArrayLike<number>, time: number, view = { yaw: 0, pitch: 0 }) => {
@@ -469,7 +595,7 @@ export function hairMotion() {
     // Ignore teleports, time jumps and frame gaps after suspending a tab.
     if (!old || dt<=0 || dt>0.12 || Math.hypot(pan,tilt)>0.65 ||
         dot(old[0],x)+dot(old[1],y)+dot(old[2],z)<2.59) {
-      for (const a of [state.bend,state.trail,state.shift,speed,tipSpeed]) a.fill(0);
+      for (const a of [state.bend,state.trail,state.swing,state.shift,speed,tipSpeed,swingSpeed]) a.fill(0);
       return state;
     }
     // A finger drag rotates the view around the model. Treat this as a
@@ -482,9 +608,10 @@ export function hairMotion() {
     ];
     const delta = old[3].map((v,i) => v-center[i]);
     const steps = Math.ceil(dt*120), h = dt/steps;
-    const rate = 0.043/Math.max(dt,0.235*Math.hypot(...turn));
+    const interval = Math.max(dt,0.235*Math.hypot(...turn));
     for (let i=0; i<3; i++) {
-      const target = turn[i]*rate;
+      const angularSpeed = turn[i]/interval;
+      const target = .043*angularSpeed;
       const pull = Math.max(-0.006, Math.min(0.006, dot(delta,previous[i])*0.031/dt));
       for (let j=0; j<steps; j++) {
         // Faster response near the scalp, independent lower-frequency
@@ -493,6 +620,11 @@ export function hairMotion() {
         state.bend[i] += speed[i]*h;
         tipSpeed[i] += (238*(target-state.trail[i])-19.8*tipSpeed[i])*h;
         state.trail[i] += tipSpeed[i]*h;
+        // The pivot of a hanging lock advances with the head. Its free end
+        // carries momentum through stops and reversals like a damped pendulum.
+        state.swing[i] += .68*angularSpeed*h;
+        swingSpeed[i] -= (145*state.swing[i]+12.4*swingSpeed[i])*h;
+        state.swing[i] += swingSpeed[i]*h;
         state.shift[i] += (pull-state.shift[i])*h*16;
       }
     }

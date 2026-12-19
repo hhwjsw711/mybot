@@ -94,10 +94,12 @@ assert.deepEqual(lipsAt(we,.085,1), lipsAt(we,.11,1), "bridge a 20 ms alignment 
 assert.equal(lipsAt([we[0],{...we[1],start:.2}],.12,1), undefined, "keep a real pause");
 assert.ok(Object.values(exampleSpeech(4.1)).every(v => v === 0), "silent preview ends at rest");
 console.log("Aligned and estimated speech poses, transitions, pauses and release passed");
-for (const preset of Object.values(portraits)) {
+for (const [name,preset] of Object.entries(portraits)) {
+  assert.ok(Number.isInteger(preset.lipGloss), name+" has a chosen finish");
+  if (preset.lipColor) assert.ok(Number.isInteger(preset.lipCoverage), name+" has a chosen coverage");
   const person = { ...defaultPerson(), ...preset };
   assert.deepEqual(decodePerson(encodePerson(person)), person);
-  for (const firstMissing of ["stubble", "beard", "lipGloss", "upperLip"]) {
+  for (const firstMissing of ["stubble", "beard", "lipGloss", "upperLip", "lipCoverage"]) {
     const offset = P_KEYS.indexOf(firstMissing);
     const old = Buffer.from(encodePerson(person), "base64url").subarray(0,offset+1);
     const known = Object.fromEntries(P_KEYS.slice(0,offset).map(k => [k,person[k]]));

@@ -5,6 +5,9 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 18:14 UTC Refined [Hana’s part, temples and long hair motion](prds/people-portrait-release.md). Tuned lip finishes and regenerated all 22 portraits. Checked both profiles and a matched replay of 200 frames.
+- [x] 2026-12-19 17:41 UTC Refined [People lipstick](prds/people-lipstick.md) locally. Added Petal and independent coverage, softened lower-lip reflections and fixed excessive compression during speech. Checked 167 rendered comparisons, 88 speech views, 12 skin tones, saved looks, earlier links and 200 paired frames.
+- [x] 2026-12-19 16:57 UTC Built [Hana and Long fringe](prds/people-fringe.md) locally. Checked 22 portrait links, 88 speech views and 200 paired replay frames. Visual review pending.
 - [x] 2026-12-19 07:59 UTC Published [Talk cancellation](prds/talk-shortcut.md) from 4ff9cd2 in static release a4a8f42e. All 33 files and 19 entry URLs matched the verified build. Chrome checked default scrolling, the optional shortcut and audio track release with a silent stream.
 - [x] 2026-12-19 07:57 UTC Fixed [Talk cancellation](prds/talk-shortcut.md) after focus loss, Escape, overlapping inputs and slide cancellation at the time limit. All 647 desktop and phone-layout checks passed across voice, controls and avatars.
 - [x] 2026-12-19 07:40 UTC Published [Mina’s revised bob and replay](prds/mina-replay.md) from 50b024e in static release 4844c6c2. All 33 files, 19 entry URLs and 200 live replay frames matched the tested build. Verified 21 portraits, 12 tones, 84 speech views and 90 pose checks in Chrome.

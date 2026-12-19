@@ -168,11 +168,15 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   const width = 256, rows = Math.ceil(NF / width);
   const normalMap = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, normalMap);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGB16F, width, rows, EXPR.length);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGB16F, width, rows, EXPR.length + 1);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const deformed = new Float32Array(fpos.length);
   const delta = new Float32Array(width * rows * 3);
+  // The last layer holds the neutral head once. Its lip coordinates follow
+  // the same vertices through sculpting, speech and asymmetric expressions.
+  subdivide(base, 3, delta);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, EXPR.length, width, rows, 1, gl.RGB, gl.FLOAT, delta);
   function bakeExpressionNormals(): void {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, normalMap);
     for (const [layer, offsets] of exprFine.entries()) {
@@ -469,7 +473,7 @@ function pushOut(p: V3, minLift: number) { const d = [(p[0]-HC[0])/HR[0], (p[1]-
 // (research/astra-hair-notes.md), rewritten here: a scalp flow field, clump guides that strands converge to, a fine dark under-layer, and a
 // head-turn sway spring. All CPU work runs only on rebuild; motion is applied to the guides on the GPU.
 const TIED = ["ponytail", "bun", "lowbun"];
-const LONGS = ["bob", "long", "waves", ...TIED, "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
+const LONGS = ["bob", "long", "fringe", "waves", ...TIED, "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
 function flowDir(p: V3, nn: V3, style: string): V3 {
   const x = p[0], y = p[1], z = p[2];
   const tied = TIED.includes(style), long = LONGS.includes(style);
@@ -530,7 +534,7 @@ function makeUnder(style: string, R: () => number) {
 }
 type Under = ReturnType<typeof makeUnder>;
 // Short fibres flex slightly. The tie, bun, buzz cut and roots stay fixed.
-const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .13 };
+const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .13, fringe: .94 };
 const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
@@ -550,15 +554,23 @@ function buildCards(hat: number) {
         p[2] *= 1 - 0.13*fit;
       }
     }
-    if (scalp) shade.mark(pts, widths);
+    if (scalp) {
+      shade.mark(pts, widths);
+      // Only lashes need squint offsets. Store the rest tip in that slot
+      // for scalp ribbons so both edges use the same length and stiffness.
+      bq = pts[S-1];
+    }
     for (let k = 0; k < S; k++) { const t = k / (S - 1); const T = norm(sub(pts[Math.min(k+1,S-1)], pts[Math.max(k-1,0)]));
-      for (const sgn of [-1, 1]) { const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5)); V.push(p[0], p[1], p[2], T[0], T[1], T[2], sgn < 0 ? 0 : 1, t, rnd, layer, bd[0], bd[1], bd[2], bq[0], bq[1], bq[2], bw[0], bw[1], bw[2]); } }
+      // Scalp cards reuse the unused blink slot for the guide centre.
+      // Both edges must follow the same shoulder during a head turn.
+      const bind = scalp ? pts[k] : bd;
+      for (const sgn of [-1, 1]) { const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5)); V.push(p[0], p[1], p[2], T[0], T[1], T[2], sgn < 0 ? 0 : 1, t, rnd, layer, bind[0], bind[1], bind[2], bq[0], bq[1], bq[2], bw[0], bw[1], bw[2]); } }
     for (let k = 0; k < S - 1; k++) { const a = b + k*2; I.push(a, a+1, a+3, a, a+3, a+2); } };
   const ey = eyes.L[1];
   const LONG = LONGS.includes(hairStyle);
   const baseStyle = hairStyle === "fade" ? "buzz" : hairStyle === "coils" ? "curly" : hairStyle;
   const clumps = makeClumps(baseStyle, rng(8173)), under = makeUnder(baseStyle, rng(5197));
-  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "swept" || hairStyle === "shag" ||
+  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "fringe" || hairStyle === "swept" || hairStyle === "shag" ||
       hairStyle === "cascade" || hairStyle === "pixie" || hairStyle === "tucked" || hairStyle === "lowpony") {
     looseHair(hairStyle, fpos, R, card);
   } else if (LONG) tiedHair(card, R, ey, clumps, under);
@@ -662,7 +674,7 @@ function buildCards(hat: number) {
     P.cheeks = sgn(p.cheeks); P.ears = sgn(p.ears); P.noseWidth = sgn(p.noseWidth); P.eyeSpacing = sgn(p.eyeSpacing);
     P.eyeRound = p.eyeShape === 0 ? 0.7 : 0; P.eyeAlmond = p.eyeShape === 1 ? 0.8 : 0; P.eyeSoft = p.eyeShape === 2 ? 0.8 : 0;
     // The accessory pass draws hats.
-    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony", "lowbun"][p.hair] ?? "short";
+    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony", "lowbun", "fringe"][p.hair] ?? "short";
     pos.set(base);
     for (const mm of morphs) { if (EXPR.includes(mm.name)) continue; const w = P[mm.name] ?? 0; if (mm.sign === "+" ? w <= 0 : w >= 0) continue; const a = Math.abs(w) * mm.max / 32767;
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
@@ -793,7 +805,11 @@ function buildCards(hat: number) {
     gl.useProgram(pSkin.p); common(pSkin); gl.uniformMatrix4fv(pSkin.u("uMb"), false, Mb);
     gl.uniform1f(pSkin.u("uWrinkles"), F.light?.wrinkles ?? 0);
     gl.uniform4f(pSkin.u("uExpr"), expr[0], expr[1], expr[2], expr[3]); gl.uniform1f(pSkin.u("uBrowUp"), expr[4]);
-    gl.uniform4f(pSkin.u("uAng"), ang, Math.max(press, W.lipPress ?? 0, W.mouthPressLeft ?? 0, W.mouthPressRight ?? 0), W.mouthStretch ?? 0, W.noseSneerLeft ?? 0); gl.uniform4f(pSkin.u("uFeat"), eyes.L[0], eyes.L[1], mouthY, W.noseSneerRight ?? 0);
+    // Speech already closes the jaw on M, B and P. A light seal keeps the
+    // corners from folding in. Captured presses keep their measured strength.
+    const speechPress = (W.lipPress ?? 0) * (F.alloy ? 1 : .34);
+    gl.uniform4f(pSkin.u("uAng"), ang, Math.max(press, speechPress, W.mouthPressLeft ?? 0, W.mouthPressRight ?? 0), W.mouthStretch ?? 0, W.noseSneerLeft ?? 0);
+    gl.uniform4f(pSkin.u("uFeat"), eyes.L[0], eyes.L[1], mouthY, W.noseSneerRight ?? 0);
     gl.uniform4f(pSkin.u("uBrowE"), ang, Math.min(1, W.browInnerUp ?? 0), Math.min(1, Math.max(W.browOuterUpLeft ?? 0, W.browRaise ?? 0)), Math.min(1, Math.max(W.browOuterUpRight ?? 0, W.browRaise ?? 0)));
     gl.uniform4f(pSkin.u("uExpr2"), ex2[0], ex2[1], ex2[2], ex2[3]); gl.uniform2f(pSkin.u("uExpr3"), ex2[4], ex2[5]);
     gl.uniform4f(pSkin.u("uSide1"), side1[0], side1[1], side1[2], side1[3]); gl.uniform4f(pSkin.u("uSide2"), side2[0], side2[1], side2[2], side2[3]); gl.uniform1f(pSkin.u("uLX"), leftX);
@@ -807,7 +823,7 @@ function buildCards(hat: number) {
     // The Silver highlight also reaches the short fibres of a fade and beard.
     gl.uniform1f(pSkin.u("uSilver"), p.hair && p.highlight === 9 ? 1 : 0);
     gl.uniform1f(pSkin.u("uHairOn"), hairStyle === "fade" ? 3 : hairStyle === "coils" ? 4 : hairStyle === "bald" ? 0 : hairStyle === "buzz" ? 2 : 1);
-    gl.uniform4f(pSkin.u("uLip"), lc[0], lc[1], lc[2], lip ? 1 : 0);
+    gl.uniform4f(pSkin.u("uLip"), lc[0], lc[1], lc[2], lip ? p.lipCoverage / 100 : 0);
     gl.uniform2f(pSkin.u("uRound"), closed, narrow);
     // Face weights have already been mirrored by Copy face. The mesh's
     // anatomical left is inferred from its left blink morph.
@@ -876,12 +892,14 @@ function buildCards(hat: number) {
     // Each lash follows its own lid during a one-sided squint or wink.
     gl.uniform2f(pHair.u("uSq"), ex2[0]*side2[leftX > 0 ? 2 : 3], ex2[0]*side2[leftX > 0 ? 3 : 2]);
     gl.uniform1f(pHair.u("uLong"), LONGS.includes(hairStyle) ? 1 : 0);
+    gl.uniform1f(pHair.u("uFringe"), hairStyle === "fringe" ? 1 : 0);
     gl.uniform1f(pHair.u("uBuzz"), hairStyle === "buzz" || hairStyle === "fade" ? 1 : 0);
     gl.uniform1f(pHair.u("uCurl"), hairStyle === "curly" || hairStyle === "coils" ? 1 : 0);
     const amount = reduceMotion.matches ? 0 : SWAY_AMT[hairStyle];
-    const { bend, trail, shift } = motion(Mh, F.time, F.orbit);
+    const { bend, trail, swing, shift } = motion(Mh, F.time, F.orbit);
     gl.uniform3fv(pHair.u("uSway"), bend);
     gl.uniform3fv(pHair.u("uTrail"), trail);
+    gl.uniform3fv(pHair.u("uSwing"), swing);
     gl.uniform3fv(pHair.u("uShift"), shift);
     gl.uniform1f(pHair.u("uSwayAmt"), amount);
     // Report displacement at a 10 cm radius for motion regression tests.

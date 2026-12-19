@@ -30,7 +30,8 @@ uniform int uMat; uniform vec3 uCam; uniform vec3 uLk; uniform vec3 uLf; uniform
 uniform vec3 uSkin; uniform vec4 uSkinP;      // blush, freckles, age, buzz
 uniform vec4 uMouthA;                         // mouthY, mouthW, lips, open
 uniform vec4 uMouthB;                         // curve, widthScale, smile, frown
-uniform vec4 uLip;                            // lip colour, a = custom colour on
+uniform vec4 uLip;                            // lip colour and coverage
+uniform float uLipGloss;
 uniform vec4 uEyeA;                           // ex, ey, ez, R
 uniform vec4 uEyeB;                           // iris scale, shape, side, slant
 uniform vec4 uLids;                           // blink, squint, wide, cheekSquint (this eye)
@@ -270,10 +271,10 @@ void main(){
       float mf = smoothstep(0.25, 0.4, p.z);
       partColor = mix(partColor, partHair, sat(bm));
       partColor = mix(partColor, partMouth, max(interior, lipMask) * mf);
-      vec3 lipC = uLip.a > 0.5 ? lin(uLip.rgb) : alb * vec3(0.86, 0.5, 0.5);
+      vec3 lipC = mix(alb * vec3(0.86, 0.5, 0.5), lin(uLip.rgb), uLip.a);
       alb = mix(alb, lipC, lipMask * mf * 0.92);
       alb = mix(alb, alb * vec3(0.45, 0.25, 0.25), ml.a * mf);
-      if (lipMask * mf > 0.01) { rough = mix(rough, 0.32, lipMask); spec = mix(spec, 1.1, lowerLip); Nd = normalize(mix(Nd, Nd + vec3(0.0, 0.35, 0.0), lowerLip * 0.6)); }
+      if (lipMask * mf > 0.01) { rough = mix(rough, mix(.54,.2,uLipGloss), lipMask); spec = mix(spec, .45+1.5*uLipGloss, lowerLip); Nd = normalize(mix(Nd, Nd + vec3(0.0, 0.35, 0.0), lowerLip * 0.6)); }
       if (interior * mf > 0.001) {
         vec3 c = tonemap(ml.rgb * 0.9);
         alb = mix(alb, ml.rgb * 0.9, interior * mf);
@@ -508,7 +509,7 @@ export class PersonRenderer {
   private put(k: string, mesh: G.PMesh | null): void { this.drop(k); this.m[k] = mesh ? this.upload(mesh) : null; }
   /** coarse = a lighter head mesh while a slider is being dragged; the full mesh follows 250 ms after the last change. */
   setParams(p: PersonParams, coarse = false): void {
-    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5, 6][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
+    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5, 6, 4][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
     this.p = { ...p };
     const shapeSig = SHAPE_KEYS.map((k) => p[k]).join(",");
     const t0 = performance.now();
@@ -568,7 +569,8 @@ export class PersonRenderer {
     const hi = HIGHLIGHT[p.highlight]; const hic = hi ? hexRgb(hi) : [0, 0, 0]; this.v4("uHi", hic[0], hic[1], hic[2], hi ? 1 : 0);
     const browC = p.browColor === 0 ? hair.map((c) => c * 0.85) : hexRgb(HAIR[p.browColor - 1]);
     const browGrey = Math.max(0, (age - 0.7) / 0.3) * 0.6; this.v3("uBrowC", browC.map((c) => c + (0.6 - c) * browGrey));
-    const lip = LIPS[p.lipColor]; const lc = lip ? hexRgb(lip) : [0, 0, 0]; this.v4("uLip", lc[0], lc[1], lc[2], lip ? 1 : 0);
+    const lip = LIPS[p.lipColor]; const lc = lip ? hexRgb(lip) : [0, 0, 0]; this.v4("uLip", lc[0], lc[1], lc[2], lip ? p.lipCoverage / 100 : 0);
+    this.f("uLipGloss", p.lipGloss / 100);
     this.v3("uEyeC", hexRgb(EYES[p.eyeColor]));
     this.v3("uShirt", hexRgb(SHIRT[p.shirt])); this.v3("uFrame", hexRgb(FRAMES[p.frame])); this.f("uMetal", p.frame === 2 || p.frame === 3 ? 1 : 0);
     const tint = hexRgb(TINTS[p.tint]);

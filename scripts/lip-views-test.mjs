@@ -5,7 +5,7 @@ import { decodePerson } from "../src/person-params.ts";
 
 const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], {encoding:"utf8"}).trim();
 const url = "http://127.0.0.1:" + Number(process.argv[2] || 48558);
-const shape = {mouthWidth:49, lips:2, upperLip:16, lowerLip:79, cupidBow:91, lipDepth:75, mouthCorners:65};
+const shape = {mouthWidth:49, lips:2, upperLip:16, lowerLip:79, cupidBow:91, lipDepth:75, mouthCorners:65, lipCoverage:62, lipGloss:86};
 
 async function verify(width, shape) {
   const frame = document.createElement("iframe");
@@ -22,13 +22,26 @@ async function verify(width, shape) {
     check(b.realActive(),"portrait ready");
     ui.open();ui.tab("mouth");
     await wait(450);
+    const coverage=q("[data-key=lipCoverage] input");
+    const gloss=q("[data-key=lipGloss] input");
+    const color=i=>q('[data-key=lipColor] [data-v="'+i+'"]');
+    color(0).click();
+    check(coverage.disabled && !gloss.disabled, "bare lips keep gloss");
+    const scroll=q(".panel-scroll");
+    scroll.scrollTop+=color(11).getBoundingClientRect().top-scroll.getBoundingClientRect().top-75;
+    const top=scroll.scrollTop;
+    color(11).click();
+    check(!coverage.disabled && scroll.scrollTop===top, "shade keeps editing position");
+    check(q("[data-key=lipColor] output").textContent==="Petal", "shade name");
     for(const [k,v] of Object.entries(shape)){
       const control=q('[data-key="'+k+'"] input');
       control.value=v;
       for (const name of ["input","change"]) control.dispatchEvent(new w.Event(name));
     }
+    color(0).click();
+    color(11).click();
+    check(coverage.value==="62" && gloss.value==="86" && !coverage.disabled, "finish retained");
     const link=ui.link();
-    const scroll=q(".panel-scroll");
     const angles=q(".pc-angles");
     scroll.scrollTop+=angles.getBoundingClientRect().top-scroll.getBoundingClientRect().top-30;
     for (const view of ["detail","left","right","front"]) {
@@ -43,7 +56,7 @@ async function verify(width, shape) {
     q('[data-angle="front"]').click();
     check(b.focusId==="full" && !q(".pc-angles .on"),"repeat release");
     q('[data-op=save][data-slot="0"]').click();
-    ui.set({upperLip:99,lowerLip:1});
+    ui.set({upperLip:99,lowerLip:1,lipColor:0,lipCoverage:15,lipGloss:0});
     q('[data-op=load][data-slot="0"]').click();
     check(ui.link()===link,"slot restored");
     q(".pc-preview").click(); await wait(350);
@@ -59,6 +72,7 @@ for(const width of [390,1280]){
   try {
     const link=bear("eval",tab,"("+verify+")("+width+","+JSON.stringify(shape)+")");
     const decoded=decodePerson(new URLSearchParams(new URL(link).hash.slice(1)).get("p"));
+    assert.equal(decoded.lipColor,11);
     for(const [k,v] of Object.entries(shape)) assert.equal(decoded[k],v);
     console.log(width,"four mouth views, release, speech, slot and share link passed");
   } finally { bear("close",tab); }

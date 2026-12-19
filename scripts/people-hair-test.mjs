@@ -8,14 +8,16 @@ function measure(cut, width) {
   const random = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
   let maxX = 0, minY = 1, triangles = 0;
   let faceClearance = Infinity, chest = 0, tail = 0;
-  const front = [], nape = [];
+  const front = [], nape = [], bangs = [], part = [];
   const jawDepth = [0, 0];
   const shade = hairShade();
   looseHair(cut, skull, random, (points, sides, widths, _seed, layer) => {
     triangles += (points.length - 1)*2;
     assert.equal(points.length, widths.length);
     assert.equal(points.length, sides.length);
+    if (layer === 1.43) bangs.push(points.at(-1));
     if (layer === 0) {
+      if (cut === "fringe") part.push(points[0][0]/width);
       const ratio = widths.at(-1)/Math.max(...widths);
       // Long side locks can finish behind the shoulder. Group by root.
       if (points[0][2] > .03) front.push(ratio);
@@ -39,6 +41,16 @@ function measure(cut, width) {
     });
   });
   assert.ok(triangles > 0 && triangles < 80000);
+  if (cut === "fringe") {
+    // Keep the off-centre part narrow across fits, with the longer
+    // pieces outside the eyes and shorter, uneven tips over the brow.
+    assert.ok(part.length && Math.max(...part)-Math.min(...part)<.13);
+    const middle = bangs.filter(([x])=>Math.abs(x)<.55*width).map(p=>p[1]);
+    assert.ok(Math.min(...middle)>.025 && Math.max(...middle)-Math.min(...middle)>.009);
+    for (const side of [-1,1]) {
+      assert.ok(bangs.some(([x,y])=>x*side>.7*width && y<.014));
+    }
+  }
   if (cut === "bob") {
     assert.equal(triangles, 50184);
     for (const depth of jawDepth) assert.ok(depth > .07 && depth < .088, "Bob should frame both cheeks behind the lips");
@@ -64,7 +76,7 @@ function measure(cut, width) {
   assert.ok(zones[10] > zones[22] && zones[10] <= 1);
   return { minY, maxX, triangles };
 }
-for (const cut of ["bob","long","waves","shag","swept","cascade","pixie","tucked","lowpony"]) {
+for (const cut of ["bob","long","fringe","waves","shag","swept","cascade","pixie","tucked","lowpony"]) {
   const fit = measure(cut,.075);
   assert.deepEqual(measure(cut,.075), fit);
   assert.ok(measure(cut,.08).maxX > fit.maxX);
@@ -130,6 +142,27 @@ for (const fps of [20,24,30,60,120]) {
     assert.ok(lag>.02 && rebound>.003 && rebound<.009);
   }
 }
+// Compare the free ends against the shorter sections on the same turn.
+// They must carry momentum past neutral, then return without drift.
+const swings = [];
+for (const fps of [20,24,30,60,120]) for (const sign of [-1,1]) {
+  const simulate = hairMotion();
+  let peak = 0, recoil = 0;
+  for (let k=0; k<=2*fps; k++) {
+    const t=k/fps;
+    const { swing, trail } = simulate(yaw(sign*Math.min(.5,t)*2),t);
+    const tip = sign*swing[1];
+    peak = Math.max(peak,tip);
+    if (t>.5) recoil = Math.max(recoil,sign*trail[1]-tip);
+    assert.ok(Math.abs(tip)<.16);
+    if (t===2) assert.ok(Math.abs(tip)<.00002);
+  }
+  assert.ok(peak>.115 && recoil>.018);
+  swings.push(peak);
+}
+assert.ok(Math.max(...swings)-Math.min(...swings)<.004);
+console.log("Free ends follow through in both directions and settle at 20–120 fps");
+
 const profile = hairMotion();
 profile(yaw(0),0,{yaw:Math.PI/2,pitch:0});
 const tilt = profile(yaw(0),.05,{yaw:Math.PI/2,pitch:.1});

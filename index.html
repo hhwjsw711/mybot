@@ -250,7 +250,33 @@
     </div>
     <label class="slide">Glass shine <input id="visor-polish" type="range" min="0" max="1" step="0.01" /></label>
   </section>
+  <section id="lumi-options" class="look-choice" hidden>
+    <h2 id="lumi-shape">Shape</h2>
+    <div role="group" aria-labelledby="lumi-shape">
+      <button type="button" data-shape="circle">Circle</button>
+      <button type="button" data-shape="square">Square</button>
+    </div>
+    <h2 id="lumi-colour">Colour</h2>
+    <div role="group" aria-labelledby="lumi-colour">
+      <button type="button" data-colour="blue">Blue</button>
+      <button type="button" data-colour="violet">Violet</button>
+      <button type="button" data-colour="coral">Coral</button>
+      <button type="button" data-colour="mood" title="Follow the current mood">Mood</button>
+    </div>
+    <h2 id="lumi-motion">Glow and motion</h2>
+    <div role="group" aria-labelledby="lumi-motion">
+      <button type="button" id="lumi-glow" aria-pressed="true">Edge glow</button>
+      <button type="button" id="lumi-spin" data-gesture="spin" aria-pressed="false">Spin</button>
+    </div>
+  </section>
   <section id="surface-controls">
+      <div id="gloss-finish" class="look-choice" hidden>
+        <h2 id="finish-heading">Finish</h2>
+        <div role="group" aria-labelledby="finish-heading">
+          <button type="button" data-finish="glossy" aria-pressed="true">Glossy</button>
+          <button type="button" data-finish="flat" aria-pressed="false">Flat</button>
+        </div>
+      </div>
       <h2>Colour</h2>
       <div id="feelings-colour" role="group" aria-label="Feelings colour" hidden>
         <button type="button" id="mood-colour" aria-pressed="true" title="Change colour with each mood">Mood colours</button>

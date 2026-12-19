@@ -35,10 +35,10 @@ async function verify(width, height) {
   try {
     // The README links use public names while the saved values keep their original IDs.
     const links = { gloss: "broski", visi: "visi", clay: "clay", people: "person",
-      feelings: "feelings", flat: "joystick", alloy: "alloy", visor: "visor", baymax: "baymax" };
+      feelings: "feelings", flat: "broski", lumi: "lumi", alloy: "alloy", visor: "visor", baymax: "baymax" };
     for (const [name, id] of Object.entries(links)) {
       const scene = await open("?style=" + name);
-      check(scene.styleId === id && !scene.orbOn, name + " style link");
+      check(scene.styleId === id && !scene.orbOn && scene.flatOn === (name === "flat"), name + " style link");
     }
     let b = await open("?style=orb");
     const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&

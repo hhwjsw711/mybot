@@ -1,4 +1,5 @@
 import { COLOR_KEYS, FEELINGS, STYLES, SWATCHES, type AvatarScene, type StyleId } from "./engine";
+import { readLumi } from "./lumi";
 import { encodePerson } from "./person-params";
 import type { BgLayer } from "./backgrounds";
 import { openAbout } from "./about";
@@ -6,7 +7,7 @@ import { openAbout } from "./about";
 // Keep existing links and saved style IDs working alongside the public names.
 export function sharedStyle(name: string | null): StyleId | undefined {
   if (name === "gloss") return "broski";
-  if (name === "flat") return "joystick";
+  if (name === "flat" || name === "joystick") return "joystick";
   if (name === "people") return "person";
   if (name === "glow") return "visi";
   if (name === "orb") return "orb";
@@ -21,6 +22,10 @@ export function applyLook(scene: AvatarScene, params: URLSearchParams): void {
   const mood = params.get("mood");
   const feeling = FEELINGS.find(f => f.id === mood);
   if (feeling || mood === "none") scene.setFeeling(feeling?.id ?? null);
+  if (scene.styleId === "lumi") {
+    const glow = params.get("edge");
+    scene.setLumi(readLumi({ shape: params.get("shape"), colour: params.get("colour"), glow: glow === "on" ? true : glow === "off" ? false : undefined }));
+  }
   if (params.get("view") === "full") scene.showBody(true);
   const mouth = params.get("mouth");
   if (!scene.fixedMouth && (mouth === "on" || mouth === "off")) scene.setMouth(mouth === "on");
@@ -42,7 +47,7 @@ export function applyLook(scene: AvatarScene, params: URLSearchParams): void {
 function lookUrl(scene: AvatarScene, bg: BgLayer, embed: boolean, shareVisi: ShareVisi): URL {
   // Start fresh so the host page's URL, debug flags, chat and free text never carry over.
   const url = new URL(embed ? "/embed.html" : "/", location.origin);
-  const def = STYLES.find(s => s.id === scene.styleId)!;
+  const def = scene.styleDef;
   const params = url.searchParams;
   params.set("style", scene.orbOn ? "orb" : scene.styleId === "person" ? "people" : def.name.toLowerCase());
   params.set("mood", scene.selectedMood ?? "none");
@@ -52,6 +57,10 @@ function lookUrl(scene: AvatarScene, bg: BgLayer, embed: boolean, shareVisi: Sha
   if (scene.showingBody) params.set("view", "full");
   if (scene.styleId === "person") url.hash = "p=" + encodePerson(scene.getPerson()) + "&l=r";
   if (scene.styleId === "visi") shareVisi(params);
+  if (scene.styleId === "lumi") {
+    const { shape, colour, glow } = scene.lumiOptions;
+    params.set("shape", shape); params.set("colour", colour); params.set("edge", glow ? "on" : "off");
+  }
 
   const colors = scene.getColors();
   const defaults = { ...def.colors, headStart: def.colors.s0, headMid: def.colors.s2, headEnd: def.colors.s4 };

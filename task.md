@@ -3,6 +3,8 @@
 ## To Do
 
 ## In Progress
+- [ ] 2026-12-19 Lumi and the Gloss finishes are committed locally on `feat/lumi`, not pushed or deployed. [Lumi](prds/lumi.md). scripts/v63-test.mjs passed desktop and emulated iPhone 13 checks against local main (0.000 average pixel difference across all nine styles; one iPhone People hair-edge pixel at 3 of 255).
+- [ ] scripts/v61-test.mjs still expects the old guide and corner layout. It fails the same way on main after the About modal change.
 
 ## Completed
 - [x] 2026-12-19 18:21 UTC Published [Hana, hair movement and portrait lip finishes](prds/people-portrait-release.md) from 6cfd690 in static release 08d4684f. All 33 files, 19 URLs and 200 replay frames matched the tested build. Live Chrome passed 22 portrait links, 88 speech views, 12 skin tones, normal and reduced motion, and lip editing at two widths.

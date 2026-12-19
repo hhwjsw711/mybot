@@ -45,11 +45,11 @@ const partsIndex = layers.length - 1;
 function partNames(scene: BroskiScene): void {
   const style = scene.styleId;
   const labels = [
-    "Head", style === "person" ? "Clothing" : "Body",
+    "Head", style === "lumi" ? "" : style === "person" ? "Clothing" : "Body",
     style === "visor" ? "Display and lenses" : "Eyes",
     style === "baymax" ? "Chest light" : scene.mouthOn ? "Mouth" : "",
     style === "person" ? "Hair" : style === "baymax" ? "Limbs" : style === "visi" ? "Accents" : "",
-    style === "person" ? "Accessories" : style === "alloy" ? "Joints" : style === "visor" ? "Housing" : style === "baymax" ? "Trim" : "",
+    style === "person" ? "Accessories" : style === "alloy" ? "Joints" : style === "visor" ? "Housing" : style === "lumi" && scene.lumiOptions.glow ? "Edge glow" : style === "baymax" ? "Trim" : "",
   ];
   const colours = ["#f5d9ab", "#1aada0", "#298afa", "#ff5c45", "#faab29", "#384759"];
   el("part-names").replaceChildren(...labels.flatMap((label, i) => {

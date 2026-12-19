@@ -1,6 +1,8 @@
 import { PARTS_GLSL } from "./parts";
 import { neckBase, neckPose, skullBase } from "./neck";
 import { createBaymax } from "./baymax";
+import { LUMI_RADIUS, LUMI_Y, LumiMotion, createLumi, type LumiOptions } from "./lumi";
+import { Spring } from "./spring";
 import VISOR_FS from "./visor.frag.glsl?raw";
 import VISOR_BODY_FS from "./visor-body.frag.glsl?raw";
 import { exampleSpeech, type VoiceSampler } from "./speech-shapes";
@@ -21,10 +23,10 @@ export const BAYMAX_ACTIONS = [
 ] as const;
 type ArmGesture = typeof BAYMAX_ACTIONS[number]["id"];
 export type MouthView = "front" | "detail" | "left" | "right";
-export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | ArmGesture;
+export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | "spin" | ArmGesture;
 const armGesture = (g: GestureId): g is ArmGesture => BAYMAX_ACTIONS.some(action => action.id === g);
 
-export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax";
+export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax" | "lumi";
 /** 1.12.0: assistant / web / chat states (sticky, looping, combine with feelings). */
 export type AssistState = "loading" | "searching" | "thinking" | "enter" | "listening" | "speaking" | "typing" | "reading" | "done" | "error" | "offline" | "waiting";
 export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[] = [
@@ -73,6 +75,7 @@ export const GESTURES: { id: GestureId; label: string; duration: number }[] = [
   { id: "think", label: "Think", duration: 2.6 },
   { id: "listen", label: "Listen", duration: 3.0 },
   { id: "sleep", label: "Sleep / wake", duration: Infinity },
+  { id: "spin", label: "Spin", duration: 1.5 },
   ...BAYMAX_ACTIONS,
 ];
 
@@ -99,6 +102,11 @@ const ORB: StyleDef = { id: "orb", name: "Orb", bodyMode: "3d",
     blurb: "Not-an-orb: a charcoal bust in 1-bit dither with flamingo pink highlights, on a flat pink field. Gritty print, not glossy. Our own WebGL take, inspired by retro Mac dither art.",
     colors: { s0: "#ffc0cf", s1: "#ee7d97", s2: "#454545", s3: "#2b2b2b", s4: "#171717", neck: "#303030", throat: "#ffb3c4", body: "#202020", haze: "#f2879e", eye: "#ffe6ec", glow: "#ff9bb3", bg: "#f2879e" },
     nums: { dark: 1, shading: 0.2, gloss: 0.1, glowAmt: 0.9, core: 1, dither: 1 } };
+// Flat is a finish of Gloss. Its original ID stays valid for saved looks, links and voice.
+const FLAT: StyleDef = { id: "joystick", name: "Flat", bodyMode: "3d",
+    blurb: "A smooth, even gradient with glowing eyes and no surface shine.",
+    colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#ffffff" },
+    nums: { shading: 0, gloss: 0, glowAmt: 0.75 } };
 const ALLOY_PARAMS: PersonParams = {
   ...defaultPerson(), width: 45, length: 49, chin: 42, cheeks: 56, jaw: 33,
   ears: 5, noseSize: 35, noseWidth: 34, eyeColor: 4, eyeSize: 64, iris: 45, eyeShape: 0,
@@ -121,10 +129,6 @@ export const STYLES: StyleDef[] = [
     blurb: "After Josh Kim's take: eighteen moods, follows the cursor, melts into a ball when thinking or working.",
     colors: { s0: "#c8d640", s1: "#9bcd3c", s2: "#8fbf3a", s3: "#b4a15a", s4: "#9db83a", neck: "#9bcd3c", throat: "#e3ec9a", body: "#b4a15a", haze: "#cfe08a", eye: "#ffffff", glow: "#ffffff", bg: "#ffffff" },
     nums: { shading: 0.2, gloss: 0.15, glowAmt: 0.8 } },
-  { id: "joystick", name: "Flat", bodyMode: "3d",
-    blurb: "A smooth, even gradient with glowing eyes and no surface shine.",
-    colors: { s0: "#ffdb40", s1: "#ff9438", s2: "#f7616e", s3: "#db6699", s4: "#a187de", neck: "#ff8f38", throat: "#ffc740", body: "#a885e6", haze: "#9fadf2", eye: "#ffffff", glow: "#ffeddb", bg: "#ffffff" },
-    nums: { shading: 0, gloss: 0, glowAmt: 0.75 } },
   { id: "alloy", name: "Alloy", bodyMode: "3d",
     blurb: "A narrow silver face, blue optical eyes and a jointed neck above smooth silver shoulders.",
     colors: { s0: "#f1f7ff", s1: "#b5c4cf", s2: "#8092a1", s3: "#526271", s4: "#303c47", neck: "#303b47", throat: "#aabbc5", body: "#92a2b0", haze: "#557081", eye: "#418cbd", glow: "#b4eaff", bg: "#273c4b" },
@@ -147,6 +151,11 @@ STYLES.push({ id: "baymax", name: "Baymax", bodyMode: "3d",
   blurb: "A soft white robot with two connected eyes. Open Act for a fist bump.",
   colors: { ...STYLES[0].colors, eye: "#080809", body: "#ffffff", bg: "#ad1024" },
   nums: { dark: 1, glowAmt: 0 } });
+
+STYLES.push({ id: "lumi", name: "Lumi", bodyMode: "3d",
+  blurb: "A floating jelly head with a glowing edge. Tap it for a spin.",
+  colors: { ...STYLES[0].colors, eye: "#ffffff", bg: "#f3f5fb" },
+  nums: { glowAmt: 0.75 } });
 
 // Feeling looks: read off Josh Kim's "ten feelings" still; colours and eye shapes are approximations.
 const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, number>> }> = {
@@ -638,18 +647,6 @@ void main(){
 }`;
 
 // ---------- engine port ----------
-class Spring {
-  value: number; velocity = 0;
-  constructor(v = 0) { this.value = v; }
-  step(target: number, dt: number, omega: number, zeta = 1): number {
-    const steps = Math.max(1, Math.ceil(dt / (1 / 240))); const h = dt / steps;
-    for (let i = 0; i < steps; i++) {
-      this.velocity += (omega * omega * (target - this.value) - 2 * zeta * omega * this.velocity) * h;
-      this.value += this.velocity * h;
-    }
-    return this.value;
-  }
-}
 const easeInOut = (x: number): number => { const t = Math.min(Math.max(x, 0), 1); return t * t * (3 - 2 * t); };
 const armSprings = () => ({ wave: new Spring(), swing: new Spring(), hug: new Spring(), bump: new Spring(), open: new Spring() });
 function envelope(t: number, attack = 0.2, release = 0.25): number {
@@ -833,6 +830,8 @@ export class BroskiScene {
   private head: Prog; private body: Prog; private flat: Prog;
   private visor?: { head: Prog; body: Prog; mesh: GpuMesh };
   private baymax?: ReturnType<typeof createBaymax>;
+  private lumi?: ReturnType<typeof createLumi>;
+  private lumiMotion = new LumiMotion();
   private arms = armSprings();
   private fullFigure = false;
   private figureMix = 0;
@@ -980,6 +979,38 @@ export class BroskiScene {
   private palette: "mood" | "orb" | "custom" = "mood";
   get moodColoursOn(): boolean { return this.styleId === "feelings" && this.palette === "mood"; }
   get orbOn(): boolean { return this.styleId === "feelings" && this.palette === "orb"; }
+  private flatFinish = false;
+  /** Gloss without the surface shading and shine. */
+  get flatOn(): boolean { return this.styleId === "broski" && this.flatFinish; }
+  setFlat(on: boolean): void {
+    if (on === this.flatFinish) return;
+    const from = this.flatFinish ? FLAT : STYLES[0], to = on ? FLAT : STYLES[0];
+    this.flatFinish = on;
+    if (this.styleId !== "broski") return;
+    // Change the surface and keep any colours the user picked.
+    if (rgbToHex(this.tgt.c.bg) === from.colors.bg) this.tgt.c.bg = hexToRgb(to.colors.bg);
+    for (const key of ["shading", "gloss"] as const) this.tgt.n[key] = to.nums[key] ?? 0;
+    this.onChange?.();
+  }
+  /** The original ID for storage, including the finishes that used to be separate styles. */
+  get savedStyle(): StyleId { return this.orbOn ? "orb" : this.flatOn ? "joystick" : this.styleId; }
+  get styleDef(): StyleDef { return this.flatOn ? FLAT : STYLES.find(s => s.id === this.styleId)!; }
+  get lumiOptions(): LumiOptions { return { ...this.lumiMotion.options }; }
+  setLumi(options: Partial<LumiOptions>): void {
+    this.lumiMotion.options = { ...this.lumiMotion.options, ...options };
+    this.onChange?.();
+  }
+  /** One 3D turn for Lumi. Reduced motion gets a short glow instead. */
+  spin(): void { this.perform("spin"); }
+  lumiState() { return this.lumiMotion.state(); }
+  private moodTone(): RGB {
+    const mix = this.mix ?? { [this.feeling]: 1 }, out: RGB = [0, 0, 0];
+    const rest = Math.max(0, 1 - Object.values(mix).reduce((sum, w) => sum + w, 0));
+    for (const [id, w] of [...Object.entries(mix), ["calm", rest]] as [FeelingId, number][]) {
+      for (const stop of [1, 2, 3]) hexToRgb(FEEL[id].stops[stop]).forEach((v, i) => { out[i] += v * w / 3; });
+    }
+    return out;
+  }
   setOrb(on: boolean): void {
     this.palette = on ? "orb" : "mood";
     if (this.styleId !== "feelings") return;
@@ -991,6 +1022,7 @@ export class BroskiScene {
   setStyle(id: StyleId): void {
     if (this.palette === "custom") this.palette = "mood";
     if (id === "orb") { this.palette = "orb"; id = "feelings"; }
+    if (id === "joystick") { this.flatFinish = true; id = "broski"; }
     this.releaseAngry();
     if (id !== this.styleId) {
       this.clearMagnification(true);
@@ -1007,6 +1039,10 @@ export class BroskiScene {
     if ((id === "alloy") !== (this.styleId === "alloy")) this.realDirty = this.personDirty = true;
     const wasPortrait = this.isPortrait;
     const entering = id === "baymax" && this.styleId !== id;
+    if (id !== this.styleId) {
+      this.clips = this.clips.filter(c => c.g !== "spin");
+      if (id === "lumi") this.lumiMotion.entrance(this.reducedMotion.matches || this.debugStill);
+    }
     if (this.styleId === "baymax" && id !== this.styleId) {
       this.clips = this.clips.filter(c => !armGesture(c.g));
       this.arms = armSprings();
@@ -1014,8 +1050,7 @@ export class BroskiScene {
       this.syncView();
     }
     this.styleId = id;
-    const def = STYLES.find((s) => s.id === id)!;
-    const t = makeLook(this.orbOn ? ORB : def);
+    const t = makeLook(this.orbOn ? ORB : this.styleDef);
     if (id === "feelings") this.applyFeelingLook(t);
     this.tgt = t; this.cur = copyLook(t);
     if (this.mix && this.isPortrait !== wasPortrait) this.setFeelingMix(this.mix);
@@ -1201,7 +1236,9 @@ export class BroskiScene {
     this.stopSpeechPreview();
   }
   toggleGesture(g: GestureId): void {
-    if (armGesture(g) && this.styleId !== "baymax") return;
+    if (armGesture(g) && this.styleId !== "baymax" || g === "spin" && this.styleId !== "lumi") return;
+    // A turn always finishes facing front, so a repeat tap has nothing to cancel.
+    if (g === "spin") { this.perform(g); return; }
     const stop = this.activeGestures(false).includes(g);
     this.clearPreview();
     if (!stop) this.perform(g);
@@ -1211,6 +1248,13 @@ export class BroskiScene {
       if (this.styleId !== "baymax") return;
       this.clips = this.clips.filter(c => !armGesture(c.g));
       this.asleep = false;
+    }
+    if (g === "spin") {
+      if (this.styleId !== "lumi" || this.lumiMotion.spinning) return;
+      if (this.asleep) this.wake();
+      this.lumiMotion.spin(this.reducedMotion.matches);
+      this.clips = [...this.clips.filter(c => c.g !== g), { g, start: this.time, automatic }];
+      return;
     }
     if (g === "angry" && !this.asleep) {
       if (this.angryActive) this.releaseAngry();
@@ -1229,6 +1273,7 @@ export class BroskiScene {
     const dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth);
     const u = this.anchor.unit / dpr;
     if (this.styleId === "baymax") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: .68*u/K, ry: .46*u/K };
+    if (this.styleId === "lumi") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: LUMI_RADIUS*u/K, ry: LUMI_RADIUS*u/K };
     return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: 0.15 * u, ry: 0.21 * u };
   }
   /** Fit the head between two CSS y positions (used while the phone keyboard is open). null restores the normal framing. */
@@ -1304,11 +1349,11 @@ export class BroskiScene {
       const body = this.fullFigure;
       const limit = (body ? 1.35 : this.styleId === "baymax" ? .72 : .53) * unit;
       z.tx = Math.max(-limit, Math.min(limit, tx));
-      const center = this.styleId === "baymax" ? 0 : this.camT.t[1];
+      const center = this.styleId === "baymax" || this.styleId === "lumi" ? 0 : this.camT.t[1];
       const reach = body ? 1.65 : .85;
       z.ty = Math.max((center - (body ? reach : .55)) * unit, Math.min((center + reach) * unit, ty));
     } else {
-      z.tx = 0; z.ty = this.focusId === "full" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
+      z.tx = 0; z.ty = this.focusId === "full" && this.styleId !== "lumi" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
     }
     z.ts = scale;
     this.lastInput = performance.now();
@@ -1581,7 +1626,11 @@ export class BroskiScene {
     const up = (e: PointerEvent): void => {
       const wasDown = this.ptrs.has(e.pointerId);
       const tap = wasDown && this.ptrs.size === 1 && !this.multiTouch && this.moved < 5 && e.timeStamp - this.downAt < 400 && e.type === "pointerup";
-      if (tap) this.perform("smile");
+      if (tap) {
+        const r = c.getBoundingClientRect(), box = this.headBox();
+        const onHead = Math.hypot((e.clientX - r.left - box.x) / box.rx, (e.clientY - r.top - box.y) / box.ry) < 1.15;
+        this.perform(this.styleId === "lumi" && onHead ? "spin" : "smile");
+      }
       this.ptrs.delete(e.pointerId); this.pinch = 0;
       if (this.ptrs.size === 0) this.multiTouch = false;
       if (!wasDown) return;
@@ -1724,6 +1773,10 @@ export class BroskiScene {
       const wT = 0.105 + 0.013 * p.smile - 0.013 * Math.min(1, surpriseOpen) + widen;
       F.mouthW += (wT - F.mouthW) * kf(10);
     }
+    if (this.styleId === "lumi") {
+      this.lumiMotion.step(dt, { mood: this.moodTone(), lift: p.lift, eyeScale: p.eyeScale * (1 + (fc.eyeScale - 1) * fw), squint: p.squint,
+        droop: fc.droop * fw, mouth: this.fx.mouthOpen, state: this.assist, asleep: this.asleep, still, reduced: this.reducedMotion.matches });
+    }
     const wantMelt = this.styleId === "feelings" && (this.meltHold || this.taskUntil > time || (this.meltOnThinking && this.feeling === "thinking"));
     p.melt = Math.max(0, s.melt.step(wantMelt ? 1 : 0, dt, 9, 0.5));
     const k = 1 - Math.exp(-dt * 7);
@@ -1813,7 +1866,8 @@ export class BroskiScene {
     const dpr = Math.min(dprRaw, 3, Math.sqrt(budget / (cw * ch)));
     const W = Math.max(2, Math.round(cw * dpr)), H = Math.max(2, Math.round(ch * dpr));
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const dt = (now - this.last) / 1000; this.last = now;
+    // After a long pause the browser can pass a time from before it. A negative step would fling the camera away.
+    const dt = Math.max(0, now - this.last) / 1000; this.last = now;
     // Dynamic resolution: render smaller only while the frame budget is blown during a drag or pinch, back to full size 150 ms after input stops.
     const D = this.dyn; D.ema += (Math.min(Math.max(dt, 0) * 1000, 250) - D.ema) * 0.1;
     const moving = this.ptrs.size > 0 || now - this.lastInput < 150;
@@ -1834,8 +1888,8 @@ export class BroskiScene {
     const cam = this.cam; const kk = 1 - Math.exp(-Math.min(dt, 0.05) * 12);
     cam.yaw += (cam.tYaw - cam.yaw) * kk; cam.pitch += (cam.tPitch - cam.pitch) * kk; cam.dist += (cam.tDist - cam.dist) * kk;
     { const T = this.camT; for (let i = 0; i < 3; i++) T.c[i] += (T.t[i] - T.c[i]) * kk; }
-    const baymax = this.styleId === "baymax", full = this.figureMix;
-    const target = baymax ? [0,.095-3.2*full,0] : this.camT.c;
+    const baymax = this.styleId === "baymax", lumi = this.styleId === "lumi", full = this.figureMix;
+    const target = baymax ? [0,.095-3.2*full,0] : lumi ? [0, LUMI_Y, 0] : this.camT.c;
     // A longer portrait lens reduces the close-up distortion of the nose and jaw.
     const lens = baymax ? 2.5 : this.isPortrait ? 1.32 : 1;
     const distance = cam.dist * lens * (1+1.35*full);
@@ -1865,6 +1919,12 @@ export class BroskiScene {
       tS = pixels * 2 * 5.2 * (1+1.35*full) * Math.tan(17*Math.PI/180) / ch;
       tY = 1 - 2*(region.top + height*(.31+.19*full))/ch;
       pan = Math.max(0,2.96*pixels-width/2)*(wave+.7*bump)*Math.cos(cam.yaw)*2/cw;
+    } else if (lumi) {
+      // With no body to anchor, centre the head in the open space and leave room for its glow.
+      const region = this.frameRegion ?? { top: Math.min(60, ch * .12), bottom: ch - Math.min(110, ch * .2) };
+      const height = Math.max(1, region.bottom - region.top), width = Math.max(1, cw - this.sideInset);
+      tS = Math.min(height * .62, width * .58) * 5.2 * Math.tan(17 * Math.PI / 180) / (LUMI_RADIUS * ch);
+      tY = 1 - 2 * (region.top + height * .5) / ch;
     } else if (this.frameRegion) {
       const bq = xform(vpRaw, 0, -0.02, 0), bq1 = xform(vpRaw, 0, 0.98, 0);
       const by = (1 - (bq[1] / bq[3] * 0.5 + 0.5)) * H, bunit = Math.abs((1 - (bq1[1] / bq1[3] * 0.5 + 0.5)) * H - by) * K;
@@ -1953,6 +2013,22 @@ export class BroskiScene {
         wave: this.arms.wave.value, swing: this.arms.swing.value, hug: this.arms.hug.value,
         bump: this.arms.bump.value, open: this.arms.open.value,
         speech: this.voiceLevel ?? (this.isTalking() ? this.fx.mouthOpen : this.track?.jaw ?? 0), state: this.assist });
+    } else if (lumi) {
+      const draw = this.lumi ??= createLumi(gl, (vs, fs) => new Prog(gl, vs, fs));
+      const held = !!this.debugPose, face = this.faceCur, w = this.fw, FX = this.fx;
+      const look = this.lumiMotion.frame({ still: this.debugStill, reduced: this.reducedMotion.matches }, held);
+      const rigid = mul(translate(p.bx * 1.5, LUMI_Y + p.lift * 2 + look.y, p.lean), mul(rotZ(-p.leanB), mul(mul(rotY(p.yaw + look.yaw), rotX(look.tip - p.pitch)), rotZ(p.roll + look.roll))));
+      const mix = (base: number, f: number): number => base + (f - base) * face.w;
+      const smile = ((w.mouthSmileLeft ?? 0) + (w.mouthSmileRight ?? 0)) / 2;
+      draw({ vp, rigid, eye: eyePos, right: [view[0], view[4], view[8]], up: [view[1], view[5], view[9]], time: held ? 7.3 : this.time, look,
+        blink: [p.blinkL, p.blinkR, Math.max(p.smile, smile), p.eyeScale * mix(1, face.eyeScale)],
+        gaze: [p.eye[0], p.eye[1], p.squint, Math.max(w.mouthPucker ?? 0, w.mouthFunnel ?? 0)],
+        eyeSize: [mix(1, face.elw), mix(1, face.elh), mix(1, face.erw), mix(1, face.erh)],
+        lids: [mix(0, face.slant), mix(0, face.halfMoon), mix(0, face.lidTop), mix(0, face.brow)],
+        face: [face.droop * face.w, 1, 0, w.mouthStretch ?? 0],
+        mouth: [FX.mouthVis, Math.max(0, w.jawOpen - (w.lipPress ?? 0)), w.mouthCurve, w.mouthWidth],
+        tint: FX.tint, orb: FX.orb, ring: FX.ring, ringAngle: FX.ringA, eyes: FX.eyeVis, dim: FX.dim, glow: p.glow / .75,
+        parts: this.material.parts, mask: this.debugMask });
     } else if (this.styleId === "visi") {
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       this.visi?.(useFbo ? rw : W, useFbo ? rh : H, this.voiceLevel, this.fx, p, F);

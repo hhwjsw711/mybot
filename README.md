@@ -10,7 +10,15 @@ Start with [People](https://secret-bass-765.convex.site/?style=people) to edit o
 
 ## Choose a style
 
-[Gloss](https://secret-bass-765.convex.site/?style=gloss) · [Visi](https://secret-bass-765.convex.site/?style=visi) · [Clay](https://secret-bass-765.convex.site/?style=clay) · [People](https://secret-bass-765.convex.site/?style=people) · [Feelings](https://secret-bass-765.convex.site/?style=feelings) · [Flat](https://secret-bass-765.convex.site/?style=flat) · [Alloy](https://secret-bass-765.convex.site/?style=alloy) · [Visor](https://secret-bass-765.convex.site/?style=visor) · [Baymax](https://secret-bass-765.convex.site/?style=baymax)
+[Gloss](https://secret-bass-765.convex.site/?style=gloss) · [Visi](https://secret-bass-765.convex.site/?style=visi) · [Lumi](https://secret-bass-765.convex.site/?style=lumi) · [People](https://secret-bass-765.convex.site/?style=people) · [Clay](https://secret-bass-765.convex.site/?style=clay) · [Feelings](https://secret-bass-765.convex.site/?style=feelings) · [Alloy](https://secret-bass-765.convex.site/?style=alloy) · [Visor](https://secret-bass-765.convex.site/?style=visor) · [Baymax](https://secret-bass-765.convex.site/?style=baymax)
+
+[Flat](https://secret-bass-765.convex.site/?style=flat) is now a finish of Gloss. Choose it under **Look → Finish**. Old Flat links still work.
+
+## Try Lumi
+
+Lumi is a glowing head with no body. Choose **Lumi** in **Look**, then tap the head to spin it once. **Spin** is also in **Act**.
+
+Open **Edit look** to switch between a circle and a square, choose Blue, Violet, Coral or Mood, or turn off **Edge glow**. Mood follows the expression you pick. This browser remembers your choices, and **Copy embed code** includes them.
 
 ## Try Baymax
 

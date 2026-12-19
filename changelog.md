@@ -4,11 +4,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Lumi, a glowing head with no body. Choose Circle or Square, pick Blue, Violet, Coral or Mood, and turn Edge glow on or off. Tap the head or choose Spin in Act to turn it once. Lumi has its own look for all 13 states and 18 moods, and works with Talk, Copy face, backgrounds and shared looks.
+
 ### Changed
 
+- Flat is now a finish inside Gloss. Open Look and choose Glossy or Flat. Saved Flat looks, old links and the voice command still open it.
+- Styles appear in a new order: Gloss, Visi, Lumi, People, Clay, Feelings, Alloy, Visor, Baymax.
 - Switched the typeface from Bricolage Grotesque to Figtree across the dock, panel, trays and About. The font file is self-hosted with its license and is half the size.
 - Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Panel → Settings. The page now fits the window with nothing below the stage.
 - Merged three copies of Credits and sources into one list and folded Resources and Licenses into it.
+
+### Fixed
+
+- The camera stays in place when the browser reports a frame time from before a long pause.
 
 ## [Release 08d4684f] - 2026-12-19
 

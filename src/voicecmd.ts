@@ -60,14 +60,14 @@ const STATE_RE2 = new RegExp("^(?:set )?(?:the )?state(?: to| as)? (" + Object.k
 const STYLE_NAMES: [string, StyleId][] = [
   ["gloss", "broski"], ["emily 3d", "broski"], ["emily", "broski"], ["broski 3d", "broski"], ["broski", "broski"],
   ["visi", "visi"], ["vizzy", "visi"], ["blue glow", "visi"], ["clay", "clay"], ["feelings", "feelings"],
-  ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["orb", "orb"], ["orb color", "orb"], ["orb colour", "orb"],
+  ["feeling", "feelings"], ["flat", "joystick"], ["joystick", "joystick"], ["glossy", "broski"], ["lumi", "lumi"], ["lumie", "lumi"], ["loomy", "lumi"], ["orb", "orb"], ["orb color", "orb"], ["orb colour", "orb"],
   ["alloy", "alloy"], ["robot", "alloy"], ["silver robot", "alloy"], ["visor", "visor"], ["black visor", "visor"],
   ["baymax", "baymax"], ["bay max", "baymax"], ["big hero six", "baymax"], ["big hero 6", "baymax"],
   ["people", "person"], ["person", "person"],
 ];
-const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", alloy: "Alloy", orb: "Orb", visor: "Visor", person: "People", baymax: "Baymax" };
+const STYLE_LABEL: Record<StyleId, string> = { broski: "Gloss", visi: "Visi", clay: "Clay", feelings: "Feelings", joystick: "Flat", alloy: "Alloy", orb: "Orb", visor: "Visor", person: "People", baymax: "Baymax", lumi: "Lumi" };
 const STYLE_ALT = STYLE_NAMES.map(([n]) => esc(n)).sort((a, b) => b.length - a.length).join("|");
-const STYLE_RE = new RegExp("^(?:(?:switch|change|go|swap|turn|set|flip|jump|move|show|use|give|try|be|become|look like|put on|pick|select|choose|make it|make yourself|make you)(?: it| yourself| him| me| back| over| the style)?(?: back)?(?: over)?(?: to| into| as)?\\s+)?(?:the |a |an |your )?(" + STYLE_ALT + ")(?: style| look| avatar| version| mode| theme)$|^(?:(?:switch|change|go|swap|turn|set|flip|jump|move)(?: it| yourself| him| me| back| over)?(?: back)?(?: over)?(?: to| into| as)\\s+)(?:the |a |an |your )?(" + STYLE_ALT + ")$|^(?:show|use|try|be|become|pick|select|choose|give)(?: me)?(?: the| a| an| your)?\\s+(" + STYLE_ALT + ")$");
+const STYLE_RE = new RegExp("^(?:(?:switch|change|go|swap|turn|set|flip|jump|move|show|use|give|try|be|become|look like|put on|pick|select|choose|make it|make yourself|make you)(?: it| yourself| him| me| back| over| the style)?(?: back)?(?: over)?(?: to| into| as)?\\s+)?(?:the |a |an |your )?(" + STYLE_ALT + ")(?: style| look| finish| avatar| version| mode| theme)$|^(?:(?:switch|change|go|swap|turn|set|flip|jump|move)(?: it| yourself| him| me| back| over)?(?: back)?(?: over)?(?: to| into| as)\\s+)(?:the |a |an |your )?(" + STYLE_ALT + ")$|^(?:show|use|try|be|become|pick|select|choose|give)(?: me)?(?: the| a| an| your)?\\s+(" + STYLE_ALT + ")$");
 const STYLE_NEXT = /^(?:(?:change|switch|swap|next|new|another|different|other|cycle|shuffle|flip)(?: to)?(?: the| your| a)?(?: different| new| next| another| other)? ?style|(?:change|switch|swap|try|show|give me|go to)(?: me)?(?: to)?(?: a| the| your)? ?(?:different|new|next|another|other) (?:style|look|avatar|version))$/;
 
 const LOOK_VERB = /^(?:look|glance|gaze|stare|turn|move|point|face|swing|roll|aim|eyes|lift|raise|lower|drop|tip)\b(.*)$/;
@@ -98,6 +98,9 @@ export function parseVoiceCommands(raw: string, bgs: BgName[] = [], style?: Styl
     for (let i = 0; i < 6; i++) { const n = s.replace(TRAIL, ""); if (n === s || STYLE_RE.test(s)) break; s = n; }
     s = s.trim();
     if (!s) continue;
+    if (style === "lumi" && /^(?:spin|spin around|do a spin|give me a spin|turn around|do a twirl|twirl)$/.test(s)) {
+      cmds.push({ k: "gesture", g: "spin", label: "Spin" }); continue;
+    }
     if (style === "baymax" && /^(?:wave|wave hello|wave at me|wave your hand|give me a wave)$/.test(s)) {
       cmds.push({ k: "gesture", g: "wave", label: "Wave" }); continue;
     }

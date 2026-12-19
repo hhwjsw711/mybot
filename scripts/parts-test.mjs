@@ -46,6 +46,8 @@ async function verify(width) {
     }
     hit("parts-view");
     await wait(100);
+    // Lumi and Baymax are framed differently, so the next style glides into place.
+    for (let i=0, unit=0;i<60 && Math.abs(scene.headBox().rx-unit)>.001;i++) {unit = scene.headBox().rx; await wait(50);}
     check(!el("part-names").hidden && scene.material.parts===1 && scene.material.layer===0,style+" parts");
     check(el("layers").scrollWidth<=el("layers").clientWidth+1,style+" overflow");
     const parts = read();

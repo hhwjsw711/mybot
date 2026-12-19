@@ -250,7 +250,33 @@
     </div>
     <label class="slide">Glass shine <input id="visor-polish" type="range" min="0" max="1" step="0.01" /></label>
   </section>
+  <section id="lumi-options" class="look-choice" hidden>
+    <h2 id="lumi-shape">Shape</h2>
+    <div role="group" aria-labelledby="lumi-shape">
+      <button type="button" data-shape="circle">Circle</button>
+      <button type="button" data-shape="square">Square</button>
+    </div>
+    <h2 id="lumi-colour">Colour</h2>
+    <div role="group" aria-labelledby="lumi-colour">
+      <button type="button" data-colour="blue">Blue</button>
+      <button type="button" data-colour="violet">Violet</button>
+      <button type="button" data-colour="coral">Coral</button>
+      <button type="button" data-colour="mood" title="Follow the current mood">Mood</button>
+    </div>
+    <h2 id="lumi-motion">Glow and motion</h2>
+    <div role="group" aria-labelledby="lumi-motion">
+      <button type="button" id="lumi-glow" aria-pressed="true">Edge glow</button>
+      <button type="button" id="lumi-spin" data-gesture="spin" aria-pressed="false">Spin</button>
+    </div>
+  </section>
   <section id="surface-controls">
+      <div id="gloss-finish" class="look-choice" hidden>
+        <h2 id="finish-heading">Finish</h2>
+        <div role="group" aria-labelledby="finish-heading">
+          <button type="button" data-finish="glossy" aria-pressed="true">Glossy</button>
+          <button type="button" data-finish="flat" aria-pressed="false">Flat</button>
+        </div>
+      </div>
       <h2>Colour</h2>
       <div id="feelings-colour" role="group" aria-label="Feelings colour" hidden>
         <button type="button" id="mood-colour" aria-pressed="true" title="Change colour with each mood">Mood colours</button>
@@ -332,7 +358,7 @@
       <p id="seedstat" class="seedstat" role="status" aria-live="polite">No seed. Default background.</p>
   </details>
   <p class="note"><a href="https://github.com/joshkim456/visi">Visi</a> by Josh Kim (<a href="/visi-license.txt">MIT license</a>).</p>
-      <p class="note">Shapes and gestures follow <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">Joe Blau’s native project</a>. Feelings and Flat are inspired by <a href="https://x.com/joshkim456/status/2130614176251007227" target="_blank" rel="noopener">Josh Kim</a> and <a href="https://x.com/alanomrv/status/2130294575193641092" target="_blank" rel="noopener">Alan</a> on X. Eye shapes and colors are approximations.</p>
+      <p class="note">Shapes and gestures follow <a href="https://github.com/joeblau/broski" target="_blank" rel="noopener">Joe Blau’s native project</a>. Feelings and the Flat finish in Gloss are inspired by <a href="https://x.com/joshkim456/status/2130614176251007227" target="_blank" rel="noopener">Josh Kim</a> and <a href="https://x.com/alanomrv/status/2130294575193641092" target="_blank" rel="noopener">Alan</a> on X. Eye shapes and colors are approximations.</p>
       <details class="srcs" id="srcs-gear"><summary>Credits and sources</summary><!--SOURCES--></details>
 </section>
   </div>
@@ -343,7 +369,8 @@
     <summary>About Avatar</summary>
     <div class="guide-body">
       <h1>Nine 3D styles. Your expressions.</h1>
-      <p>Open <strong>Look</strong> and pick a style. Try a wink on the silver face of <strong>Alloy</strong> or a smile in <strong>People</strong>. Use <strong>Copy face</strong> to mirror your expressions, <strong>Talk</strong> to chat by voice or <strong>Type</strong> to send a message.</p>
+      <p>Open <strong>Look</strong> and pick a style. Try a wink on the silver face of <strong>Alloy</strong> or a smile in <strong>People</strong>. In <strong>Lumi</strong>, tap the head to spin it. Use <strong>Copy face</strong> to mirror your expressions, <strong>Talk</strong> to chat by voice or <strong>Type</strong> to send a message.</p>
+      <p>Choose <strong>Gloss</strong> and open <strong>Finish</strong> to switch between <strong>Glossy</strong> and <strong>Flat</strong>.</p>
       <p>Choose <strong>Baymax</strong>, then open <strong>Act</strong> for a wave, a fist bump or a hug. Tap <strong>Full body</strong> to see the whole figure. Drag to turn it.</p>
       <p>All nine styles share 18 moods. Open <strong>Emote</strong> to try them. On a phone, tap <strong>More</strong> to see the full list. Tap a mood again to clear it.</p>
       <p>Choose <strong>Edit People</strong> to customize a portrait. For the charcoal and pink <strong>Orb</strong> finish, choose <strong>Feelings</strong>, then <strong>Edit look</strong> and find <strong>Colour</strong>.</p>

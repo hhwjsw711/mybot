@@ -40,7 +40,7 @@
 
 - `mina-replay.mjs` compares two local builds using matching camera and speech inputs, paired frames and a video.
 - `people-hair-test.mjs` checks Bob coverage beside both cheeks, geometry limits, motion and settling.
-- `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles.
+- `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles and the Flat finish.
 - `emote-release-test.mjs` checks panel scrolling, manual moods, People crops and camera recovery.
 
 - `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
@@ -48,6 +48,7 @@
 - `controls-regression.mjs` checks voice turns, lost focus and overlapping inputs with simulated speech.
 - `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and the fallback mic shortcut.
 - `v62-test.mjs` checks live conversation, the saved Space shortcut, repeated selections, all nine styles and interruptible previews.
+- `v63-test.mjs` checks Lumi, the Gloss finishes and style order on desktop and an emulated iPhone 13. Set `OLD` to an earlier build to compare the other styles.
 - `parts-test.mjs` checks Parts, blending and returning to Final on each style.
 - `baymax-test.mjs` checks automatic waves, manual arm gestures and full-body controls.
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
@@ -66,6 +67,8 @@
 - `speech-articulation.md` covers speech cues, pose comparisons and camera regression checks.
 - `one-tap-controls.md` defines repeat taps, switching tools and facial movement checks.
 - `lessons.md` records regressions and how to prevent them.
+
+- 2026-12-19. [prds/lumi.md](prds/lumi.md) covers Lumi. src/lumi.ts holds its options, motion and renderer. src/lumi-head.vert.glsl and src/lumi-head.frag.glsl draw the head and face, and src/lumi-glow.vert.glsl and src/lumi-glow.frag.glsl draw the glow. src/spring.ts holds the spring shared with src/engine.ts. src/main.ts and src/share-look.ts save and share the Lumi options and the Gloss finish.
 
 ## Release history
 

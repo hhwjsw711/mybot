@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Lumi, a glowing head with no body. Choose Circle or Square, pick Blue, Violet, Coral or Mood, and turn Edge glow on or off. Tap the head or choose Spin in Act to turn it once. Lumi has its own look for all 13 states and 18 moods, and works with Talk, Copy face, backgrounds and shared looks.
+
+### Changed
+
+- Flat is now a finish inside Gloss. Open Look and choose Glossy or Flat. Saved Flat looks, old links and the voice command still open it.
+- Styles appear in a new order: Gloss, Visi, Lumi, People, Clay, Feelings, Alloy, Visor, Baymax.
+
+### Fixed
+
+- The camera stays in place when the browser reports a frame time from before a long pause.
+
 ## [Release 08d4684f] - 2026-12-19
 
 ### Added

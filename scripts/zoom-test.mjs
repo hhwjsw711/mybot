@@ -57,10 +57,10 @@ for (const [width,height] of [[390,844],[1280,800]]) {
   const tab = bear("open",base+"/visi-license.txt","--id");
   try {
     let result = 0;
-    for (const looks of [["feelings","broski","clay"],["joystick","person","alloy"],["visor","visi","baymax"]]) {
+    for (const looks of [["feelings","broski","clay"],["joystick","person","alloy"],["visor","visi","baymax","lumi"]]) {
       result += Number(bear("eval",tab,"("+verify+")("+width+","+height+","+JSON.stringify(looks)+")"));
     }
-    assert.equal(result,63);
+    assert.equal(result,70);
     console.log(width, result, "zoom checks passed");
   } finally { bear("close",tab); }
 }

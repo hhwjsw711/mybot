@@ -10,6 +10,7 @@ import { initDemo } from "./demo";
 import { ASSIST_STATES, BAYMAX_ACTIONS, BroskiScene, COLOR_KEYS, FEELINGS, STYLES, SWATCHES } from "./engine";
 import type { AssistState } from "./engine";
 import { initEmote } from "./emote";
+import { readLumi, type LumiOptions } from "./lumi";
 import { initLive } from "./live";
 import { initScope } from "./scope";
 import { initToast, toast } from "./modes";
@@ -35,7 +36,7 @@ const STYLE_KEY = "broski-style";
 // 'orb' remains a valid saved look and link, but is now a colour of Feelings.
 const lookParams = new URLSearchParams(location.search);
 function saveStyle(): void {
-  try { localStorage.setItem(STYLE_KEY, scene.styleId === "feelings" && scene.orbOn ? "orb" : scene.styleId); } catch { /* storage blocked */ }
+  try { localStorage.setItem(STYLE_KEY, scene.savedStyle); } catch { /* storage blocked */ }
 }
 function initialStyle(): StyleId {
   const style = sharedStyle(lookParams.get("style"));
@@ -43,8 +44,11 @@ function initialStyle(): StyleId {
   try { return sharedStyle(localStorage.getItem(STYLE_KEY)) ?? "feelings"; } catch { /* storage blocked */ }
   return "feelings";
 }
+// Lumi remembers its own options. A shared link still wins, in applyLook below.
+const LUMI_KEY = "broski-lumi";
+try { scene.setLumi(readLumi(JSON.parse(localStorage.getItem(LUMI_KEY) ?? "{}") ?? {})); } catch { /* storage blocked or damaged */ }
 const initial = initialStyle();
-if (scene.styleId !== initial) scene.setStyle(initial);
+if (scene.savedStyle !== initial) scene.setStyle(initial);
 const moodColour = $("mood-colour"), orbColour = $("orb-colour");
 moodColour.onclick = () => { scene.setOrb(false); saveStyle(); };
 orbColour.onclick = () => { scene.setOrb(!scene.orbOn); saveStyle(); };
@@ -70,16 +74,27 @@ for (const s of SWATCHES) {
   $("swatches").appendChild(b);
 }
 const styleBtns = new Map<StyleId, HTMLButtonElement>();
-const railOrder: StyleId[] = ["broski", "visi", "clay", "person", "feelings", "joystick", "alloy", "visor", "baymax"];
+const railOrder: StyleId[] = ["broski", "visi", "lumi", "person", "clay", "feelings", "alloy", "visor", "baymax"];
 const RAIL = railOrder.map(id => STYLES.find(style => style.id === id)!);
 function chooseStyle(id: StyleId | "next"): void {
   const style = id === "next" ? railOrder[(railOrder.indexOf(scene.styleId) + 1) % railOrder.length] : id;
   // A selected radio must not reset colours or open a different tool.
-  if (style === scene.styleId) return;
+  if (style === scene.styleId || style === scene.savedStyle) return;
   scene.clearPreview();
   scene.setStyle(style);
   saveStyle();
 }
+const finishes = document.querySelectorAll<HTMLButtonElement>("#gloss-finish [data-finish]");
+for (const b of finishes) b.onclick = () => { scene.setFlat(b.dataset.finish === "flat"); saveStyle(); };
+const lumiChoices = document.querySelectorAll<HTMLButtonElement>("#lumi-options [data-shape], #lumi-options [data-colour]");
+const lumiGlow = $("lumi-glow");
+function chooseLumi(options: Partial<LumiOptions>): void {
+  scene.setLumi(options);
+  try { localStorage.setItem(LUMI_KEY, JSON.stringify(scene.lumiOptions)); } catch { /* storage blocked */ }
+}
+for (const b of lumiChoices) b.onclick = () => chooseLumi(readLumi(b.dataset));
+lumiGlow.onclick = () => chooseLumi({ glow: !scene.lumiOptions.glow });
+$("lumi-spin").onclick = () => fire("spin");
 for (const s of RAIL) {
   const b = document.createElement("button"); b.textContent = s.id === "person" ? "People" : s.name; b.dataset.style = s.id;
   b.addEventListener("click", () => chooseStyle(s.id));
@@ -154,7 +169,17 @@ function syncControls(): void {
   const people = scene.styleId === "person";
   const visor = scene.styleId === "visor";
   const baymax = scene.styleId === "baymax";
-  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor || baymax;
+  const lumi = scene.styleId === "lumi";
+  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor || baymax || lumi;
+  $("gloss-finish").hidden = scene.styleId !== "broski";
+  for (const b of finishes) b.setAttribute("aria-pressed", String((b.dataset.finish === "flat") === scene.flatOn));
+  $("lumi-options").hidden = !lumi;
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".lumi-act")) b.hidden = !lumi;
+  if (lumi) {
+    const { shape, colour, glow } = scene.lumiOptions;
+    for (const b of lumiChoices) b.setAttribute("aria-pressed", String(b.dataset.shape ? b.dataset.shape === shape : b.dataset.colour === colour));
+    lumiGlow.setAttribute("aria-pressed", String(glow));
+  }
   for (const {row, body} of baymaxRows) {
     if (row.hidden === baymax) row.hidden = !baymax;
     body.setAttribute("aria-pressed", String(scene.showingBody));
@@ -209,7 +234,7 @@ function syncControls(): void {
   $("peek").querySelector("b")!.textContent = styleBtns.get(scene.styleId)!.textContent;
   $("melt").setAttribute("aria-pressed", String(scene.isMeltHeld()));
   $("task").setAttribute("aria-pressed", String(scene.taskActive));
-  $("blurb").textContent = STYLES.find((s) => s.id === scene.styleId)!.blurb;
+  $("blurb").textContent = scene.styleDef.blurb;
   $("feel").hidden = scene.styleId !== "feelings";
   $("melt").classList.toggle("on", scene.isMeltHeld());
 }
@@ -260,6 +285,9 @@ for (const [id, b] of styleBtns) {
       <circle cx="27" cy="32" r="3.1" stroke="#c4ceda"/>
     </svg>`.replace(/>\s+</g, "><");
   }
+  if (id === "lumi") {
+    sw.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#b5ebff"/><circle cx="20" cy="20" r="16" fill="#36ccff"/><circle cx="20" cy="20" r="13.5" fill="#0a70ff"/><g fill="#fff"><rect x="13" y="14.5" width="4" height="8" rx="2"/><rect x="23" y="14.5" width="4" height="8" rx="2"/></g><path d="M17 26q3 2 6 0" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  }
   if (id === "alloy") {
     sw.innerHTML = `<svg viewBox="0 0 40 40" fill="none">
       <defs><linearGradient id="alloy-shell" x2=".9" y2=".5">
@@ -285,7 +313,7 @@ $("info").addEventListener("click", () => {
 const ACTIONS: { id: GestureId; key: string }[] = [{ id: "smile", key: "1" }, { id: "nod", key: "2" }, { id: "angry", key: "3" }, { id: "winkRight", key: "4" }];
 const actBtns = [...document.querySelectorAll<HTMLButtonElement>("#actions .act[data-gesture]")];
 function fire(g: GestureId): void {
-  if (!BAYMAX_ACTIONS.some(action => action.id === g)) takeFaceControl();
+  if (g !== "spin" && !BAYMAX_ACTIONS.some(action => action.id === g)) takeFaceControl();
   scene.toggleGesture(g);
   syncActions();
 }
@@ -360,6 +388,14 @@ const wheelItems: HTMLButtonElement[] = [];
 const gestures = [FEEL_GLYPH.calm, FEEL_GLYPH.warm, FEEL_GLYPH.curious, FEEL_GLYPH.unsure,
   FEEL_GLYPH.thinking, FEEL_GLYPH.startled, FEEL_GLYPH.listening, FEEL_GLYPH.angry,
   FEEL_GLYPH.calm, FEEL_GLYPH.deflated];
+for (const group of ["quickacts", "panelacts"]) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "lumi-act"; b.textContent = "Spin"; b.dataset.gesture = "spin";
+  b.hidden = scene.styleId !== "lumi";
+  b.onclick = () => fire("spin");
+  $(group).append(b); actionButtons.push(b);
+}
+actionButtons.push($<HTMLButtonElement>("lumi-spin"));
 for (const item of WHEEL_GESTURES) {
   for (const group of ["actrow", "quickacts", "panelacts"]) {
     const b = document.createElement("button");
@@ -634,7 +670,11 @@ syncControls();
 mouthBtn.addEventListener("click", () => { scene.setMouth(!scene.mouthOn); try { localStorage.setItem(MOUTH_KEY, scene.mouthOn ? "on" : "off"); } catch { /* storage blocked */ } });
 syncStates(); syncMouth();
 // 1.13.0 camera mimic + listen-and-reply
-const live = initLive(scene, chooseStyle);
+const live = initLive(scene, id => {
+  // Asking for Gloss by name means the glossy finish.
+  if (id === "broski") { scene.setFlat(false); saveStyle(); }
+  chooseStyle(id);
+});
 (window as unknown as { broskiLive: unknown }).broskiLive = live;
 // 1.25.13: ?trackdebug=1 tracker HUD and the shared PAD emotion helpers (window.broskiPad, for agents and tests)
 initTrackHud(live, scene);

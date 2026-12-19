@@ -217,6 +217,18 @@ body.fit-page:not(.typing) {
 .baymax-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:12px}
 :is(#hud,#panel) .baymax-actions button {min-height:44px;background:var(--fill);font-size:13px;font-weight:600}
 :is(#hud,#panel) .baymax-actions button:is(.playing,[aria-pressed=true]) {background:var(--sage);box-shadow:var(--press)}
+#styles .sw-lumi {overflow:hidden;background:#b5ebff}
+#styles .sw-lumi svg {width:100%;height:100%;display:block}
+.look-choice {width:100%}
+.look-choice>[role=group] {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+#panel .look-choice button {min-height:44px;gap:6px;font-size:13px;background:var(--fill);touch-action:manipulation}
+#panel .look-choice button[aria-pressed=true] {background:var(--sage);box-shadow:var(--press);transform:translateY(1px);font-weight:600}
+#panel .look-choice [data-shape]::before,#panel .look-choice [data-colour]::before {content:"";flex:none;width:16px;height:16px;border-radius:50%;background:#0a70ff}
+#panel .look-choice [data-shape]::before {background:currentColor}
+#panel .look-choice [data-shape=square]::before {border-radius:5px}
+#panel .look-choice [data-colour=violet]::before {background:#7030ff}
+#panel .look-choice [data-colour=coral]::before {background:#ff4540}
+#panel .look-choice [data-colour=mood]::before {background:#f06fb0;box-shadow:inset 5px 0 #f2c53d,inset -5px 0 #4fb3d9}
 #styles .sw-visor {
   position:relative; background:radial-gradient(ellipse 39% 28% at 46% 15%,#fff 2%,#8898ad 55%,transparent 79%),
     linear-gradient(103deg,#13181f 6%,#464f5a 14%,#06090e 25%,#020307 78%,#343e49 88%,#04070a);

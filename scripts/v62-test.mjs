@@ -367,7 +367,8 @@ async function suite(phone){
         });
       })()`);
       await check(style+" repeated gestures release from any copy",`(()=>{
-        const all=[...document.querySelectorAll("button[data-gesture]")].filter(b=>!b.closest(".baymax-actions")||broski.styleId==="baymax");
+        // Lumi's Spin is one full turn and has nothing to release. v63-test.mjs covers it.
+        const all=[...document.querySelectorAll("button[data-gesture]:not([data-gesture=spin])")].filter(b=>!b.closest(".baymax-actions")||broski.styleId==="baymax");
         return all.length>=34 && all.every(b=>{
           const id=b.dataset.gesture, copies=all.filter(c=>c.dataset.gesture===id);
           b.click();
@@ -389,8 +390,9 @@ async function suite(phone){
         !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
         document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
+        el('lumi-options').hidden===${style!=="lumi"} && el('gloss-finish').hidden===${style!=="broski"} &&
         [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&
-        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax"}`);
+        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax" || style==="lumi"}`);
     }
     await check("Sleep yields immediately, gesture expiry restores the mood",`(()=>{
       const press=id=>document.querySelector('[data-gesture='+id+']').click();

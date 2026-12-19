@@ -27,7 +27,7 @@ function script(reduce: boolean): Step[] {
   if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Welcome to Avatar" });
   s.push({ at: 3.9, kind: "style", id: "person", section: "People", label: "People" });
   if (!reduce) s.push({ at: 4.7, kind: "gesture", id: "nod", section: "People", label: "People" });
-  ["visi", "clay", "joystick", "alloy"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
+  ["visi", "lumi", "clay", "alloy"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
   s.push({ at: 10, kind: "feeling", id: "skeptical", section: "Styles", label: "Alloy · Skeptical" });
   s.push({ at: 11.2, kind: "style", id: "feelings", section: "Faces and feelings", label: "Style: Feelings" });
   ["curious", "startled", "unsure", "delighted", "angry"].forEach((id, i) => s.push({ at: 11.2 + i * 0.8, kind: "feeling", id, section: "Faces and feelings", label: "Feeling: " + feelLabel(id) }));
@@ -149,7 +149,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     const colors = scene.getColors(); const bg = bgState();
     const saved: Record<string, string | null> = {}; for (const k of SAVED) { try { saved[k] = localStorage.getItem(k); } catch { saved[k] = null; } }
     return {
-      saved, style: scene.orbOn ? "orb" : scene.styleId, fullBody: scene.showingBody, colors, moodColours: scene.moodColoursOn,
+      saved, style: scene.savedStyle, fullBody: scene.showingBody, colors, moodColours: scene.moodColoursOn,
       nums: { shading: scene.getNum("shading"), glowAmt: scene.getNum("glowAmt"), gloss: scene.getNum("gloss") },
       feeling: scene.selectedMood, mix: scene.feelingMix(),
       mouth: scene.fixedMouth ? saved["broski-mouth"] !== "off" : scene.mouthOn, bgOn: bg.on, bgId: bg.id,

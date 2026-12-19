@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 21:31 UTC Published [Cry](prds/cry.md) from cae73ed as static release 35c5d659. Verified Emote and Edit at eight widths, People tears and reduced motion, 110 pose and release checks, 54 Party loops and all 40 production files.
 - [x] 2026-12-19 21:22 UTC Published the [Portrait inspector](prds/portrait-inspector.md) from c2fa929 in static release fb864b9d. All 40 files and 31 entry URLs matched. Verified Edit, the dock and About in six layouts, all 22 portrait links and 54 Party loops.
 - [x] 2026-12-19 21:09 UTC Applied the [Portrait inspector](prds/portrait-inspector.md) to Edit, the dock and About locally. The build and 235 interface, 110 avatar and 130 simulated voice checks passed. Verified the compact lists, all six guide sections and short landscape layouts.
 - [x] 2026-12-19 21:07 UTC Added [Cry](prds/cry.md) locally. Passed 110 pose and release checks and 576 Emote checks, including eight simulated phone sizes.

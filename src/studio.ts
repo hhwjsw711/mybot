@@ -233,7 +233,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     const heights = levels(), height = heights[snap];
     panel.dataset.snap = String(snap);
     panel.style.setProperty("--offset", (heights[2]-height)+"px");
-    handle.setAttribute("aria-label", ["Expand panel","Expand panel fully","Collapse panel"][snap]);
+    handle.setAttribute("aria-label", ["Expand editor","Expand editor fully","Collapse editor"][snap]);
     scroll.inert = sheet() && snap === 0;
   }
   byId("peek").onclick = () => settle(1);

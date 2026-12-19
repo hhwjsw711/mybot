@@ -46,11 +46,11 @@ Choose **Edit People → Portraits → Hana** to try **Long fringe**. In **Mouth
 
 Open [Zuri in the studio](https://secret-bass-765.convex.site/?style=people&bg=cyc&backdrop=1&b_tone=3&b_glow=0&b_window=false&mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyc0MAECMjIyMjJG&l=r) or choose **Edit People → Portraits → Zuri**. Any portrait can wear **Low bun** in Hair. To use the warm brown background, choose **Studio Cove → Tone → Umber**.
 
-Try **Panel → Look → Material breakdown → Mesh**. Drag **Mesh reveal** to see the wireframe move with an expression. On any style, choose **Parts** and drag **Parts colour** to identify the surfaces. Close the breakdown to return to the finished look.
+Try **Edit → Look → Material breakdown → Mesh**. Drag **Mesh reveal** to see the wireframe move with an expression. On any style, choose **Parts** and drag **Parts colour** to identify the surfaces. Close the breakdown to return to the finished look.
 
 ## Ask a web question
 
-To use a keyboard, enable **Use Space for Talk** under **Panel → Settings → Camera and voice settings**. Press Space once to start hands-free Talk and again to end it. The shortcut is off by default and saved in this browser.
+To use a keyboard, enable **Use Space for Talk** under **Edit → Settings → Camera and voice settings**. Press Space once to start hands-free Talk and again to end it. The shortcut is off by default and saved in this browser.
 
 In **Talk** or **Type**, try “Search for the moons of Mars” or “What’s the latest news from NASA?” Open the source links below the answer. Only the current question goes to search. The avatar reads the short answer aloud and leaves the links on screen.
 

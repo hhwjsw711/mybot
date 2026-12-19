@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed Panel to Edit in the dock, the phone’s More menu and the editor heading.
+
 ## [Release 3b8840f1] - 2026-12-19
 
 ### Added

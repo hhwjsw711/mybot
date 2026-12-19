@@ -168,6 +168,47 @@ export async function checkVoice() {
     return results;
   }
 
+  // The release can land in a different window. Also deliver an old recognition
+  // result after cancellation and wait through the microphone watchdog.
+  click("talkspace");
+  key(" ");await hear();say("discard this hold");
+  const cancelled=window.speech, opened=live.recStats().made;
+  click("livemic");
+  check("another activation preserves a Space hold",window.speech===cancelled && livemic.dataset.ptt==="held");
+  window.dispatchEvent(new Event("blur"));
+  cancelled.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:"late words"}}]});
+  await wait(1200);
+  check("losing focus cancels without restarting recognition",
+    live.phase()==="tap" && !window.speech && live.recStats().made===opened && !requests.length);
+  key(" ");
+  check("next Space works without the lost keyup",livemic.dataset.ptt==="held" && !!window.speech);
+  key("Escape");key(" ","keyup");
+  await wait(120);
+  check("Escape discards the hold and keeps the mic idle",
+    live.phase()==="tap" && !window.speech && !requests.length);
+
+  // A second input must not release a hold that belongs to the pointer.
+  ptr("down");await hear();say("keep holding");
+  key(" ");key(" ","keyup");
+  check("Space cannot send a pointer hold",livemic.dataset.ptt==="held" && !!window.speech);
+  ptr("cancel");await wait(180);
+  check("pointer cancellation waits for a new press",
+    live.phase()==="tap" && !window.speech && !requests.length);
+
+  // Exercise the 45-second limit while the pointer is in the cancel region.
+  const timer=window.setTimeout;
+  let expire;
+  window.setTimeout=(fn,ms,...args)=>{
+    if(ms===45000) expire=fn;
+    return timer(fn,ms,...args);
+  };
+  try { ptr("down"); } finally { window.setTimeout=timer; }
+  await hear();say("discard this too");ptr("move",true);
+  expire();ptr("up",true);await wait(180);
+  check("time limit respects slide to cancel",
+    live.phase()==="tap" && !window.speech && !requests.length);
+  click("talkspace");click("endchat");
+
   recQueue.push("not-allowed");
   click("earbtn");
   await until(()=>vis("sayin"),"blocked mic");
@@ -207,7 +248,7 @@ export async function checkVoice() {
   let before=requests.length;
   ptr("down");await hear();say("discard these words");ptr("move",true);ptr("up",true);
   await until(ready,"cancel");
-  check("slide cancels",requests.length===before && !livemic.classList.contains("held"));
+  check("slide cancels",requests.length===before && !livemic.classList.contains("held") && !window.speech);
   ptr("down");await hear();say("are you there");ptr("up");
   await until(()=>live.phase()==="speaking","interrupt");
   click("livestop");await hear();

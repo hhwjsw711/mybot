@@ -536,7 +536,8 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     }
     micBtn.removeAttribute("title");
     const tap = isIOS || pttDownRefused;
-    let st = "ready", lab = tap ? "Tap to talk" : "Hold to talk", sub = tap ? "Tap, speak, then tap again to send" : shortcut ? "Hold the button or Space. Or just talk" : "Hold while you talk. Or just talk";
+    let st = "ready", lab = tap ? "Tap to talk" : "Hold to talk", sub = tap ? "Tap, speak, then tap again to send" : shortcut ? "Hold the button or Space" : "Hold while you talk";
+    if (!tap && phase === "listening") sub += ". Or just talk";
     if (!SR && phase !== "speaking" && phase !== "thinking") { lab = "Chat"; sub = "Type a message to Avatar"; }
     else if (pttHold && startOnRelease && !pttCancel) { st = "held"; lab = "Let go to start"; sub = "Then speak and tap again to send"; }
     else if (pttHold) { if (pttCancel) { st = "cancel"; lab = "Release to cancel"; sub = "Slide back to keep talking"; } else { st = "held"; lab = "Release to send"; sub = "Slide away to cancel"; } }
@@ -621,7 +622,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     startOnRelease = !reuse && ((isIOS && from === "touch") || (pttDownRefused && from !== "space"));
     if (bar.dataset.kind === "warn" || bar.dataset.kind === "info") hideCaption();
     pttHold = true; pttCancel = false; pttLatch = false; pttDown = performance.now();
-    pttTimer = window.setTimeout(() => { if (pttHold) pttEnd(true); }, 45000);   // a stuck finger or key never leaves the mic open
+    pttTimer = window.setTimeout(() => { if (pttHold) pttEnd(!pttCancel); }, 45000);   // a stuck finger or key never leaves the mic open
     bar.dataset.ptt = "held"; bar.hidden = false;
     setPhase("listening", "hold to talk (" + from + ")"); setState("listening"); setEarUi();
     if (reuse || startOnRelease) return;
@@ -656,8 +657,10 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   function pttEnd(send: boolean): void {
     if (!pttHold) return;
+    // Cancel waits for a fresh gesture. Resuming desktop recognition here can
+    // capture words spoken in the window that just received focus.
+    if (!send) { goTap("Cancelled."); return; }
     pttHold = false; clearTimeout(pttTimer); delete bar.dataset.ptt;
-    if (!send) { logV("hold cancelled"); pttCancel = false; startOnRelease = false; pauseRec(); lastInterim = ""; hideCaption(); refreshMic(); backToListening(0, false, "Cancelled."); return; }
     pttCancel = false;
     if (startOnRelease) { startOnRelease = false; pttStartLatched(); return; }
     // A permission prompt may still be open. Keep its recogniser instead of
@@ -824,6 +827,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   // Keyboard and screen readers: Enter on the focused button is a plain click (no pointer events before it). It taps to talk, taps to send, or interrupts.
   micBtn?.addEventListener("click", (ev) => {
     if (handsFree) { toggleConversation(); return; }
+    if (pttHold || pttPid !== -1 || pttConcluding) return;
     if (ev.detail !== 0 || performance.now() - pttSeen < 800) return;   // a finger or mouse click already ran as press and release; only a keyboard or screen reader click (detail 0) acts here
     if (!beginChat()) return;
     if (pttLatch) pttBeginConclude();
@@ -832,7 +836,12 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   });
   // Leave normal scrolling, typing and native button activation alone by default.
   window.addEventListener("keydown", (e) => {
-    if (pttHold && e.key === "Escape") { e.preventDefault(); pttPid = -1; pttEnd(false); return; }
+    if (pttHold && e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation(); // Cancel this hold without also closing the chat.
+      pttEnd(false);
+      return;
+    }
     if (e.code !== "Space" && e.key !== " ") return;
     if (!spaceTalk.checked || spaceTalk.disabled || e.defaultPrevented || e.isComposing || e.shiftKey) return;
     if (inField(e.target) || (e.target as HTMLElement | null)?.getAttribute?.("role") === "slider" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -840,6 +849,8 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (e.target instanceof Element && e.target.closest("button:not(#livemic), summary, a")) return;
     e.preventDefault(); if (e.repeat || pttKey) return;
     if (handsFree) { toggleConversation(); return; }
+    // Only the input that started a hold may send it.
+    if (pttHold || pttPid !== -1 || pttConcluding) return;
     if (!beginChat()) return;
     pttKey = true;
     if (pttLatch) { pttBeginConclude(); return; }
@@ -849,7 +860,11 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if ((e.code !== "Space" && e.key !== " ") || !pttKey) return;
     e.preventDefault(); pttKey = false; if (pttHold) pttEnd(true);
   }, true);
-  window.addEventListener("blur", () => { pttPid = -1; if (pttHold) pttEnd(false); });
+  window.addEventListener("blur", () => {
+    pttKey = false; // The other window may receive keyup.
+    pttPid = -1;
+    if (pttHold) pttEnd(false);
+  });
   function micBlocked(): void {
     goTap("", true);
     openTextBox(isIOS ? "Allow the microphone in Safari and enable Siri, or type here." : "The microphone is blocked. Allow it in your browser settings, or type to Avatar here.");

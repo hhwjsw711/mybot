@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 07:57 UTC Fixed [Talk cancellation](prds/talk-shortcut.md) after focus loss, Escape, overlapping inputs and slide cancellation at the time limit. All 647 desktop and phone-layout checks passed across voice, controls and avatars.
 - [x] 2026-12-19 07:40 UTC Published [Mina’s revised bob and replay](prds/mina-replay.md) from 50b024e in static release 4844c6c2. All 33 files, 19 entry URLs and 200 live replay frames matched the tested build. Verified 21 portraits, 12 tones, 84 speech views and 90 pose checks in Chrome.
 - [x] 2026-12-19 07:37 UTC Added [Mina’s replay](prds/mina-replay.md) in scripts/mina-replay.mjs. Verified 200 identical control pairs and matching pose logs through both profiles and speech on the old and revised builds.
 - [x] 2026-12-19 07:02 UTC Made the [Space shortcut for Talk](prds/talk-shortcut.md) opt-in in index.html and src/live.ts. Updated README.md and scripts/v61-test.mjs and scripts/v62-test.mjs. The local build passed 208 control, 199 hands-free and panel, and 116 fallback voice checks. Chrome also scrolled without opening the mic and toggled Talk with Space after opt-in. Microphone input was simulated.

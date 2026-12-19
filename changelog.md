@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release 29dbc32a] - 2026-12-18
+
 ### Fixed
 
 - Pinch or scroll over a detail to zoom up to 16× from the default view in all nine styles. Lifting one finger after a pinch no longer spins the avatar. Double-tap the avatar or choose Reset view to return.

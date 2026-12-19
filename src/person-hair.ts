@@ -11,15 +11,17 @@ function ease(a: number, b: number, x: number): number {
 }
 
 // Centred differences keep the tangent continuous through every control point.
-function spline(path: Point[], steps: number): Point[] {
+function spline(path: Point[], steps: number, offset = 0): Point[] {
   const points: Point[] = [];
-  for (let i = 0; i < path.length - 1; i++) {
+  const last = (path.length-1)*steps;
+  for (let k = 0; k < last; k++) {
+    // Stagger the samples between neighbouring curves without moving
+    // either endpoint. Shared rows of vertices show up as horizontal kinks.
+    const u = (k + (k === 0 ? 0 : offset))/steps;
+    const i = Math.floor(u), t = u-i;
     const a = path[Math.max(0, i - 1)], b = path[i], c = path[i + 1], d = path[Math.min(path.length - 1, i + 2)];
-    for (let j = 0; j < steps; j++) {
-      const t = j / steps;
-      points.push(b.map((v, k) => v + 0.5 * t * (c[k] - a[k] +
-        t * (2*a[k] - 5*v + 4*c[k] - d[k] + t * (3*(v - c[k]) + d[k] - a[k])))));
-    }
+    points.push(b.map((v, j) => v + .5*t*(c[j]-a[j] +
+      t*(2*a[j] - 5*v + 4*c[j] - d[j] + t*(3*(v-c[j]) + d[j]-a[j])))));
   }
   points.push(path[path.length - 1]);
   return points;
@@ -63,14 +65,15 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
   const portrait = cut === "cascade" || cut === "pixie" || cut === "tucked" || cut === "lowpony";
   const bob = cut === "bob" || shag || swept, wave = cut === "waves" || swept;
   // Neighbours share a bend, then separate slightly along the length.
-  function ribbon(path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe = false) {
+  function ribbon(path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe = false, exposed = false) {
     if (cut === "bob") {
       shapeBob(path, layer, angle, phase, pair, fringe);
       if (fringe) width *= layer > .6 ? .76 : 1.03;
     }
     const bangs = layer === 1.43; // Separate from the short translucent hairline fibres.
-    const points = spline(path, wave && !fringe ? 4 : 3);
     const drift = random()*2*PI, wisp = width < 2;
+    const steps = exposed ? 6 : wave && !fringe ? 4 : 3;
+    const points = spline(path, steps, .36*sin(drift));
     const sides: Point[] = [], widths: number[] = [];
     const lateral = (portrait ? 1.1 : swept ? 13.2 : wave ? 11.8 : shag ? 7 : bob ? 3.5 : 6.3)*(1+0.32*sin(phase*2));
     // Two neighbouring ribbons share a smaller turn within the lock.
@@ -83,13 +86,61 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
       const turn = (swept ? 13.6 : wave ? 19.7 : 9)*t + phase + 1.35*sin(phase)*t;
       const curl = fringe ? 0 : fall*lateral*(sin(turn)+0.11*sin(turn*2+phase));
       const arc = spread*fall*(.42+.58*t);
-      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (bangs ? 1.25 : wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8);
+      const flick = (1.9+.86*layer)*sin(t*13+drift)*ease(.72,1,t);
+      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (bangs ? 1.25 : wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8)
+        + (fringe ? 0 : flick);
       const depth = fringe ? 0 : fall*(portrait ? .75 : wave ? 6 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
       p[0] = (p[0] + (curl + bend)*cos(angle) + depth*sin(angle)) * sx;
       p[1] *= sy;
       p[2] = (p[2] - (curl + bend)*sin(angle) + depth*cos(angle)) * sz;
-      const taper = ease(bangs ? .58 : fringe ? 0.39 : (bob ? 0.76 : 0.87)-0.09*layer, 1, t);
-      widths.push(width * 0.001 * (0.61 + 0.39 * ease(0, 0.27, t)) * (1 - taper * (fringe || layer > 0.6 ? 0.95 : 0.59)));
+      const taper = ease(bangs ? .58 : fringe ? .39 : (bob ? .71 : .76)-.07*layer+.04*sin(drift),1,t);
+      widths.push(width * .001 * (.61 + .39 * ease(0,.27,t)) * (1 - taper*(fringe || layer > .6 ? .94 : .73)));
+    }
+    // On the tucked side of the long fringe, part the locks by their
+    // depth at the ear. A narrow front section stays against the cheek.
+    // The rest travel over the top of the ear and return below the lobe.
+    if (cut==="fringe" && angle>0 && angle<2.28 && layer<1.29) {
+      const nearEar = points.find(p=>p[1]<sy*18);
+      if (nearEar) {
+        const depth = nearEar[2]/sz;
+        const front = depth>69+3*sin(phase);
+        const bank = ease(2,71,depth);
+        const behind = !front && !fringe && points[points.length-1][2]>0;
+        for (const p of points) {
+          const y = p[1]/sy;
+          const sweep = (1-ease(15+8*(1-bank),60+35*(1-bank),y))*ease(-148,-21-9*bank,y);
+          if (front) {
+            p[0] -= Math.max(0,p[0]-sx*(62+4*sin(phase)))*sweep*.88;
+          } else {
+            const pull = sweep*(1-ease(1.55,2.28,angle));
+            const rim = -53+26*bank+5*sin(phase)-6*layer+18*bank*ease(15,37,y);
+            p[1] += sy*(16+2*sin(phase))*bank*ease(-22,16,y)*(1-ease(20,68,y));
+            p[0] += (sx*(76+2*layer+2*sin(phase)+7*(1-ease(-61,-12,y)))-p[0])*pull;
+            p[2] -= Math.max(0,p[2]-sz*rim)*pull;
+            // Keep the tucked lengths behind the shoulder. Routing them
+            // back over the chest draws a single strap across the neck.
+            if (behind) {
+              const fall = 1-ease(-137,-16,y);
+              const nape = -101+8*sin(phase+.02*y)-10*layer;
+              p[2] += (sz*nape-p[2])*fall;
+            }
+          }
+        }
+      }
+    }
+    // Round the bends after combing. Spread curvature across neighbouring
+    // segments instead of adding geometry to the entire head.
+    for (let pass=0; pass<2; pass++) {
+      const prev = points[0].slice();
+      for (let k=1; k<points.length-1; k++) {
+        const p = points[k], next = points[k+1];
+        const strength = .085+.17*ease(.12,.57,k/(points.length-1));
+        for (let j=0; j<3; j++) {
+          const x = p[j];
+          p[j] += strength*(prev[j]+next[j]-2*x);
+          prev[j] = x;
+        }
+      }
     }
     for (let k = 0; k < points.length; k++) {
       const [x,y,z] = points[k], a = points[Math.max(0,k-1)], b = points[Math.min(points.length-1,k+1)];
@@ -242,18 +293,34 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
             // outer tips drifting back into the body of the haircut.
             const fan = parted ? .32*ease(.68,1.48,angle)+.68*(a-.68)/.8 : ease(.68,1.48,angle);
             const chest = fore ? sign*(44 + 66*fan + lift) : out*1.08;
-            const drape = sideFall*(.45+.27*sin(phase*3.1)+.09*f);
-            const neckZ = endZ*.7+back*14;
-            path.push([out, -42+10*crest, back*(106+lift)+.18*(endZ-back*108)*(1-.72*sideFall)],
-              [out*(1.04+.08*drape), -91+12*crest, neckZ+(back*110-neckZ)*drape],
-              [(out+chest)*0.53+flick*0.55, -143+10*crest, endZ],
-              [chest+flick, (h-143)*0.5, endZ+6*sin(phase)],
-              [chest*0.98+flick*0.48, h, endZ-4+6*crest]);
+            const drape = sideFall*(.34+.18*sin(phase*3.1)+.09*f);
+            const neckZ = endZ*.61+back*25;
+            const curve = sign*(6*sin(phase*1.4)+4*sin(phase+f));
+            const turn = 12*crest+8*sin(phase*1.4)+7*f;
+            path.push([out+curve*.31,-38+turn,back*(106+lift)+.22*(endZ-back*108)*(1-.52*sideFall)],
+              [out*(1.04+.08*drape)+curve, -87+turn, neckZ+(back*110-neckZ)*drape],
+              [(out+chest)*.514+flick*.63, -144+turn, endZ+4*crest],
+              [chest+flick-curve*.69, (h-143)*.5, endZ+6*sin(phase)],
+              [chest*.98+flick*.48+curve, h, endZ-4+6*crest]);
+            // Peel a small section off the front bank. It follows the
+            // cheek, leaves a window beside the ear and curls back over
+            // the collar. Its finest strands finish at different heights.
+            if ((g===0 && layer>0) || (g<5 && layer===3)) {
+              const tip = Math.min(-103,-166 - 18*sign + 32*f + 12*sin(phase) + 14*layer - 8*g);
+              const off = 4*f+1.5*layer;
+              const split = layer===3 ? -2.8*g : 0;
+              path.splice(path.length-6,6,
+                [sign*(61+off),13,85+lift], [sign*(62+off+.22*split),-24,85+lift],
+                [sign*(52+off+.44*split),-58,79+lift], [sign*(45+off+.83*split),-86,77+lift],
+                [sign*(49+off+split),.5*(tip-86),78+lift], [sign*(59+off+.39*split),tip,82+lift]);
+            }
           }
           // Keep the dense core. Split the surface into narrower, irregular
           // locks so overlapping ends don't read as the edge of a sheet.
-          const width = (bob ? [15.7,9.1,3.7,.72] : [15.7,8.2,3.15,.64])[layer]*(1+(.28+.11*layer)*jitter());
-          ribbon(path, width, [0,0.45,0.87,1.2][layer], a*sign, phase, Math.floor(i/2));
+          const exposed = !bob && g<5 && layer===3;
+          const section = exposed ? .49 : !bob && g===0 && layer>0 ? .57 : 1;
+          const width = section*(bob ? [15.7,9.1,3.7,.53] : [15.7,8.2,3.15,.48])[layer]*(1+(.28+.11*layer)*jitter());
+          ribbon(path,width,[0,.45,.87,1.2][layer],a*sign,phase,Math.floor(i/2),false,exposed);
         }
       }
     }
@@ -359,6 +426,14 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
         ], i===0 ? 2.7 : i===1 ? .97 : .54, i===0 ? .87 : 1.2, side*.67, phase, i);
       }
     }
+    // Fine hairs slip free of the tuck and follow the skin in front of
+    // the upper ear. Keep these short enough to stay clear of the mouth.
+    for (let i=0;i<6;i++) {
+      const f = i/5, phase = 2.4*i;
+      ribbon([[55,86,69],[65,68,58],[69,52,49],[73+2*f,40,41-6*f],
+        [74+2*f,29-6*f,36-10*f],[74,12+9*f+5*sin(phase),31-9*f]],
+        .31+.15*f,1.31,1.18,phase,i,true);
+    }
   }
 }
 
@@ -366,7 +441,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
 // hair on either side of that part, fanning over the temple then the nape.
 // Coordinates are distances in mm before fitting to the sculpt.
 function portraitGuides(cut: PortraitCut, random: () => number,
-  ribbon: (path: Point[], width: number, layer: number, angle: number, phase: number, pair: number) => void) {
+  ribbon: (path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe?: boolean) => void) {
   const pixie = cut === "pixie", pony = cut === "lowpony", loose = cut === "cascade";
   const jitter = () => random() - .5;
   for (const sign of [-1,1]) {
@@ -466,10 +541,20 @@ function portraitGuides(cut: PortraitCut, random: () => number,
         }
       }
     }
+    // Lift the leading fibres off the temple in small, curved sections.
+    // Take them from the hairline budget, keeping the rest of the cut intact.
+    const templeCount = 16;
+    for (let i=0; i<templeCount; i++) {
+      const phase = sign*i*2.4, f = i/templeCount;
+      const z = 22+12*f+5*sin(phase), x = sign*(73+2*sin(phase*3));
+      ribbon([[sign*55,80,69],[sign*64,65,57],[sign*69,53,46],
+        [x,43,z+8],[x+sign,33,z],[x+sign*2,22-10*f,z-4+4*cos(phase)]],
+        .34+.19*sin(phase+2),1.15,sign*1.15,phase,i,true);
+    }
     // Root short hairs separately along the forehead and temples. They
     // leave the skin in small groups and curve into the longer guides.
     const line=spline(edge,24);
-    for (let i=0;i<177;i++) {
+    for (let i=0;i<177-templeCount;i++) {
       const phase=i*1.38, guide: Point[]=[];
       const start=Math.floor(107*random());
       const spread=6*jitter(), lift=1.5+4.5*random();
@@ -572,62 +657,4 @@ export function hairShade() {
     }
   }
   return { mark, bake };
-}
-
-// Head-local angular lag and a small linear pull when the whole body moves.
-// Integrate once per frame, including when a recording draws a second view.
-export function hairMotion() {
-  const state = { bend: [0,0,0], trail: [0,0,0], swing: [0,0,0], shift: [0,0,0] };
-  const speed = [0,0,0], tipSpeed = [0,0,0], swingSpeed = [0,0,0];
-  let previous: Point[] | undefined, lastTime = -1, yaw = 0, pitch = 0;
-  const dot = (a: Point,b: Point) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-  return (matrix: ArrayLike<number>, time: number, view = { yaw: 0, pitch: 0 }) => {
-    if (time === lastTime) return state;
-    const dt = time-lastTime, old = previous;
-    const scale = Math.hypot(matrix[0],matrix[1],matrix[2]) || 1;
-    const axis = (i: number) => [matrix[i]/scale,matrix[i+1]/scale,matrix[i+2]/scale];
-    const x = axis(0), y = axis(4), z = axis(8), center = axis(12);
-    const pan = view.yaw-yaw, tilt = view.pitch-pitch;
-    previous = [x,y,z,center];
-    lastTime = time;
-    yaw = view.yaw;
-    pitch = view.pitch;
-    // Ignore teleports, time jumps and frame gaps after suspending a tab.
-    if (!old || dt<=0 || dt>0.12 || Math.hypot(pan,tilt)>0.65 ||
-        dot(old[0],x)+dot(old[1],y)+dot(old[2],z)<2.59) {
-      for (const a of [state.bend,state.trail,state.swing,state.shift,speed,tipSpeed,swingSpeed]) a.fill(0);
-      return state;
-    }
-    // A finger drag rotates the view around the model. Treat this as a
-    // turntable spin, projecting its world axes into the tilted head frame.
-    const orbit = [tilt*cos(view.yaw), -pan, -tilt*sin(view.yaw)];
-    const turn = [
-      0.5*(dot(old[2],y)-dot(old[1],z))+0.81*dot(x,orbit),
-      0.5*(dot(old[0],z)-dot(old[2],x))+0.81*dot(y,orbit),
-      0.5*(dot(old[1],x)-dot(old[0],y))+0.81*dot(z,orbit)
-    ];
-    const delta = old[3].map((v,i) => v-center[i]);
-    const steps = Math.ceil(dt*120), h = dt/steps;
-    const interval = Math.max(dt,0.235*Math.hypot(...turn));
-    for (let i=0; i<3; i++) {
-      const angularSpeed = turn[i]/interval;
-      const target = .043*angularSpeed;
-      const pull = Math.max(-0.006, Math.min(0.006, dot(delta,previous[i])*0.031/dt));
-      for (let j=0; j<steps; j++) {
-        // Faster response near the scalp, independent lower-frequency
-        // swing at the ends. Both decay to zero after release.
-        speed[i] += (620*(target-state.bend[i])-28*speed[i])*h;
-        state.bend[i] += speed[i]*h;
-        tipSpeed[i] += (238*(target-state.trail[i])-19.8*tipSpeed[i])*h;
-        state.trail[i] += tipSpeed[i]*h;
-        // The pivot of a hanging lock advances with the head. Its free end
-        // carries momentum through stops and reversals like a damped pendulum.
-        state.swing[i] += .68*angularSpeed*h;
-        swingSpeed[i] -= (145*state.swing[i]+12.4*swingSpeed[i])*h;
-        state.swing[i] += swingSpeed[i]*h;
-        state.shift[i] += (pull-state.shift[i])*h*16;
-      }
-    }
-    return state;
-  };
 }

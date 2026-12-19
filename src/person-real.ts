@@ -4,7 +4,8 @@ import { createAlloyBody } from "./alloy-body";
 // from the /workspace/broski-person-real pass-2 preview. Loaded lazily (dynamic import + assets in /person-real/) only when the
 // Realistic look is picked. Raw WebGL2. Shape sliders map to the coarse morphs (debounced, then Catmull-Clark once on the CPU);
 // face state (jaw, blink, smile, brow) runs as GPU morph attributes every frame; hair and lash cards are rebuilt from the morphed mesh.
-import { hairMotion, hairShade, looseHair, type HairCard as CardFn } from "./person-hair";
+import { hairMotion } from "./person-hair-motion";
+import { hairShade, looseHair, type HairCard as CardFn } from "./person-hair";
 import { browAtlas, eyeAim, followLid } from "./person-eyes";
 import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptLips, sculptProfile, strandRoots } from "./person-groom";
 import { MOUTH_CENTER, sealMouth } from "./person-mouth";
@@ -391,22 +392,23 @@ function tiedHair(card: CardFn, R: () => number, ey: number, clumps: Clumps, und
   const wisps = rng(527);
   for (const sign of [-1,1]) {
     for (let i=0; i<29; i++) {
-      const curl = lowBun && i<4;
-      const z = .013+.014*wisps(), l = lowBun ? (curl ? .054 : .031)+.015*wisps() : .035+.017*wisps();
+      const curl = i < 7;
+      const z = .013+.014*wisps(), l = (curl ? .049 : lowBun ? .031 : .035)+.017*wisps();
       const bend = .006*wisps();
       const pts: V3[] = [];
-      for (let k=0; k<=7; k++) {
-        const t=k/7;
+      const steps = curl ? 15 : 7;
+      for (let k=0; k<=steps; k++) {
+        const t=k/steps;
         const y=ey+0.033-t*l;
         const p = pushOut([sign*temple*.91,y,z+bend*Math.sin(5*t)-.003*t],t*.0006);
         if (curl) {
-          p[0] += sign*.005*t*(1+Math.sin(7*t+.5*i));
-          p[2] += .007*t*Math.cos(7*t+.5*i);
+          p[0] += sign*.003*t*(1+Math.sin(7*t+.5*i));
+          p[2] += .007*t*(1+Math.cos(7*t+.5*i));
         }
         pts.push(p);
       }
-      const sides = pts.map(()=>[0,0,1]);
-      card(pts,sides,pts.map((_,k)=>(curl ? .00084 : .0012)*(1-k/8)),wisps(),curl ? 1.17 : 2.94);
+      const sides = pts.map(()=>[-sign*.6,0,.8]);
+      card(pts,sides,pts.map((_,k)=>(curl ? .00053 : .00097)*(1-.92*k/steps)),wisps(),curl ? 1.17 : 2.94);
     }
   }
   if (st === "ponytail") {
@@ -533,25 +535,30 @@ function makeUnder(style: string, R: () => number) {
   return { addRoot, emit, tris: () => tris };
 }
 type Under = ReturnType<typeof makeUnder>;
-// Short fibres flex slightly. The tie, bun, buzz cut and roots stay fixed.
-const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: 0.065, curly: 0.085, bob: 0.85, long: 0.96, waves: 1, ponytail: 1, bun: 0, fade: 0, coils: 0.055, shag: 0.59, swept: 0.66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .13, fringe: .94 };
+// The tie and bun stay pinned. Only the loose temple curls can move.
+const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: .085, curly: .12, bob: .85, long: .96, waves: 1, ponytail: 1, bun: .26, fade: 0, coils: .075, shag: .59, swept: .66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .33, fringe: .94 };
 const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
   const shade = hairShade();
   let scalp = true;
   const V: number[] = [], I: number[] = []; const R = rng(1234);
+  // Reused scratch space. Keep the existing vertex layout and draw count.
+  const remaining: number[] = [];
   const card = (pts: V3[], side: V3[], widths: number[], rnd: number, layer: number, bd: V3 = [0, 0, 0], bq: V3 = [0, 0, 0], bw: V3 = [0, 0, 0]) => { const b = V.length / 19; const S = pts.length;
     // Tuck hair inside headwear, easing out under the rim. Deform the
     // guides before calculating tangents and shading, leaving lashes alone.
     if (hat && scalp) {
       for (const p of pts) {
-        const brim = 0.036 + 0.03*sstep(-0.04,0.04,p[2]);
+        // The flight cap covers the ears. Tuck the side sections under
+        // its lower trim and let them fall free again below the lobes.
+        const flap = hat===3 ? 1-sstep(.012,.095,p[2]) : 0;
+        const brim = hat===3 ? .045-.094*flap : .036+.03*sstep(-.04,.04,p[2]);
         const rise = hat === 1 && hairStyle === "swept" ? .031 : .052;
         const fit = sstep(brim,brim+rise,p[1]);
-        p[0] *= 1 - 0.11*fit;
+        p[0] *= 1 - (.11+.12*flap)*fit;
         p[1] -= Math.max(0,p[1]-brim)*0.17*fit;
-        p[2] *= 1 - 0.13*fit;
+        p[2] *= 1 - (hat===3 ? .16 : .13)*fit;
       }
     }
     if (scalp) {
@@ -559,12 +566,31 @@ function buildCards(hat: number) {
       // Only lashes need squint offsets. Store the rest tip in that slot
       // for scalp ribbons so both edges use the same length and stiffness.
       bq = pts[S-1];
+      // The third lash offset holds the lock width, distance to the tip
+      // and length in mm. Compute these once in the unanimated pose.
+      let width = 0;
+      remaining[S-1] = 0;
+      for (let k = S-1; k >= 0; k--) {
+        width = Math.max(width, widths[k]);
+        if (k === S-1) continue;
+        const a = pts[k], b = pts[k+1];
+        remaining[k] = remaining[k+1] + 1000*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+      }
+      bw = [1000*width, 0, remaining[0]];
     }
     for (let k = 0; k < S; k++) { const t = k / (S - 1); const T = norm(sub(pts[Math.min(k+1,S-1)], pts[Math.max(k-1,0)]));
       // Scalp cards reuse the unused blink slot for the guide centre.
       // Both edges must follow the same shoulder during a head turn.
       const bind = scalp ? pts[k] : bd;
-      for (const sgn of [-1, 1]) { const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5)); V.push(p[0], p[1], p[2], T[0], T[1], T[2], sgn < 0 ? 0 : 1, t, rnd, layer, bind[0], bind[1], bind[2], bq[0], bq[1], bq[2], bw[0], bw[1], bw[2]); } }
+      if (scalp) bw[1] = remaining[k];
+      // Interpolate signed width and divide in the fragment shader. Linear
+      // 0..1 UVs bend every fibre along the diagonal of a tapered quad.
+      for (const sgn of [-1, 1]) {
+        const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5));
+        const u = scalp ? sgn * widths[k]*1000 : (sgn+1)*.5;
+        V.push(p[0],p[1],p[2],T[0],T[1],T[2],u,t,rnd,layer,bind[0],bind[1],bind[2],bq[0],bq[1],bq[2],bw[0],bw[1],bw[2]);
+      }
+    }
     for (let k = 0; k < S - 1; k++) { const a = b + k*2; I.push(a, a+1, a+3, a, a+3, a+2); } };
   const ey = eyes.L[1];
   const LONG = LONGS.includes(hairStyle);

@@ -23,7 +23,13 @@ export const BAYMAX_ACTIONS = [
 ] as const;
 type ArmGesture = typeof BAYMAX_ACTIONS[number]["id"];
 export type MouthView = "front" | "detail" | "left" | "right";
-export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | "spin" | ArmGesture;
+export const PARTY_ACTIONS = [
+  { id: "headBob", label: "Head bob", bpm: 96 },
+  { id: "sway", label: "Sway", bpm: 78 },
+  { id: "bounce", label: "Bounce", bpm: 124 },
+] as const;
+type PartyAction = typeof PARTY_ACTIONS[number];
+export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | "spin" | ArmGesture | PartyAction["id"];
 const armGesture = (g: GestureId): g is ArmGesture => BAYMAX_ACTIONS.some(action => action.id === g);
 
 export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax" | "lumi";
@@ -77,6 +83,7 @@ export const GESTURES: { id: GestureId; label: string; duration: number }[] = [
   { id: "sleep", label: "Sleep / wake", duration: Infinity },
   { id: "spin", label: "Spin", duration: 1.5 },
   ...BAYMAX_ACTIONS,
+  ...PARTY_ACTIONS.map(action => ({ ...action, duration: Infinity })),
 ];
 
 export const FEELINGS: { id: FeelingId; label: string; manualOnly?: boolean }[] = [
@@ -669,6 +676,33 @@ function addDelta(a: Delta, o: Delta): void {
   a.eyeScale += o.eyeScale; a.glow += o.glow;
   if (o.look && o.lookW >= a.lookW) { a.look = o.look; a.lookW = o.lookW; }
 }
+// The shoulders lead the turn. A lighter offbeat gives each pair of nods a pulse.
+function dance(d: Delta, action: PartyAction, seconds: number, reduced: boolean): number {
+  const beat = seconds * action.bpm * Math.PI / 30;
+  const weight = easeInOut(Math.min(1, seconds / .32)) * (reduced ? .3 : 1);
+  const deg = weight * Math.PI / 180;
+  const dip = Math.cos(beat) * (.85 + .15 * Math.cos(beat / 2));
+  const side = Math.sin(beat / 2);
+  switch (action.id) {
+    case "headBob":
+      d.pitch -= deg * (3 + 12 * dip);
+      d.roll += deg * 3 * Math.sin(beat / 4);
+      d.lean += weight * .03 * Math.cos(beat + .5);
+      return 0;
+    case "sway":
+      d.yaw += deg * 14 * Math.sin(beat / 4 - .4);
+      d.roll -= deg * 11 * Math.sin(beat / 4);
+      d.pitch -= deg * 4 * side;
+      return weight * .062 * Math.sin(beat / 4 + .6);
+    case "bounce":
+      d.lift -= weight * .055 * Math.cos(beat + .45);
+      d.pitch -= deg * (3 + 9 * dip);
+      d.yaw += deg * 12 * side;
+      d.roll += deg * 10 * Math.cos(beat / 2);
+      return weight * .055 * Math.sin(beat / 2 + .55);
+  }
+}
+
 function gestureDelta(g: GestureId, time: number): Delta {
   const d = newDelta(); const dur = GESTURES.find((x) => x.id === g)!.duration; const t = time / dur; const deg = Math.PI / 180;
   switch (g) {
@@ -1667,7 +1701,15 @@ export class BroskiScene {
     if (this.lookHold) { if (time < this.lookHoldUntil) look = [this.lookHold[0], this.lookHold[1]]; else this.lookHold = null; }
     this.clips = this.clips.filter((c) => time - c.start <= (GESTURES.find((g) => g.id === c.g)?.duration ?? 0));
     const d = newDelta();
-    for (const c of this.clips) if (time - c.start >= 0) addDelta(d, gestureDelta(c.g, time - c.start));
+    let dancing = false, shift = 0;
+    for (const c of this.clips) {
+      if (time < c.start) continue;
+      const party = PARTY_ACTIONS.find(action => action.id === c.g);
+      if (party) {
+        dancing = true;
+        shift = dance(d, party, time - c.start, this.reducedMotion.matches);
+      } else addDelta(d, gestureDelta(c.g, time - c.start));
+    }
     if (this.styleId === "baymax") {
       // Interruptions reverse the arm from its current bend without snapping it down.
       const clip = this.clips.find(c => armGesture(c.g));
@@ -1734,14 +1776,15 @@ export class BroskiScene {
     const tP = TR ? headPitch + (cl(TR.pitch, 25 * deg) + d.pitch - headPitch) * tw : headPitch;
     const tR = TR ? headRoll + (cl(TR.roll, 30 * deg) + d.roll - headRoll) * tw : headRoll;
     const easing = this.uiW > 0.002 && this.uiW < 0.998 ? 1 : 0; // a quicker head while the controls hold or release it
-    const om = 6.5 + 7 * tw + 7 * easing;
+    // Follow the faster beats without changing idle or tracking response.
+    const om = dancing ? 19 : 6.5 + 7 * tw + 7 * easing;
     if (this.uiSnap) { for (const [sp, v] of [[s.yaw, tY], [s.pitch, tP], [s.roll, tR]] as [Spring, number][]) { sp.value = v; sp.velocity = 0; } this.uiSnap = false; }
     p.yaw = s.yaw.step(tY, dt, om); p.pitch = s.pitch.step(tP, dt, om); p.roll = s.roll.step(tR, dt, om - 1);
     // 1.25.13 latency: once tracking has faded in, the head follows the filtered camera angles directly (no spring on top of the One Euro filter)
     if (TR && tw > 0.97 && this.uiW < 0.002) { for (const [sp, v] of [[s.yaw, tY], [s.pitch, tP], [s.roll, tR]] as [Spring, number][]) { sp.value = v; sp.velocity = 0; } p.yaw = tY; p.pitch = tP; p.roll = tR; }
     const bounce = fc.bounce * 0.028 * Math.max(0, Math.sin(time * 2 * Math.PI * 1.3));
-    p.lift = s.lift.step(d.lift + breath * 0.006 + fc.lift + bounce, dt, 7); p.lean = s.lean.step(d.lean + fc.lean, dt, 6);
-    p.bx = s.bx.step(this.move[0] * 0.07, dt, 4.5); p.leanB = s.leanB.step(this.move[0] * 4 * deg, dt, 4.5);
+    p.lift = s.lift.step(d.lift + breath * 0.006 + fc.lift + bounce, dt, dancing ? 17 : 7); p.lean = s.lean.step(d.lean + fc.lean, dt, 6);
+    p.bx = s.bx.step(this.move[0] * 0.07 + shift, dt, dancing ? 12 : 4.5); p.leanB = s.leanB.step(this.move[0] * 4 * deg, dt, 4.5);
     p.bodyShift = s.body.step(look[0] * 0.022 + d.roll * 0.03, dt, 3);
     p.blinkL = Math.min(1, Math.max(d.blinkL, 0)); p.blinkR = Math.min(1, Math.max(d.blinkR, 0));
     if (TR) { p.blinkL = Math.max(p.blinkL, TR.blinkL * tw); p.blinkR = Math.max(p.blinkR, TR.blinkR * tw); }

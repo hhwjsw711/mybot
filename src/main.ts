@@ -7,7 +7,7 @@ import { initClean } from "./clean";
 import { initPip } from "./pip";
 import { initBackgrounds } from "./backgrounds";
 import { initDemo } from "./demo";
-import { ASSIST_STATES, BAYMAX_ACTIONS, BroskiScene, COLOR_KEYS, FEELINGS, STYLES, SWATCHES } from "./engine";
+import { ASSIST_STATES, BAYMAX_ACTIONS, PARTY_ACTIONS, BroskiScene, COLOR_KEYS, FEELINGS, STYLES, SWATCHES } from "./engine";
 import type { AssistState } from "./engine";
 import { initEmote } from "./emote";
 import { readLumi, type LumiOptions } from "./lumi";
@@ -382,6 +382,25 @@ const WHEEL_GESTURES: WheelItem[] = [
 // All three action lists use the same commands, including keyboard and drag selection.
 const wheelBtn = $("wheelbtn");
 const actionButtons = [...actBtns, ...document.querySelectorAll<HTMLButtonElement>(".baymax-actions [data-gesture]")];
+for (const id of ["quickacts", "panelacts"]) {
+  const row = document.createElement("div");
+  row.className = "action-grid party-actions";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Party");
+  const label = document.createElement("strong");
+  label.textContent = "Party";
+  row.append(label);
+  for (const action of PARTY_ACTIONS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.gesture = action.id;
+    button.textContent = action.label;
+    button.onclick = () => fire(action.id);
+    row.append(button);
+    actionButtons.push(button);
+  }
+  $(id).after(row);
+}
 const wheelItems: HTMLButtonElement[] = [];
 const gestures = [FEEL_GLYPH.calm, FEEL_GLYPH.warm, FEEL_GLYPH.curious, FEEL_GLYPH.unsure,
   FEEL_GLYPH.thinking, FEEL_GLYPH.startled, FEEL_GLYPH.listening, FEEL_GLYPH.angry,

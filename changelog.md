@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Moved historical progress logs from the repository root to `prds/`.
 - Updated the README with Avatar’s features, dependency versions, resource links and local setup.
 
 ## [Release da95a17b] - 2026-12-18

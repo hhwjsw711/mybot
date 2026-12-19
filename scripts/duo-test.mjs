@@ -1,6 +1,6 @@
 // Duo view in a real browser, through BrowserBear's agent profile. Never opens a real camera: getUserMedia and the
 // face tracker are replaced inside a disposable frame.
-// node scripts/duo-test.mjs [url] [part ...]   parts: styles input preview sizes reduced (each runs in its own tab, all at once)
+// node scripts/duo-test.mjs [url] [part ...]   parts: styles input links preview sizes reduced (each runs in its own tab, all at once)
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -127,6 +127,36 @@ const parts = {
     no.q("[data-duo-eye=camera]").click(); await no.until(() => no.d.state().eyeMode === "drag" && no.d.state().camera === "off", "A blocked camera did not fall back to drag");
     no.finish();
     return "mouse, drag, keys, wheel, reset, stubbed camera, shared stream, lost face, blocked camera, exact exit restore";
+  },
+
+  links: async () => {
+    const { w, q, t, expect, finish } = await kit("/?style=lumi&seed=42", 390, 664);
+    const h = w.history, count = h.length;
+    h.replaceState({ keep: true }, "", "#p=portrait&l=r");
+    const check = mode => {
+      const url = new URL(w.location.href);
+      expect(url.searchParams.get("duo") === mode, "Wrong Duo mode in " + url);
+      expect(url.searchParams.get("style") === "lumi" && url.searchParams.get("seed") === "42" && url.hash === "#p=portrait&l=r", "Lost a link setting");
+      expect(h.length === count && h.state.keep, "Changed navigation history");
+    };
+    let copied = "";
+    Object.defineProperty(w.navigator, "clipboard", { value: { writeText: async text => { copied = text; } } });
+    q("#duotoggle").click(); check("1");
+    q("#copy-look").click();
+    const link = new URL(copied);
+    expect(link.searchParams.get("duo") === "1" && link.searchParams.get("style") === "lumi", "Missing Duo look");
+    q("#copy-embed").click(); expect(!copied.includes("duo="), "Embed inherited Duo");
+    q("#duo-preview-open").click(); check("preview");
+    q("#duo-done").click(); check("1");
+    q("#duotoggle").click(); check(null);
+    q("#copy-look").click(); expect(!new URL(copied).searchParams.has("duo"), "Stale Duo look");
+    q("#duo-preview-open").click(); check("preview");
+    w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); check(null);
+    expect(!t.cams, "Sharing opened a camera"); finish();
+    const opened = await kit(link.pathname + link.search + link.hash, 390, 664);
+    expect(opened.d.state().active && opened.b.styleId === "lumi" && !opened.t.cams, "Shared look did not reopen");
+    opened.finish();
+    return "toggle, preview, Done, Escape, history, portrait, copied Lumi link, embed and reopen";
   },
 
   preview: async () => {

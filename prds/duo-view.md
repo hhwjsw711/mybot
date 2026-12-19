@@ -17,7 +17,9 @@ Duo view is a section in **Edit → Settings**. It is off by default.
 | Hologram look | Black stage, floor light, contact shadow and reflection. Off keeps your current background. |
 | Preview iPhone Duo | Draws the phone on the page so you can try every posture on a laptop. |
 
-Links: `/?duo=1` opens Duo view and `/?duo=preview` opens the preview.
+### Sharing · 2026-12-19 23:04 UTC
+
+Turning Duo on sets `?duo=1`. Preview uses `?duo=preview`. Closing it restores the previous mode. Keep other parameters, the portrait fragment and browser history intact. Copy look link includes the mode with the avatar. Embeds stay unchanged. Recipients start without camera or motion access.
 
 ### Laptop and Window
 
@@ -51,5 +53,5 @@ Links: `/?duo=1` opens Duo view and `/?duo=preview` opens the preview.
 ## Checks
 
 - `node scripts/duo-math-test.mjs` checks 405 fold and eye positions, the sight lines and the fold join.
-- `node scripts/duo-test.mjs http://127.0.0.1:4173/` runs five parts at once in Chrome: styles, input, preview, sizes and reduced motion. It replaces the camera and tracker, so it never opens a real one.
+- `node scripts/duo-test.mjs http://127.0.0.1:4173/` runs six parts at once in Chrome covering styles, input, sharing, preview, sizes and reduced motion. It replaces the camera and tracker, so it never opens a real one.
 - Not yet checked on a real iPhone Duo, in Safari or with a real camera.

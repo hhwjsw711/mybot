@@ -276,10 +276,21 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
     if (body.classList.contains("duo-black") !== black) { body.classList.toggle("duo-black", black); hooks.sync(); }
     angleText(); notes();
   }
+  // Keep the address shareable without adding a Back step for each toggle.
+  function syncLink(): void {
+    const url = new URL(location.href);
+    const mode = preview.open ? "preview" : view.active ? "1" : null;
+    if (url.searchParams.get("duo") === mode) return;
+    if (mode) url.searchParams.set("duo", mode);
+    else url.searchParams.delete("duo");
+    try { history.replaceState(history.state, "", url); }
+    catch { /* A restricted frame can still render Duo. */ }
+  }
   function setActive(on: boolean): void {
     if (on === view.active) return;
     if (!on) { if (preview.open) closePreview(); stopOrbit(); stopCamera(); stopMotion(); eyeMode = "drag"; scene.duoMoved = false; }
     view.active = on;
+    syncLink();
     if (on) {
       // Start from the plain front view, so leaving puts the stage back exactly there.
       scene.resetView(); view.aim = { x: 0, y: 0, z: 1 }; view.eye = { ...view.aim }; place();
@@ -366,7 +377,7 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
   function openPreview(): void {
     if (preview.open) return;
     preview.wasOn = view.active; preview.back = document.activeElement as HTMLElement | null; preview.angle = Math.round(saved.angle); preview.open = true;
-    setActive(true);
+    if (view.active) syncLink(); else setActive(true);
     root.hidden = false; body.classList.add("duo-preview");
     // The page behind must not take focus or scroll while the preview covers it.
     for (const id of ["hud", "panel", "aboutfab"]) { const n = document.getElementById(id); if (n) n.inert = true; }
@@ -379,7 +390,7 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
     for (const id of ["hud", "panel", "aboutfab"]) { const n = document.getElementById(id); if (n) n.inert = false; }
     if (eyeMode === "camera") setEye("drag");
     center();
-    if (!preview.wasOn) setActive(false); else { place(); sync(); }
+    if (!preview.wasOn) setActive(false); else { syncLink(); place(); sync(); }
     if (preview.back?.isConnected) preview.back.focus({ preventScroll: true });
   }
   el("duo-preview-open").onclick = openPreview; el("duo-done").onclick = closePreview;

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Duo view and Preview update the browser address. Copy look link includes the active Duo mode.
+
 ## [Release 81502189] - 2026-12-19
 
 ### Added

@@ -49,3 +49,13 @@ The production build passed. BrowserBear passed 235 interface checks, 110 avatar
 2026-12-19 21:16 UTC
 
 Publish the inspector with the About dialog, Figtree and style previews on main. Keep the separate Cry and SDK drafts local. Compare the current site with the previous main build before publishing. Verify the new static files, entry URLs, health, Edit and About navigation, portrait and mood choices, phone sheet and Party controls against the deployed site.
+
+## Live verification
+
+2026-12-19 21:22 UTC
+
+[Commit c2fa929](https://github.com/waynesutton/agent-life/commit/c2fa9290fb289085d118c40a05e4d51bceda577e) shipped to [Avatar](https://secret-bass-765.convex.site/?style=people) in Convex static release fb864b9d. All 40 files and 31 entry URLs matched the tested build byte for byte. The [health endpoint](https://secret-bass-765.convex.site/api/health) returned the expected Avatar response.
+
+BrowserBear checked People at 1280 × 812, 375 × 812, 667 × 375 and 568 × 320, and Feelings at 1280 × 800 and 390 × 844. The dock, Edit tabs, six About sections and keyboard focus return worked at each size. The phone sheet reached all three heights. The short landscape layouts retained 263 px and 208 px of scrolling space. Saved Hana, the folded mood selection, Edit People camera view, Shuffle and Undo worked. The [Share](https://secret-bass-765.convex.site/#share) and [Costs](https://secret-bass-765.convex.site/#costs) links opened their sections.
+
+The live checks covered all 22 portraits and their links, both jaw angles on 12 skin tones, and 54 Party loops across nine styles. Phone layouts ran in Chrome on a Mac. This pass did not exercise a physical iPhone, microphone, camera or native share sheet.

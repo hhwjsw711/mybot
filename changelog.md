@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Release fb864b9d] - 2026-12-19
+
 ### Changed
 
 - Applied the [Portrait inspector](prds/portrait-inspector.md) to Edit, the dock and About. Portraits and moods keep the active choice visible when collapsed. Phones have a resizable sheet, a side panel in short landscape and a section menu in About.

@@ -163,6 +163,8 @@ async function suite(phone){
     if(!group || group==="voice"){
       await regression(checkVoice,"?style=person&voice"+(phone?"&taptalk":""));
       await regression(checkVoice,"?style=person&nospeech");
+      await check("text-only browsers leave the shortcut unavailable",
+        "el('talkspace').disabled && key(' ') && !broskiLive.earOn() && !livemic.hasAttribute('aria-keyshortcuts')");
       if(phone){
         // The iOS touch path starts on pointerup, even if the browser never sends click.
         await outer("app.src='/?safariInput&legacyMic'");
@@ -430,6 +432,8 @@ async function suite(phone){
     await check("late Scope startup respects a manual expression",await until(
       "broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && broskiLive.camera()==='off' && broski.selectedMood==='warm'"));
     await act("click('trayclose');click('sc-stop');click('sc-stop');broski.setFeeling(null)");
+    await check("fallback leaves Space alone by default",
+      "!el('talkspace').checked && !livemic.ariaLabel.includes('Space') && key(' ') && key(' ','keyup') && !window.speech && !broskiLive.earOn()");
     await act("ptr('down')");
     await check("hold","css('livemic').backgroundColor==='rgb(185, 214, 126)' && css('livemic').boxShadow.includes('inset') && livemic.dataset.release==='true'");
     await act("say('Tell me something about the ocean')",120);
@@ -441,9 +445,11 @@ async function suite(phone){
     await check("send",sent.at(-1)==="Tell me something about the ocean");
     await act("ptr('down');ptr('move',true);ptr('up',true)",550);
     await check("cancel",n===sent.length && livemicReady(await js("livemic.dataset.ptt")));
-    await act("key(' ')");await check("Space","livemic.dataset.ptt==='held'");
+    await act("click('talkspace');key(' ')");
+    await check("opted-in Space holds the fallback mic","livemic.dataset.ptt==='held'");
     await act("say('What about the moon');key(' ','keyup')",750);
-    await check("second turn",sent.length===n+1);
+    await check("second turn",sent.length===n+1 && sent.at(-1)==="What about the moon");
+    await act("click('talkspace')");
     await click("livekb");await check("text","vis('sayin')");
     await act("click('sayclose');click('endchat')");
     await check("Chat off","broskiLive.phase()==='off' && !window.speech && vis('livemic')");

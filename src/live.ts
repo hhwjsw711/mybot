@@ -473,6 +473,14 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   const mute = $<HTMLButtonElement>("livemute");
   const browserMicOnly = !navigator.mediaDevices?.getUserMedia || !window.AudioContext;
   let handsFree = !browserMicOnly && !/[?&]legacyMic\b/.test(location.search);
+  // A shared look must never opt someone into a microphone shortcut.
+  const spaceTalk = $<HTMLInputElement>("talkspace");
+  const SPACE_TALK_KEY = "avatar-space-talk";
+  try { spaceTalk.checked = localStorage.getItem(SPACE_TALK_KEY) === "on"; } catch { /* session only */ }
+  spaceTalk.addEventListener("change", () => {
+    try { localStorage.setItem(SPACE_TALK_KEY, spaceTalk.checked ? "on" : "off"); } catch { /* session only */ }
+    refreshMic();
+  });
   let mic: Conversation | null = null, pending: AbortController | null = null;
   let micStatus = "", muted = false, hidden = false, ready = false;
   let vstate: VState = "idle", phaseWarn = false;
@@ -497,10 +505,13 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (stopBtn) stopBtn.hidden = !(p === "thinking" || p === "speaking" || speaking);
     refreshMic();
   }
-  /** 1.25.14: the hold-to-talk button shows in every Chat state (idle, listening, thinking, speaking, your turn) and says what pressing it does. */
-  const fineMouse = typeof matchMedia === "function" && matchMedia("(hover:hover) and (pointer:fine)").matches;
+  /** Keep the Talk button and its shortcut hint in sync with the current mic. */
   function refreshMic(): void {
     if (!micBtn) return;
+    spaceTalk.disabled = !handsFree && !SR;
+    const shortcut = spaceTalk.checked && !spaceTalk.disabled;
+    if (shortcut) micBtn.setAttribute("aria-keyshortcuts", "Space");
+    else micBtn.removeAttribute("aria-keyshortcuts");
     micBtn.hidden = false;
     micBtn.toggleAttribute("data-handsfree", handsFree);
     mute.hidden = !mic || !ready;
@@ -525,7 +536,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     }
     micBtn.removeAttribute("title");
     const tap = isIOS || pttDownRefused;
-    let st = "ready", lab = tap ? "Tap to talk" : "Hold to talk", sub = tap ? "Tap, speak, then tap again to send" : fineMouse ? "Hold the button or Space. Or just talk" : "Hold while you talk. Or just talk";
+    let st = "ready", lab = tap ? "Tap to talk" : "Hold to talk", sub = tap ? "Tap, speak, then tap again to send" : shortcut ? "Hold the button or Space. Or just talk" : "Hold while you talk. Or just talk";
     if (!SR && phase !== "speaking" && phase !== "thinking") { lab = "Chat"; sub = "Type a message to Avatar"; }
     else if (pttHold && startOnRelease && !pttCancel) { st = "held"; lab = "Let go to start"; sub = "Then speak and tap again to send"; }
     else if (pttHold) { if (pttCancel) { st = "cancel"; lab = "Release to cancel"; sub = "Slide back to keep talking"; } else { st = "held"; lab = "Release to send"; sub = "Slide away to cancel"; } }
@@ -819,12 +830,13 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     else if (phase === "tap" || phase === "listening") pttStartLatched();
     else if (phase === "thinking" || phase === "speaking") stopSpeaking(true);
   });
-  // Space is hold to talk while Chat is on (not while typing in a field, a slider or a select).
+  // Leave normal scrolling, typing and native button activation alone by default.
   window.addEventListener("keydown", (e) => {
     if (pttHold && e.key === "Escape") { e.preventDefault(); pttPid = -1; pttEnd(false); return; }
     if (e.code !== "Space" && e.key !== " ") return;
+    if (!spaceTalk.checked || spaceTalk.disabled || e.defaultPrevented || e.isComposing || e.shiftKey) return;
     if (inField(e.target) || (e.target as HTMLElement | null)?.getAttribute?.("role") === "slider" || e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((!handsFree && !SR) || !say.hidden || document.body.matches(".emote-on,.clean,.demo-on") || document.querySelector("dialog[open]")) return;
+    if (!say.hidden || document.body.matches(".emote-on,.clean,.demo-on") || document.querySelector("dialog[open]")) return;
     if (e.target instanceof Element && e.target.closest("button:not(#livemic), summary, a")) return;
     e.preventDefault(); if (e.repeat || pttKey) return;
     if (handsFree) { toggleConversation(); return; }

@@ -21,7 +21,7 @@
 - `visi-ui.ts` applies shared zoom once and manages speech accent previews and activity recovery.
 - `visi/render.ts` reports and cancels queued and active speech accents.
 - `emote.ts` restores the mood saved when Type opened.
-- `live.ts` manages Copy face sessions, mood restoration and chat captions.
+- `live.ts` manages Copy face sessions, mood restoration, chat captions and the optional Space shortcut for Talk in `index.html`.
 - `scope.ts` handles microphone permission changes while the camera is shared.
 - `tilt.ts` cancels pending motion permission requests.
 - `demo.ts` releases demo gestures before restoring the previous look.
@@ -36,14 +36,15 @@
 
 - `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
 - `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
-- `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and voice.
-- `v62-test.mjs` checks live conversation, repeated selections, all nine styles and interruptible previews.
+- `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and the fallback mic shortcut.
+- `v62-test.mjs` checks live conversation, the saved Space shortcut, repeated selections, all nine styles and interruptible previews.
 - `parts-test.mjs` checks Parts, blending and returning to Final on each style.
 - `baymax-test.mjs` checks automatic waves, manual arm gestures and full-body controls.
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
 
 ## prds/
 
+- `talk-shortcut.md` covers opting in to Space for Talk and keeping normal keyboard behavior.
 - `lip-shape.md` covers the reference images, saved lip shapes and temporary mouth views.
 
 - `panel-scroll.md` describes how to check scrolling in Edit People.

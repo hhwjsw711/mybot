@@ -40,6 +40,8 @@ Try **Panel → Look → Material breakdown → Mesh**. Drag **Mesh reveal** to 
 
 ## Ask a web question
 
+To use a keyboard, enable **Use Space for Talk** under **Panel → Settings → Camera and voice settings**. Press Space once to start hands-free Talk and again to end it. The shortcut is off by default and saved in this browser.
+
 In **Talk** or **Type**, try “Search for the moons of Mars” or “What’s the latest news from NASA?” Open the source links below the answer. Only the current question goes to search. The avatar reads the short answer aloud and leaves the links on screen.
 
 [Search](convex/search.ts) uses Firecrawl’s keyless search for general lookups and Gemini 2.5 Flash-Lite to summarize results. Perplexity Sonar handles current questions and takes over if the free lookup fails. The app checks the response for valid references and asks you to try again if it cannot verify the links.

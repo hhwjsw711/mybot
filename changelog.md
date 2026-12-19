@@ -12,6 +12,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 - Edit People now scrolls with the controls panel when a feature option has focus.
 
+### Changed
+
+- The Space shortcut for Talk is off by default. Turn it on in Settings → Camera and voice settings. Avatar remembers the choice in this browser.
+
 ## [Release 29dbc32a] - 2026-12-18
 
 ### Fixed

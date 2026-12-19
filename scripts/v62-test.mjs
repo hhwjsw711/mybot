@@ -88,7 +88,8 @@ function setup() {
     vad.onSpeechEnd(new Float32Array(seconds*16000));
   };
   window.say=text=>{begin();finish(text);};
-  window.space=()=>document.body.dispatchEvent(new KeyboardEvent("keydown",{key:" ",code:"Space",bubbles:true,cancelable:true}));
+  window.space=(target=document.body,options={},type="keydown")=>target.dispatchEvent(
+    new KeyboardEvent(type,{key:" ",code:"Space",bubbles:true,cancelable:true,...options}));
 }
 async function createDetector(options) {
   if(window.noModel) throw Error("model");
@@ -137,9 +138,10 @@ async function suite(phone){
   };
   const state=name=>until("info()==='"+name+"'");
   const size=JSON.parse(await outer("(()=>{const w="+(phone?390:1440)+",h="+(phone?844:900)+";const s=Math.min(1,innerWidth/w,innerHeight/h);app.width=w;app.height=h;app.style.transform='scale('+s+')';return [Math.round(w*s*devicePixelRatio),Math.round(h*s*devicePixelRatio)]})()"));
-  async function load(extra=""){
+  async function load(extra="",keepSettings=false){
     const query="?style=person"+(phone?"&phone":"")+extra;
-    await outer("localStorage.clear();app.src='/"+query+"'");
+    if(!keepSettings) await outer("localStorage.clear()");
+    await outer("app.src='/"+query+"'");
     await until("location.search==='"+query+"'&&window.broskiLive&&window.__personReal?.ready");
     await sleep(350);
   }
@@ -152,6 +154,8 @@ async function suite(phone){
   try {
     await load();
     await check("compact Talk","el('livemic').innerText.trim()==='Talk' && box('livemic').width<=87 && box('livemic').width>=44");
+    await check("Space leaves the mic off and the page free to scroll",
+      "!el('talkspace').checked && !el('livemic').hasAttribute('aria-keyshortcuts') && space() && space(document.body,{},'keyup') && !streams.length && !broskiLive.earOn()");
     await shot("off");
     await tap();
     await until("window.vad&&!el('livemute').hidden");
@@ -231,6 +235,19 @@ async function suite(phone){
     await check("typed turn","chats.at(-1).includes('trees')");
     await act("hit('livemic')");
     await check("End releases track","track.readyState==='ended'&&info()==='idle'&&!sr");
+    await act("hit('gear');hit('tab-settings');el('talkspace').closest('details').open=true",450);
+    await act("el('talkspace').scrollIntoView({block:'center',behavior:'instant'})",150);
+    await bear("click",id,"--css","#talkspace");
+    await check("opting into Space only changes the preference",
+      "el('talkspace').checked && el('livemic').getAttribute('aria-keyshortcuts')==='Space' && !broskiLive.earOn() && streams.length===1");
+    await check("typing, controls, composition and modifier keys keep Space",
+      "['sayin','bgseed','talkspace','lookbtn'].every(id=>space(el(id))) && ['shiftKey','ctrlKey','altKey','metaKey','isComposing'].every(k=>space(document.body,{[k]:true})) && !broskiLive.earOn() && !el('panel').inert");
+    await act("space()");
+    await state("listening");
+    await check("holding and releasing Space leaves one conversation running",
+      "!space(document.body,{repeat:true}) && space(document.body,{},'keyup') && el('panel').inert && streams.length===2 && track.readyState==='live' && broskiLive.earOn()");
+    await act("space()");
+    await check("a second Space closes Talk","track.readyState==='ended' && !broskiLive.earOn()");
     await act("space()");
     await state("listening");
     await act("window.delay=720;say('ignore after stopping');hit('livestop')",850);
@@ -254,6 +271,12 @@ async function suite(phone){
     await act("window.noModel=true;hit('livemic')",260);
     await check("detector failure closes mic and keeps fallback","track.readyState==='ended'&&!el('livemic').hasAttribute('data-handsfree')&&!el('saybox').hidden");
     await check("no voice exceptions","errors.length===0");
+    await load("&shortcut",true);
+    await check("Space opt-in survives reload without starting Talk","el('talkspace').checked && !streams.length && !broskiLive.earOn()");
+    await act("hit('talkspace')");
+    await check("switching off immediately restores normal Space","space() && !el('livemic').hasAttribute('aria-keyshortcuts') && !broskiLive.earOn()");
+    await load("&shortcutOff",true);
+    await check("Space stays off after reload","!el('talkspace').checked && space() && !streams.length && !broskiLive.earOn()");
     await load("&missing");
     await tap();
     await check("browser fallback without getUserMedia","sr===1&&!streams.length");

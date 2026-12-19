@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-19 07:02 UTC Made the [Space shortcut for Talk](prds/talk-shortcut.md) opt-in in index.html and src/live.ts. Updated README.md and scripts/v61-test.mjs and scripts/v62-test.mjs. The local build passed 208 control, 199 hands-free and panel, and 116 fallback voice checks. Chrome also scrolled without opening the mic and toggled Talk with Space after opt-in. Microphone input was simulated.
 - [x] 2026-12-19 06:43 UTC Added [lip shaping and four mouth views](prds/lip-shape.md) locally in src/person-params.ts, src/person-ui.ts, src/person-groom.ts, src/person-real.ts and src/engine.ts. Verified scripts/lip-views-test.mjs and scripts/people-motion-test.mjs, 164 rendered comparisons across 55 controls, 12 skin tones and 84 speech views.
 - [x] 2026-12-19 06:36 UTC Fix [Edit People scrolling](prds/panel-scroll.md) in src/style.css and src/person-ui.ts. Verified Page Down, End and Home with a Hair option focused. All 560 local checks in scripts/emote-release-test.mjs passed at desktop and phone widths.
 - [x] 2026-12-19 06:30 UTC Published [close zoom](prds/close-zoom.md) from 524dd36 in release 29dbc32a. Updated src/engine.ts, src/visi-ui.ts, scripts/zoom-test.mjs and scripts/emote-release-test.mjs. Verified 33 files, 19 entry URLs and 126 live Chrome checks across nine styles at 390 and 1280 CSS pixels with simulated input.

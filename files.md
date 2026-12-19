@@ -1,8 +1,14 @@
 # files.md
 
+## Design
+
+- [DESIGN.md](DESIGN.md) defines the Portrait inspector colors, Figtree styles and control states. [Portrait inspector](prds/portrait-inspector.md) records responsive sizing, app integration and acceptance checks.
+
 ## src/
 
-- `index.html` defines the Edit button and editor heading. `studio.ts` moves the same button into More on phones.
+- `index.html` defines the Edit controls and dock. `studio.ts` manages the phone sheet, dock and stage framing. `studio.css` and `portrait-light.css` style the inspector and lighting controls.
+- `inspector.ts` keeps the selected item visible in the compact mood and portrait lists in `main.ts` and `person-ui.ts`.
+- `about.html` holds the guide. `about.ts` keeps desktop links and the phone section menu in sync with the article. `public/styles/` holds the style previews shown in Edit and About.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
 
 - `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.
@@ -56,7 +62,7 @@
 - `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
 - `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
 - `controls-regression.mjs` checks voice turns, lost focus and overlapping inputs with simulated speech.
-- `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and the fallback mic shortcut.
+- `v61-test.mjs` checks the responsive inspector, compact pickers, About, dock, camera handoffs, Scope, Type, Visi, rendering and the fallback mic shortcut.
 - `v62-test.mjs` checks live conversation, the saved Space shortcut, repeated selections, all nine styles and interruptible previews.
 - `v63-test.mjs` checks Lumi, the Gloss finishes and style order on desktop and an emulated iPhone 13. Set `OLD` to an earlier build to compare the other styles.
 - `parts-test.mjs` checks Parts, blending and returning to Final on each style.

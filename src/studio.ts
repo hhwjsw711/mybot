@@ -4,7 +4,8 @@ import { initTilt } from "./tilt";
 
 const byId = (id: string) => document.getElementById(id)!;
 const mobile = matchMedia("(max-width: 899px)");
-const landscape = matchMedia("(min-width: 710px) and (max-width: 899px) and (max-height: 500px)");
+// Below 440px tall, the dock and sheet header would leave less than two rows.
+const landscape = matchMedia("(min-width: 710px) and (max-height: 500px), (min-width: 540px) and (max-height: 439px)");
 const sideEmotes = matchMedia("(min-width: 540px) and (max-height: 500px)");
 const sheet = () => mobile.matches && !landscape.matches;
 const paths: Record<string, string> = {
@@ -46,9 +47,15 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     byId("allfaces").classList.toggle("gestures", group.getAttribute("aria-controls") === "actrow");
   }
   for (const group of groups) group.onclick = () => showGroup(group);
-  let pop: Pop | null = null, open = false, snap = 0;
+  let pop: Pop | null = null, open = false, snap = 1;
   scroll.append(person);
-  byId("styles").after(byId("personedit"));
+  const styleList = byId("style-list"), styleToggle = byId("style-toggle");
+  const editPeople = byId("personedit");
+  function discloseStyles(show: boolean) {
+    styleList.hidden = !show;
+    styleToggle.setAttribute("aria-expanded", String(show));
+  }
+  styleToggle.onclick = () => discloseStyles(styleList.hidden);
   for (const b of dock.querySelectorAll("button")) {
     if (!paths[b.id]) continue;
     b.innerHTML = icon(b.id) + '<span>' + b.textContent!.trim() + '</span>';
@@ -68,15 +75,21 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
       addEventListener("broski:demo", sync);
       sync();
     }
-    shortcut.addEventListener("click", () => { hidePop(); target.click(); });
+    shortcut.addEventListener("click", () => {
+      hidePop();
+      if (id === "info") byId("morebtn").focus({preventScroll:true});
+      target.click();
+    });
     return shortcut;
   });
   function layout() {
     if (pop !== "joywrap") hidePop();
+    // Match tab order to the visible placement of Edit People.
+    (mobile.matches ? styleToggle : byId("portrait-library")).after(editPeople);
     // Move the live buttons so long presses, camera status and focus stay intact.
     if (mobile.matches) more.append(gear, byId("movebtn"),tilt,byId("scopebtn"),byId("cambtn"),...shortcuts);
     else {
-      byId("pane-settings").prepend(tilt);
+      byId("bgrow").after(tilt);
       look.after(byId("movebtn"));
       byId("morebtn").before(byId("scopebtn"),byId("cambtn"),gear);
     }
@@ -112,7 +125,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     if (!pop) return;
     if (pop === "tray" && !keepAngry) scene.releaseAngry();
     byId(pop).hidden = true;
-    if (pop === "looktray") byId("personedit").before(styles);
+    if (pop === "looktray") styleList.append(styles);
     pressed(byId(pops[pop]),false);
     pop = null;
     delete body.dataset.pop;
@@ -168,7 +181,12 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   });
   styles.addEventListener("click", e => {
     // Arrow keys preview via a programmatic click. Only a direct choice dismisses the tray.
-    if (pop !== "looktray" || !e.isTrusted || !(e.target as Element).closest("button")) return;
+    if (!e.isTrusted || !(e.target as Element).closest("button")) return;
+    if (pop !== "looktray") {
+      discloseStyles(false);
+      styleToggle.focus({preventScroll:true});
+      return;
+    }
     hidePop();
     look.focus({preventScroll:true});
   });
@@ -188,7 +206,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   tilt.addEventListener("click", () => hidePop());
   byId("trayclose").onclick = () => hidePop();
   gear.addEventListener("click", e => {
-    if (!open) snap = 0;
+    if (!open) snap = 1;
     panelState(!open);
     if (open && e.isTrusted && !e.detail) tabs.find(b=>b.tabIndex===0)?.focus({preventScroll:true});
   });
@@ -217,22 +235,26 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     };
   });
   select(tabs[0]);
-  // Desktop only. The same About button sits in Settings, and under More on a phone.
-  byId("aboutfab").onclick = () => {
-    select(tabs[3]);
-    if (!open) panelState(true);
-    byId("info").click();
-  };
+  // Preserve the tab and its scroll position when returning from the editor.
+  let previousScroll = 0;
   person.addEventListener("editoropen", () => {
     if (!open) panelState(true);
+    previousScroll = scroll.scrollTop;
     scroll.scrollTop = 0;
+    person.querySelector<HTMLElement>(".pc-done")!.focus({preventScroll:true});
     if (sheet() && snap === 0) settle(1);
+  });
+
+  person.addEventListener("editorclose", () => {
+    scroll.scrollTop = previousScroll;
+    if (person.contains(document.activeElement) || document.activeElement === body) editPeople.focus({preventScroll:true});
   });
 
   // The full-height sheet slides by transform. Scroll only the exposed content.
   const levels = () => {
     const full = panel.offsetHeight;
-    return [Math.min(214,full),Math.min(470,Math.round(full*0.73)),full];
+    const middle = Math.min(540, Math.round(byId("stage").clientHeight * .64), full);
+    return [Math.min(218, middle), middle, full];
   };
   function settle(n: number) {
     snap = Math.max(0,Math.min(2,n));
@@ -280,6 +302,10 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     }
   };
   addEventListener("resize", () => {
+    if (drag) {
+      panel.classList.remove("dragging");
+      drag = undefined;
+    }
     if (mobile.matches !== (gear.parentElement === more)) layout();
     else settle(snap);
   });
@@ -381,7 +407,7 @@ function initStatus(scene: BroskiScene) {
 function frameStage(scene: BroskiScene) {
   const body = document.body;
   const stage = byId("stage"), emotes = byId("tray"), topbar = byId("topbar");
-  const actions = byId("acttray"), dock = byId("dock");
+  const actions = byId("acttray"), dock = byId("dock"), panel = byId("panel");
   let ownsFrame = false;
   function frame() {
     const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideEmotes.matches);
@@ -394,10 +420,10 @@ function frameStage(scene: BroskiScene) {
     if (body.matches(".typing,.emote-on")) { ownsFrame = false; return; }
     const sheetOpen = sheet() && body.classList.contains("panel-open");
     const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el === emotes || sideAct && el === actions) && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
-    const panel = byId("panel");
     // Measure the open space in canvas coordinates, independent of page scroll
     // and the scale animation used when a tray first opens.
     const bottom = sheetOpen ? stage.clientHeight - panel.offsetHeight + parseFloat(panel.style.getPropertyValue("--offset")) :
+      body.matches(".panel-open") && mobile.matches && dock.offsetHeight > 80 ? dock.offsetTop :
       tray?.offsetParent === byId("hud") ? tray.offsetTop : tray?.getBoundingClientRect().top ??
         (baymax ? (dock.hidden ? stage.clientHeight - 40 : dock.offsetTop) : 0);
     if (bottom && !body.matches(".clean") && bottom>100) {
@@ -410,7 +436,8 @@ function frameStage(scene: BroskiScene) {
   const resize = new ResizeObserver(frame);
   for (const id of ["stage","topbar","dock","looktray","tray","acttray","demobar","livebar","scope","reports","panel"]) resize.observe(byId(id));
   new MutationObserver(frame).observe(actions.querySelector(".baymax-actions")!,{attributes:true,attributeFilter:["hidden"]});
-  new MutationObserver(frame).observe(byId("panel"),{attributes:true,attributeFilter:["data-snap"]});
+  // Track the handle between stops too. The transform is the only inline layout style.
+  new MutationObserver(frame).observe(panel,{attributes:true,attributeFilter:["style","data-snap"]});
   new MutationObserver(frame).observe(body,{attributes:true,attributeFilter:["class","data-pop"]});
   frame();
 }

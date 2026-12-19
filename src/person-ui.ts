@@ -2,6 +2,7 @@
 // Randomize (with Undo), Reset (tap twice), 3 saved looks in localStorage, a share link (base64url in the URL hash), and one-tap
 // camera focus (Full, Face, Eyes, Mouth). On a phone it is a bottom sheet and the avatar is framed in the space above it.
 import type { BroskiScene, MouthView } from "./engine";
+import { compactPicker } from "./inspector";
 import { toast } from "./modes";
 import * as P from "./person-params";
 import type { PKey, PersonParams } from "./person-params";
@@ -67,8 +68,6 @@ const TABS: { id: string; label: string; ctl: Ctl[] }[] = [
 const SHAPE = new Set<PKey>(["head", "width", "length", "jaw", "chin", "cheeks", "ears", "stylize", "eyeSize", "eyeSpacing", "noseSize", "noseWidth", "mouthWidth", "lips", "upperLip", "lowerLip", "cupidBow", "lipDepth", "mouthCorners", "age", "shoulders", "ridge", "bridge", "jawAngle"]);
 const K_CUR = "broski-person", K_SLOTS = "broski-person-slots";
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const FACE_ICON = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 40c1-7 6-10.5 13-10.5S32 33 33 40Z" fill="#79aee0"/><path d="M16.6 27.5h6.8v4.2c-1 1.3-5.8 1.3-6.8 0Z" fill="#d79a72"/><ellipse cx="20" cy="17.5" rx="9.6" ry="11" fill="#e8b48f"/><ellipse cx="16.3" cy="18" rx="1.9" ry="2.3" fill="#2a1d17"/><ellipse cx="23.7" cy="18" rx="1.9" ry="2.3" fill="#2a1d17"/><circle cx="16.9" cy="17.2" r=".7" fill="#fff"/><circle cx="24.3" cy="17.2" r=".7" fill="#fff"/></svg>';
-
 export interface PersonDebug { get(): PersonParams; set(p: Partial<PersonParams>): void; link(): string; open(): void; close(): void; isOpen(): boolean; slots(): (string | null)[]; tab(id: string): void }
 
 export function initPerson(scene: BroskiScene): PersonDebug {
@@ -86,9 +85,10 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const el = document.createElement("aside"); el.id = "person"; el.hidden = true; el.setAttribute("aria-label", "Person creator");
   el.innerHTML = '<div class="pc-top"><h2>People</h2>' +
     '<button type="button" class="pc-gallery" aria-expanded="false" aria-controls="portraits">Portraits</button><div class="pc-acts">' +
-    '<button type="button" data-act="random">Randomize</button><button type="button" data-act="undo" hidden>Undo</button>' +
+    '<button type="button" data-act="done" class="pc-done">Done</button>' +
+    '<button type="button" data-act="random">Shuffle</button><button type="button" data-act="undo" hidden>Undo</button>' +
     '<button type="button" data-act="reset">Reset</button><button type="button" data-act="share">Share</button>' +
-    '<button type="button" data-act="done" class="pc-done">Done</button></div></div>' +
+    '</div></div>' +
     '<div class="pc-ch pc-portraits" id="portraits" role="group" aria-label="Starting looks" hidden></div>' +
     '<div class="pc-lab">Camera view</div><div class="pc-focus" role="radiogroup" aria-label="Camera focus"></div>' +
     '<div class="pc-lab">Edit features</div><div class="pc-tabs" role="tablist" aria-label="Categories"></div><div class="pc-pane" role="tabpanel"></div>' +
@@ -96,7 +96,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   hud.appendChild(el);
   // focus rings only for the keyboard: a pointer press marks the panel, a key press clears the mark
   el.addEventListener('pointerdown', () => { el.dataset.ptr = '1'; }, true); el.addEventListener('keydown', () => { delete el.dataset.ptr; }, true);
-  const edit = document.createElement("button"); edit.id = "personedit"; edit.type = "button"; edit.hidden = true; edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>Edit People<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>';
+  const edit = document.createElement("button"); edit.id = "personedit"; edit.type = "button"; edit.hidden = true; edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>Edit People';
   hud.appendChild(edit);
   const $ = <T extends Element>(s: string): T => el.querySelector(s) as T;
   const tabsEl = $<HTMLElement>(".pc-tabs"), pane = $<HTMLElement>(".pc-pane"), focusEl = $<HTMLElement>(".pc-focus"), slotsEl = $<HTMLElement>(".pc-slots");
@@ -110,13 +110,20 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const sheets = Math.ceil(looks.length / 4);
   gallery.style.setProperty("--portrait-rows", String(sheets));
   const buttons = looks.map(([name, changes], i) => {
-    const preset = { ...P.defaultPerson(), ...changes };
+    const preset = P.clampPerson({ ...P.defaultPerson(), ...changes });
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = name;
     button.dataset.portrait = name;
     button.style.backgroundPosition = ((i % 4) / 3 * 100) + "% " + (Math.floor(i / 4) / Math.max(1, sheets - 1) * 100) + "%";
-    button.onclick = () => {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.dataset.model = name;
+    const image = document.createElement("span");
+    image.className = "portrait-image";
+    image.style.backgroundPosition = button.style.backgroundPosition;
+    tile.append(image, name);
+    tile.onclick = button.onclick = () => {
       if (button.getAttribute("aria-pressed") === "true") return;
       undo = { ...cur };
       apply(preset, null, false);
@@ -124,22 +131,37 @@ export function initPerson(scene: BroskiScene): PersonDebug {
       syncAll();
     };
     gallery.append(button);
-    return { button, preset };
+    return { name, button, tile, preset };
   });
+  // Both pickers share a preset, an undo point and the sprite coordinates.
+  const library = document.getElementById("portrait-grid")!;
+  const featured = ["Mina", "Darius", "Inez", "Vera", "Sam"];
+  const rank = (name: string) => featured.includes(name) ? featured.indexOf(name) : featured.length;
+  const tiles = [...buttons].sort((a,b) => rank(a.name) - rank(b.name)).map(item => item.tile);
+  library.style.setProperty("--portrait-rows", String(sheets));
+  library.append(...tiles);
+  const refreshLibrary = compactPicker(document.getElementById("portrait-toggle")!, tiles, 5, "portraits");
   function toggleGallery(show: boolean) {
     gallery.hidden = !show;
     browse.setAttribute("aria-expanded", String(show));
     if (show) syncPortraits();
   }
   function syncPortraits() {
-    if (gallery.hidden) return;
-    for (const { button, preset } of buttons)
-      button.setAttribute("aria-pressed", String(P.P_KEYS.every(key => preset[key] === cur[key])));
+    let custom = true, changed = false;
+    for (const { button, tile, preset } of buttons) {
+      const selected = P.P_KEYS.every(key => preset[key] === cur[key]);
+      if (selected) custom = false;
+      if (tile.getAttribute("aria-pressed") === String(selected)) continue;
+      changed = true;
+      button.setAttribute("aria-pressed", String(selected));
+      tile.setAttribute("aria-pressed", String(selected));
+    }
+    if (!changed) return;
+    document.getElementById("custom-portrait")!.hidden = !custom;
+    refreshLibrary();
   }
+  syncPortraits();
   browse.onclick = () => toggleGallery(gallery.hidden);
-
-  // the rail chip: a blank head and shoulders with eyes
-  const chipSw = document.querySelector('#styles button[data-style="person"] .swatch'); if (chipSw) chipSw.innerHTML = FACE_ICON;
 
   let tab = "skin";
   const tabBtns = new Map<string, HTMLButtonElement>();
@@ -149,9 +171,24 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   }
   const FOCUS: ["full" | "face" | "eyes" | "mouth", string][] = [["full", "Full"], ["face", "Face"], ["eyes", "Eyes"], ["mouth", "Mouth"]];
   const focusBtns = new Map<string, HTMLButtonElement>();
+  const views = document.getElementById("views")!;
+  const symbols = {
+    full: "M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM5 20c.8-8 13.2-8 14 0",
+    face: "M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3m5-7v1m8-1v1m-7 5q3 3 6 0",
+    eyes: "M2 12Q12-2 22 12 12 26 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+    mouth: "M2 12q6-7 10-4 4-3 10 4-10 13-20 0ZM2 12q10 2 20 0"
+  };
   for (const [id, label] of FOCUS) {
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "radio"); b.textContent = label; b.dataset.focus = id;
-    b.addEventListener("click", () => { scene.focus(scene.focusId === id ? "full" : id); syncFocus(); }); focusEl.appendChild(b); focusBtns.set(id, b);
+    const view = document.createElement("button");
+    view.type = "button";
+    view.dataset.view = id;
+    view.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${symbols[id]}"/></svg>`;
+    view.append(label);
+    view.onclick = b.onclick = () => { scene.focus(scene.focusId === id ? "full" : id); syncFocus(); };
+    views.append(view);
+    focusEl.appendChild(b);
+    focusBtns.set(id, b);
   }
   const mouthViews = document.createElement("div");
   mouthViews.className = "pc-focus pc-angles";
@@ -172,11 +209,15 @@ export function initPerson(scene: BroskiScene): PersonDebug {
       const on = scene.focusId === id;
       b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
     }
+    for (const b of views.querySelectorAll("button")) {
+      b.setAttribute("aria-pressed", String(scene.focusId === b.dataset.view));
+    }
     for (const b of mouthViews.querySelectorAll("button")) {
       const on = scene.focusId === "mouth" && scene.mouthView === b.dataset.angle;
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
     }
   }
+  syncFocus();
   document.getElementById("view")?.addEventListener("broski-viewreset", () => { syncFocus(); });
 
   function selectTab(id: string): void {
@@ -397,14 +438,11 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     el.hidden = true; document.body.classList.remove("person-edit"); linkEl.hidden = true;
     edit.hidden = scene.styleId !== "person";
     if (scene.focusId !== "full") scene.focus("full");
-
+    syncFocus();
+    el.dispatchEvent(new Event("editorclose"));
   }
   edit.addEventListener("click", open);
 
-  document.getElementById("styles")?.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-style]"); if (!b) return;
-    if (b.dataset.style === "person") requestAnimationFrame(() => { if (scene.styleId === "person" && document.body.classList.contains("panel-open")) open(); });
-  });
   // another mode takes the screen: the creator steps aside (Edit person brings it back)
   new MutationObserver(() => {
     const b = document.body.classList;
@@ -414,7 +452,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   let lastStyle = scene.styleId;
   scene.onChange = () => {
     prev?.();
-    if (scene.styleId !== lastStyle) { lastStyle = scene.styleId; if (scene.styleId !== "person") { if (!el.hidden) close(); edit.hidden = true; } else if (el.hidden) edit.hidden = false; }
+    if (scene.styleId !== lastStyle) { lastStyle = scene.styleId; syncFocus(); if (scene.styleId !== "person") { if (!el.hidden) close(); edit.hidden = true; } else if (el.hidden) edit.hidden = false; }
   };
   edit.hidden = scene.styleId !== "person";
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden && !document.body.classList.contains("clean")) { const t = e.target as HTMLElement; if (t && t.tagName === "INPUT" && (t as HTMLInputElement).type === "text") return; close(); } });

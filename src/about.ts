@@ -1,50 +1,64 @@
-// One modal holds the guide, credits and sources. Its markup lives in src/about.html
-// and src/sources.html, so new features and links are added in one place.
+// The sidebar and phone selector both navigate the same article.
 const reduce = matchMedia("(prefers-reduced-motion:reduce)");
+
+function scrollToSection(body: HTMLElement, target: HTMLElement, smooth = false) {
+  const top = body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  body.scrollTo({ top, behavior: smooth && !reduce.matches ? "smooth" : "instant" });
+}
 
 export function openAbout(section?: string): void {
   const dialog = document.querySelector<HTMLDialogElement>("#about")!;
   if (!dialog.open) dialog.showModal();
   const body = dialog.querySelector<HTMLElement>(".ab-body")!;
-  const target = section ? dialog.querySelector<HTMLElement>("#" + CSS.escape(section)) : null;
+  const target = section ? body.querySelector<HTMLElement>("#" + CSS.escape(section)) : null;
   if (!target) { body.scrollTop = 0; return; }
   const group = target.closest("details");
   if (group) group.open = true;
-  // Measure after the modal and any opened group have laid out.
-  requestAnimationFrame(() => { body.scrollTop = target.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop; });
+  requestAnimationFrame(() => scrollToSection(body, target));
 }
 
 export function initAbout(): void {
   const dialog = document.querySelector<HTMLDialogElement>("#about")!;
   const body = dialog.querySelector<HTMLElement>(".ab-body")!;
-  const nav = dialog.querySelector<HTMLElement>(".ab-nav")!;
+  const picker = dialog.querySelector<HTMLSelectElement>(".ab-picker select")!;
   const links = [...dialog.querySelectorAll<HTMLAnchorElement>(".ab-nav a")];
-  const sections = links.map(a => dialog.querySelector<HTMLElement>(a.getAttribute("href")!)!);
+  const sections = links.map(a => body.querySelector<HTMLElement>(a.hash)!);
   function mark() {
-    // The last section can be shorter than the scroller, so the end of the page selects it.
+    if (!dialog.open) return;
     const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+    const top = body.getBoundingClientRect().top + 24;
     let current = 0;
-    sections.forEach((s, i) => { if (s.offsetTop - body.offsetTop <= body.scrollTop + 40) current = i; });
-    if (atEnd && body.scrollTop > 0) current = sections.length - 1;
-    links.forEach((a, i) => {
-      if (i === current) {
-        if (a.getAttribute("aria-current") === "true") return;
-        a.setAttribute("aria-current", "true");
-        // Move only the chip row. scrollIntoView here would cancel a smooth jump in the article.
-        nav.scrollTo({ left: a.offsetLeft - nav.offsetLeft - 14 });
-      } else a.removeAttribute("aria-current");
+    for (const [i, section] of sections.entries()) {
+      if (section.getBoundingClientRect().top <= top) current = i;
+    }
+    if (atEnd) current = sections.length - 1;
+    if (links[current].hasAttribute("aria-current")) return;
+    picker.selectedIndex = current;
+    for (const link of links) link.removeAttribute("aria-current");
+    const active = links[current];
+    active.setAttribute("aria-current", "true");
+    active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  links.forEach((a, i) => {
+    picker.add(new Option(a.textContent!, a.hash));
+    a.addEventListener("click", e => {
+      e.preventDefault();
+      scrollToSection(body, sections[i], true);
+    });
+  });
+  picker.onchange = () => scrollToSection(body, sections[picker.selectedIndex], true);
+  body.addEventListener("scroll", mark, { passive: true });
+  new ResizeObserver(mark).observe(body);
+  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener("keydown", e => e.stopPropagation());
+  document.getElementById("about-close")!.onclick = () => dialog.close();
+  for (const id of ["aboutfab", "edit-guide", "info"]) {
+    const button = document.getElementById(id)!;
+    button.addEventListener("click", () => {
+      // From More the real Settings button is hidden. Focus returns to More.
+      if (button.getClientRects().length) button.focus({ preventScroll: true });
+      openAbout();
+      mark();
     });
   }
-  links.forEach((a, i) => a.addEventListener("click", e => {
-    // Keep the address bar for look links. Section jumps stay inside the modal.
-    e.preventDefault();
-    body.scrollTo({ top: sections[i].offsetTop - body.offsetTop, behavior: reduce.matches ? "instant" : "smooth" });
-  }));
-  body.addEventListener("scroll", mark, { passive: true });
-  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
-  // Page shortcuts such as Space and the number keys must not act behind the modal.
-  dialog.addEventListener("keydown", e => e.stopPropagation());
-  dialog.querySelector<HTMLButtonElement>("#about-close")!.onclick = () => dialog.close();
-  document.getElementById("info")!.addEventListener("click", () => { openAbout(); mark(); });
-  mark();
 }

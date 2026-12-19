@@ -1,3 +1,4 @@
+import { compactPicker } from "./inspector";
 import { initStudio } from "./studio";
 import { initClips } from "./clips";
 import { initTrackHud } from "./trackhud";
@@ -120,11 +121,17 @@ function chooseMood(id: FeelingId): void {
   scene.setFeeling(next);
   syncActions();
 }
+// Prioritize the inspector's first two rows without changing Emote shortcuts.
 const feelBtns = new Map<FeelingId, HTMLButtonElement>();
-for (const f of FEELINGS) {
+const firstMoods: FeelingId[] = ["calm", "warm", "curious", "delighted", "thinking", "startled", "angry", "bashful"];
+const moods = new Map(FEELINGS.map(f => [f.id, f]));
+for (const id of new Set([...firstMoods, ...moods.keys()])) {
+  const f = moods.get(id)!;
   const b = document.createElement("button"); b.textContent = f.label; b.dataset.feeling = f.id;
   b.addEventListener("click", () => { chooseMood(f.id); }); $("feelbtns").appendChild(b); feelBtns.set(f.id, b);
 }
+const syncMoodGrid = compactPicker($("mood-toggle"), [...feelBtns.values()], 8, "moods");
+let lastMood: FeelingId | null | undefined;
 for (const k of ["shading", "gloss", "glowAmt"] as const) {
   $<HTMLInputElement>(k).addEventListener("input", (e) => scene.setNum(k, parseFloat((e.target as HTMLInputElement).value)));
 }
@@ -232,7 +239,16 @@ function syncControls(): void {
     b.classList.toggle("on", id === scene.selectedMood);
     b.setAttribute("aria-pressed", String(id === scene.selectedMood));
   }
-  $("peek").querySelector("b")!.textContent = styleBtns.get(scene.styleId)!.textContent;
+  if (lastMood !== scene.selectedMood) {
+    lastMood = scene.selectedMood;
+    syncMoodGrid();
+  }
+  const name = styleBtns.get(scene.styleId)!.textContent!;
+  if ($("style-name").textContent !== name) {
+    $("style-name").textContent = name;
+    $("peek").querySelector("b")!.textContent = name;
+  }
+  $("portrait-library").hidden = $("look-camera").hidden = !people;
   $("melt").setAttribute("aria-pressed", String(scene.isMeltHeld()));
   $("task").setAttribute("aria-pressed", String(scene.taskActive));
   $("blurb").textContent = scene.styleDef.blurb;
@@ -289,16 +305,9 @@ for (const [id, b] of styleBtns) {
   if (id === "lumi") {
     sw.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#b5ebff"/><circle cx="20" cy="20" r="16" fill="#36ccff"/><circle cx="20" cy="20" r="13.5" fill="#0a70ff"/><g fill="#fff"><rect x="13" y="14.5" width="4" height="8" rx="2"/><rect x="23" y="14.5" width="4" height="8" rx="2"/></g><path d="M17 26q3 2 6 0" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>';
   }
-  if (id === "alloy") {
-    sw.innerHTML = `<svg viewBox="0 0 40 40" fill="none">
-      <defs><linearGradient id="alloy-shell" x2=".9" y2=".5">
-        <stop stop-color="#8298ac"/><stop offset=".38" stop-color="#fff"/><stop offset="1" stop-color="#a0b1c2"/>
-      </linearGradient></defs>
-      <path fill="#233948" d="M15 24h10v12H15z"/>
-      <path fill="url(#alloy-shell)" d="M0 40C3 34 13 35 15 32h10c2 3 12 2 15 8M9 14Q9 2 20 2t11 12c0 7-6 16-11 16S9 21 9 14"/>
-      <path stroke="#273f51" stroke-width="1.4" stroke-linecap="round" d="M17 24h6"/>
-      <g fill="#66e3ff" stroke="#1c4e6b" stroke-width="1.8"><circle cx="14" cy="16" r="2.5"/><circle cx="26" cy="16" r="2.5"/></g>
-    </svg>`;
+  if (id !== "baymax" && id !== "lumi") {
+    sw.classList.add("style-preview");
+    sw.style.backgroundImage = "url(/styles/" + id + ".webp)";
   }
   const lab = document.createElement("span"); lab.className = "rlab"; lab.textContent = b.textContent;
   b.textContent = ""; b.append(sw, lab);
@@ -346,7 +355,7 @@ const eye = (cx: number, kind: "dot" | "happy" | "wide" | "angry" | "sad" | "hal
   return '<circle cx="' + cx + '" cy="11" r="2.1" fill="currentColor"/>';
 };
 const face = (l: Parameters<typeof eye>[1], r: Parameters<typeof eye>[1], mouth: string): string =>
-  '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/>' + eye(13.5, l) + eye(26.5, r) + mouth + "</svg>";
+  '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.2" fill="none" stroke="currentColor" stroke-width="1.6"/>' + eye(13.5, l) + eye(26.5, r) + mouth + "</svg>";
 const M = {
   smile: '<path d="M14 24.5q6 5.5 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   soft: '<path d="M15.5 25q4.5 3 9 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -367,11 +376,6 @@ const FEEL_GLYPH: Record<FeelingId, string> = {
   scream: face("angry", "angry", M.open), skeptical: face("raised", "half", M.slant),
   afraid: face("wide", "wide", M.frown),
   bashful: face("half", "happy", M.soft), flirty: face("raised", "dot", M.smile), smitten: face("up", "up", M.smile),
-};
-const FEEL_TINT: Record<FeelingId, string> = {
-  calm: "#7fbf5a", warm: "#f5a33c", listening: "#4fb3d9", curious: "#8fbf3a", thinking: "#b07be8",
-  unsure: "#9a95b8", delighted: "#f06fb0", startled: "#f2c53d", angry: "#e5484d", deflated: "#6f7f99",
-  stern: "#639e99", furious: "#f44025", scream: "#ff9e21", skeptical: "#e2bd53", afraid: "#67bbca", bashful: "#f4ab93", flirty: "#f57277", smitten: "#ff93a0",
 };
 type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };
 const WHEEL_GESTURES: WheelItem[] = [
@@ -433,7 +437,6 @@ for (const f of FEELINGS) {
   b.addEventListener("click", () => pick(b));
   $("wheelstrip").append(b); wheelItems.push(b);
   const chip = feelBtns.get(f.id)!;
-  chip.style.setProperty("--tint", FEEL_TINT[f.id]);
   chip.insertAdjacentHTML("afterbegin", FEEL_GLYPH[f.id]);
 }
 const quickFaces: Record<string,string> = {
@@ -601,7 +604,7 @@ initEmote(scene);
   });
 }
 
-// Keep keyboard selection visible in the horizontally scrolling style list.
+// Radios keep the current style in reach from either the tray or the inspector.
 $("styles").addEventListener("keydown", (e) => {
   const ids = RAIL.map((s) => s.id); const i = ids.indexOf(scene.styleId);
   let n = -1;

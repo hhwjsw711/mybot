@@ -6,9 +6,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Applied the [Portrait inspector](prds/portrait-inspector.md) to Edit, the dock and About. Portraits and moods keep the active choice visible when collapsed. Phones have a resizable sheet, a side panel in short landscape and a section menu in About.
 - Switched the typeface from Bricolage Grotesque to Figtree across the dock, panel, trays and About. The font file is self-hosted with its license and is half the size.
 - Moved the guide, credits and sources into one About modal. A small info button opens it at the bottom right on desktop. On phones it is under More and in Edit → Settings. The page now fits the window with nothing below the stage.
 - Merged three copies of Credits and sources into one list and folded Resources and Licenses into it.
+
+### Added
+
+- Documented the approved [Portrait inspector design system](DESIGN.md) for the panel, dock and About.
 
 ## [Release 4ed77e8b] - 2026-12-19
 

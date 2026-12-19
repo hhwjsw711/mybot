@@ -201,7 +201,7 @@ async function suite(phone){
       return broski.selectedMood===mood && broski.bgOn===bg && !vis('tray');
     })()`);
     await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
-    await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===17");
+    await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===20 && box('livemic').height===52");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
     await check("Avatar branding",`document.title === 'Avatar | Nine 3D styles. Your expressions.' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
     await check("Avatar share cards",`(() => {
@@ -220,11 +220,11 @@ async function suite(phone){
       return el('statusword').textContent==='Idle' && word.fontWeight==='400' && parseFloat(word.fontSize)<=13 &&
         r===g && g===b && alpha>0 && alpha<=0.3 && !vis('statusicon');
     })()`);
-    await check("rest tint","css('livemic').backgroundColor==='rgba(127, 174, 44, 0.1)' && css('livemic').fontWeight==='500'");
+    await check("neutral mic","css('livemic').backgroundColor==='rgba(0, 0, 0, 0)' && css('livemic').fontWeight==='400'");
     await check("corner controls",`[...document.querySelectorAll("button:not([hidden]),input")].filter(b=>b.offsetWidth && !b.closest("[inert]") && getComputedStyle(b).visibility!=="hidden").every(b=>{
       const r=b.getBoundingClientRect();
       return r.top>=innerHeight || r.bottom<0 || r.top>=60 && r.bottom<=innerHeight-60 ||
-        r.left>=60 && r.right<=innerWidth-60 || !!b.closest("#dock");
+        r.left>=60 && r.right<=innerWidth-60 || !!b.closest("#dock") || b.id==="aboutfab" && canTap(b);
     })`);
     await shot(phone?"m1-rest":"d1-rest");
     await click("lookbtn");
@@ -237,7 +237,11 @@ async function suite(phone){
     await bear("click",id,"--css","#looktray button[data-style=clay]");
     await check("direct style choice","!vis('looktray') && broski.styleId==='clay' && localStorage.getItem('broski-style')==='clay' && styles.closest('#pane-look')");
     await click("lookbtn");await click("lookedit");
-    await check("open editor directly","vis('styles') && vis('pane-look') && styles.closest('#pane-look')");
+    await check("open editor directly","vis('style-toggle') && !vis('styles') && vis('pane-look') && styles.closest('#pane-look')");
+    await click("style-toggle");
+    await check("style disclosure","vis('styles') && el('style-name').textContent==='Clay' && el('style-toggle').ariaExpanded==='true'");
+    await bear("click",id,"--css","#styles [data-style=feelings]");
+    await check("choosing a style folds the grid","!vis('styles') && el('style-name').textContent==='Feelings' && document.activeElement===el('style-toggle')");
     await act("key('Escape')");
     await click("wheelbtn");
     await check("emotes","vis('tray') && actions.querySelectorAll('[data-gesture]').length===4 && !/\\p{Extended_Pictographic}/u.test(tray.textContent)");
@@ -252,7 +256,7 @@ async function suite(phone){
     if(!phone)await shot("d3-act");
     for(const group of ["quickacts","panelacts"]){
       if(group==="panelacts")await click("tab-act");
-      await act(`played.length=0;[...el('${group}').children].forEach(b=>b.click())`,80);
+      await act(`played.length=0;[...el('${group}').children].filter(b=>!b.hidden).forEach(b=>b.click())`,80);
       await check(group,"new Set(played).size===10");
       await act("if(broski.isAsleep())original('sleep');key('Escape')");
       if(group==="quickacts"){
@@ -264,16 +268,16 @@ async function suite(phone){
         await click("gear");
         await check("Panel","vis('panel') && gear.getAttribute('aria-pressed')==='true'");
         if(phone){
-          await check("peek","innerHeight-box('panel').top===214 && vis('peek')");
-          await shot("m3-peek");await click("peek");
-          await check("half","innerHeight-box('panel').top===470");
+          await check("middle on open","innerHeight-box('panel').top===540 && !vis('peek') && canTap(el('handle'))");
           await shot("m4-half");
           await act("dragSheet(-240)");
-          await check("drag down","innerHeight-box('panel').top===214");
-          await act("dragSheet(250)");
-          await check("drag up","innerHeight-box('panel').top===470");
+          await check("drag down","innerHeight-box('panel').top===218 && vis('peek') && !vis('style-toggle')");
+          await shot("m3-peek");
+          // With momentum a 250px flick from peek can skip straight to full.
+          await act("dragSheet(195)");
+          await check("drag up","innerHeight-box('panel').top===540");
           await click("handle");
-          await check("full","innerHeight-box('panel').top===770 && document.elementFromPoint(195,780)?.closest('#dock')");
+          await check("full","innerHeight-box('panel').top===633 && document.elementFromPoint(195,780)?.closest('#dock')");
         }else{
           await check("center","Math.abs(box('dock').x+box('dock').width/2-508)<2 && Math.abs(broski.sideShift-424)<5");
           await shot("d4-look");
@@ -296,11 +300,12 @@ async function suite(phone){
     await act("click('mouthtoggle');click('bgswitch')");
     await shot(phone?"m6-settings":"d6-settings");
     await check("Background placement","box('bghead').top>=box('tabs').bottom && box('bghead').bottom<=box('bgpick').top");
+    await check("background options stay inside Edit","canTap(el('bgopt')) && box('bgopt').right<=box('panel').right");
     await check("backgrounds","[...bgpick.children].filter(b=>{if(b.getAttribute('aria-checked')!=='true')b.click();return b.getAttribute('aria-checked')==='true'}).length===13");
     await act("click('bgopt')"); await check("background options","document.body.classList.contains('bgo-open')");
     await act("click('bgo-close');click('bgswitch');click('tab-look')");
     for (const style of ["broski","visi","lumi","person","clay","alloy","visor","baymax","feelings"]){
-      await act(`document.querySelector('[data-style="${style}"]').click()`,350);
+      await act(`click("style-toggle");document.querySelector('[data-style="${style}"]').click();click("style-toggle")`,350);
       await check(style,`broski.styleId==='${style}'`);
       if(style==="visi"){
         await check("Visi preview ready",await until("!!el('visi-accent') && !el('visi-accent').disabled"));
@@ -314,14 +319,48 @@ async function suite(phone){
         await check("accent expires",await until("el('visi-accent').ariaPressed==='false'"));
       }
       if(style==="person"){
-        await check("People",await until("window.__personReal?.ready && vis('person') && broskiPerson.link().includes('#p=')"));
+        await check("People",await until("window.__personReal?.ready && vis('personedit') && !vis('person') && broskiPerson.link().includes('#p=')"));
+        await check("featured portraits and moods",`(()=>{
+          const visible=id=>[...el(id).children].filter(b=>!b.hidden).map(b=>b.textContent).join();
+          return visible('portrait-grid')==='Mina,Darius,Inez,Vera,Sam' &&
+            visible('feelbtns')==='Calm,Warm,Curious,Delighted,Thinking,Startled,Angry,Bashful';
+        })()`);
+        await check("folded lists retain an outside choice",`[
+          ['portrait-toggle','portrait-grid','[data-model=Hana]'],
+          ['mood-toggle','feelbtns','[data-feeling=smitten]']
+        ].every(([toggle,id,selector])=>{
+          const grid=el(id), choice=grid.querySelector(selector);
+          if(!choice.hidden || el(toggle).textContent!=='All '+grid.children.length)return false;
+          click(toggle);
+          if(choice.hidden || el(toggle).textContent!=='Show less')return false;
+          choice.click();click(toggle);
+          return choice.ariaPressed==='true' && !choice.hidden && el(toggle).ariaExpanded==='false';
+        })`);
+        await act("feelbtns.querySelector('[data-feeling=smitten]').click();views.querySelector('[data-view=eyes]').click();click('personedit')");
+        await check("camera and selection carry into Edit People","vis('person') && !broski.selectedMood && el('person').querySelector('[data-focus=eyes]').ariaChecked==='true'");
+        await check("shuffle and undo restore the selected portrait",`(()=>{
+          const code=broskiPerson.link();
+          document.querySelector('[data-act=random]').click();
+          if(el('custom-portrait').hidden || broskiPerson.link()===code)return false;
+          document.querySelector('[data-act=undo]').click();
+          return el('custom-portrait').hidden && broskiPerson.link()===code;
+        })()`);
+        await act("document.querySelector('#person [data-focus=full]').click()");
         await act("document.querySelector('#person [data-focus=eyes]').click()",650);
         await check("eyes centred","broski.focusId==='eyes' && Math.abs(broski.camT.c[0])<.001");
         await act("document.querySelector('#person [data-focus=full]').click()");
         await act("document.querySelector('#person [data-act=done]').click()");
       }
     }
-    await check("moods","[...feelbtns.children].filter(b=>{b.click();return broski.feeling===b.dataset.feeling}).length===18");
+    await click("mood-toggle");
+    await check("Edit exposes every Emote mood",`(()=>{
+      const moods = new Set([...wheelstrip.children].map(b=>b.dataset.feeling));
+      return moods.size>=18 && feelbtns.children.length===moods.size && [...feelbtns.children].every(b=>{
+        b.click();
+        return !b.hidden && moods.delete(b.dataset.feeling) && broski.selectedMood===b.dataset.feeling;
+      });
+    })()`);
+    await click("mood-toggle");
     await check("colours","[...swatches.children].every(b=>{b.click();return b.getAttribute('aria-pressed')==='true'})&&pickers.children.length===9");
     await act("broski.setFeeling('calm');swatches.firstElementChild.click();click('tab-settings');click('camprevtoggle');click('cleanbtn')");
     await check("Clean","document.body.classList.contains('clean') && !vis('dock')");
@@ -435,7 +474,7 @@ async function suite(phone){
     await check("fallback leaves Space alone by default",
       "!el('talkspace').checked && !livemic.ariaLabel.includes('Space') && key(' ') && key(' ','keyup') && !window.speech && !broskiLive.earOn()");
     await act("ptr('down')");
-    await check("hold","css('livemic').backgroundColor==='rgb(185, 214, 126)' && css('livemic').boxShadow.includes('inset') && livemic.dataset.release==='true'");
+    await check("hold","css('livemic').backgroundColor==='rgb(24, 25, 29)' && css('livemic').boxShadow.includes('inset') && livemic.dataset.release==='true'");
     await act("say('Tell me something about the ocean')",120);
     await shot(phone?"m7-hold":"d7-chat");
     await act("ptr('up')",500);
@@ -490,6 +529,11 @@ async function suite(phone){
       await shot("m10-landscape");
       await resize(710,375);
       await check("compact landscape","box('dock').right<box('panel').left && box('dockhide').right<box('dock').right");
+      for(const [w,h] of [[667,375],[568,320]]) {
+        await resize(w,h);
+        await check("short landscape "+w,`box('dock').right<box('panel').left &&
+          document.querySelector('.panel-scroll').clientHeight>=200 && [...dock.children].filter(b=>b.offsetWidth).every(canTap)`);
+      }
     }
     // Exercise the built reduced-motion rules in this isolated tab only.
     await act(`for(const sheet of document.styleSheets) for(const r of sheet.cssRules) if(r instanceof CSSMediaRule && r.conditionText.includes('prefers-reduced-motion')) r.media.mediaText='all'`);
@@ -502,10 +546,32 @@ async function suite(phone){
       await check("narrow phone pad and restore","box('joywrap').right<box('dockshow').left && box('dockshow').right<=innerWidth && canTap(dockshow)");
       await click("dockshow");await act("key('Escape')");
     }
-    await act("click('info')");
-    await check("About","el('guide').open");
+    await menu("gear");await click("tab-settings");
+    await act("window.scroller=document.querySelector('.panel-scroll');scroller.scrollTop=70;window.scrollBefore=scroller.scrollTop;click('edit-guide')");
+    await check("About opens over Edit",`el('about').open && document.querySelectorAll('.ab-nav a').length===6 &&
+      document.querySelector('.ab-picker select').options.length===6 && !!document.querySelector('.ab-picker').offsetWidth===${phone}`);
+    if(phone) await act(`document.querySelector('.ab-picker select').selectedIndex=3;
+      document.querySelector('.ab-picker select').dispatchEvent(new Event('change'));`);
+    else await act("document.querySelector('.ab-nav a[href=\"#share\"]').click()");
+    await check("phone selector and desktop guide agree",await until(`
+      document.querySelector('.ab-nav [aria-current]').hash==='#share' &&
+      document.querySelector('.ab-picker select').value==='#share' && Math.abs(box('share').top-box('about-body').top)<2`));
+    await click("about-close");
+    await check("guide preserves Edit","document.activeElement===el('edit-guide') && vis('pane-settings') && scroller.scrollTop===scrollBefore");
+    await click("info");
+    await check("Settings About","el('about').open && document.querySelector('.ab-body').scrollTop===0");
+    await click("about-close");await click("panelclose");
+    if(phone) { await click("morebtn");await act("el('moremenu').lastElementChild.click()"); }
+    else await click("aboutfab");
+    await check("About from stage", "el('about').open && !vis('panel')");
+    await click("about-close");
     await check("errors","!errors.length && view.getContext('webgl2').getError()===0");
     console.log(tag,await js("errors.slice(0,4)"));
+    for (const path of ["share","costs"]) {
+      await outer(`app.src='/?article=${path}#${path}'`);
+      await check("direct link to "+path,await until(`location.hash==='#${path}' && window.el && el('about').open &&
+        ('${path}'!=='costs'||el('costs').open) && Math.abs(box('${path}').top-box('about-body').top)<2`));
+    }
     await js("localStorage.setItem('broski-style','clay')");
     await outer("app.src='/?returning=1'");
     await check("saved choice",await until("window.broski?.styleId==='clay'"));

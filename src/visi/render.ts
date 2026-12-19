@@ -35,6 +35,8 @@ export type MountOptions = {
 };
 
 export type Mounted = {
+  hasAccent: () => boolean;
+  stopAccent: () => void;
   draw: (width: number, height: number, zoom: number, offsetX: number, offsetY: number) => void;
   /** Replaces the options. */
   update: (options: MountOptions) => void;
@@ -396,6 +398,12 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
 
   // Emily owns the framebuffer and the animation clock, including PiP and captures.
   return {
+    hasAccent: () => !!(asked.length || waiting.length ||
+      Object.values(accents.springs).some(s => s.due.length || s.to || Math.abs(s.value) > .001)),
+    stopAccent() {
+      asked.length = waiting.length = 0;
+      calmAccents(accents);
+    },
     draw(w, h, scale, x, y) {
       offsetX = x; offsetY = y;
       width = w; height = h; zoom = scale;

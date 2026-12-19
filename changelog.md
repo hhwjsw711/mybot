@@ -6,8 +6,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- People opens the jaw wider for “oh”, rounds the lips more tightly for “oo” and moves from a small “w” into the next vowel. The silent speech preview demonstrates these differences.
 - Moved historical progress logs from the repository root to `prds/`.
 - Updated the README with Avatar’s features, dependency versions, resource links and local setup.
+- Tap the same mood, gesture or assistant state again to release it. A different choice takes over immediately, even during Sleep. The dock and panel show the same selection.
+- Choosing a manual expression turns off Copy face. Talk and Interview Scope can keep running. Live chat still controls its own assistant states.
+- Tap a selected material layer to return to Final. Silent speech, Visi accents and the moving studio light stop when you leave their controls.
+
+### Fixed
+
+- Speech stays continuous across timing gaps shorter than 40 milliseconds. The Thinking expression releases its lip pucker during speech and resumes afterward.
+- Type, Copy face and report playback restore the previous mood, including a cleared face.
+- Browsing reports keeps Scope running. Playing or scrubbing a take ends the active session through its usual save flow. Compare releases a paused pose.
+- More closes the open phone panel in one tap. Switching trays closes the previous tool and keeps Emote accessible during Scope.
+- A late permission response can no longer reactivate a cancelled camera, microphone or Tilt request.
+- Reselecting Feelings preserves the background and mood. Automatic blinks and the welcome wave leave the manual buttons unpressed.
 
 ## [Release da95a17b] - 2026-12-18
 
@@ -57,7 +70,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Use “Eight 3D styles. Your expressions.” across Avatar, its link previews and README. Each style has a direct link under the full-size portrait card.
 - Open Gloss, People and Flat by their display names in URLs. Earlier links and saved choices still work.
 
-## [Release ea03419f] - 2026-12-18
+## [1.26.0] - 2026-12-18
+
+Static release ea03419f.
 
 ### Added
 

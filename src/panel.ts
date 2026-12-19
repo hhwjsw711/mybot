@@ -2,20 +2,18 @@ import type { BroskiScene } from "./engine";
 
 const el = (id: string) => document.getElementById(id)!;
 
-// Inputs owned by a live camera or conversation cannot be previewed independently.
+// Face controls can take over from the camera. Live replies own assistant states.
 export function initPanelAvailability(scene: BroskiScene): void {
   function update() {
     const camera = el("cambtn").getAttribute("aria-pressed") === "true";
     const chat = document.body.classList.contains("chat-on");
     const demo = document.body.classList.contains("demo-on");
-    const manual = camera || demo;
-    const note = demo ? "Stop the demo to preview expressions." : "Turn off Copy face to preview expressions.";
-    for (const b of document.querySelectorAll<HTMLButtonElement>("#feelbtns button, #tray [data-feeling], #actions [data-gesture=angry]")) b.disabled = manual;
-    if (manual) scene.releaseAngry();
-    el("moodnote").hidden = !manual;
+    const note = demo ? "Stop the demo to preview expressions." : "Choosing an expression or state turns off Copy face.";
+    for (const b of document.querySelectorAll<HTMLButtonElement>("#feelbtns button, #tray [data-feeling], #actions [data-gesture=angry]")) b.disabled = demo;
+    el("moodnote").hidden = !camera && !demo;
     el("moodnote").textContent = note;
-    for (const b of document.querySelectorAll<HTMLButtonElement>("#pane-state [data-state]")) b.disabled = manual || chat;
-    el("statenote").hidden = !manual && !chat;
+    for (const b of document.querySelectorAll<HTMLButtonElement>("#pane-state [data-state]")) b.disabled = demo || chat;
+    el("statenote").hidden = !camera && !demo && !chat;
     el("statenote").textContent = chat ? "End chat to preview assistant states." : note;
     const bg = document.querySelector<HTMLInputElement>('#pickers [data-key="bg"]')!;
     bg.disabled = scene.bgOn;
@@ -82,7 +80,12 @@ export function initMaterials(scene: BroskiScene): void {
     button.type = "button";
     button.textContent = name;
     if (i === partsIndex) button.id = "parts-view";
-    button.onclick = () => { pause(); select(i); };
+    button.onclick = () => {
+      // A tap pins the current slide during playback. A repeat returns to Final.
+      const next = !interval && layer === i ? 0 : i;
+      pause();
+      select(next);
+    };
     el("passes").append(button);
     return button;
   });
@@ -104,11 +107,13 @@ export function initMaterials(scene: BroskiScene): void {
   function pause() {
     clearInterval(interval); interval = 0;
     play.textContent = "Play breakdown";
+    play.setAttribute("aria-pressed", "false");
   }
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   function advance() { select((layer + 1) % layers.length, !reduced.matches); }
   function start() {
     play.textContent = "Pause breakdown";
+    play.setAttribute("aria-pressed", "true");
     advance();
     interval = window.setInterval(advance, 2800);
   }

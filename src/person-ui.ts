@@ -151,6 +151,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   document.getElementById("view")?.addEventListener("broski-viewreset", () => { syncFocus(); });
 
   function selectTab(id: string): void {
+    if (id !== "mouth") scene.stopSpeechPreview();
     toggleGallery(false);
     tab = id;
     // On phones a feature tab should never pull the camera into the face.
@@ -190,6 +191,16 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     syncPortraits();
     clearTimeout(saveT); saveT = window.setTimeout(() => ls.set(K_CUR, P.encodePerson(cur)), 250);
     if (k) { undo = null; ($<HTMLButtonElement>('[data-act="undo"]')).hidden = true; }
+  }
+  // The engine clock also handles pauses and interruptions by live audio.
+  let previewTimer = 0;
+  function syncPreview(button: HTMLButtonElement): void {
+    clearTimeout(previewTimer);
+    const active = scene.previewingSpeech;
+    if (active) previewTimer = window.setTimeout(() => syncPreview(button), 100);
+    if (button.getAttribute("aria-pressed") === String(active)) return;
+    button.setAttribute("aria-pressed", String(active));
+    button.textContent = active ? "Stop preview" : "Preview speech · silent";
   }
   function renderPane(): void {
     for (const [id, b] of tabBtns) { const on = id === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
@@ -249,9 +260,10 @@ export function initPerson(scene: BroskiScene): PersonDebug {
         const preview = document.createElement("button");
         preview.type = "button";
         preview.className = "pc-preview";
-        preview.textContent = "Preview speech · silent";
+        syncPreview(preview);
         preview.onclick = () => {
           if (!scene.previewSpeech()) toast("Pause Talk or Copy face to preview speech.");
+          syncPreview(preview);
         };
         row.appendChild(preview);
       }
@@ -321,6 +333,8 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     el.dispatchEvent(new Event("editoropen"));
   }
   function close(): void {
+    scene.stopSpeechPreview();
+    clearTimeout(previewTimer);
     toggleGallery(false);
     el.hidden = true; document.body.classList.remove("person-edit"); linkEl.hidden = true;
     edit.hidden = scene.styleId !== "person";

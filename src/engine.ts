@@ -836,7 +836,7 @@ export class BroskiScene {
   /** Called synchronously right after each frame is drawn, while the WebGL drawing buffer is still valid (used to copy frames for video PiP). */
   onClipFrame: (() => void) | null = null;
   onDrawn: (() => void) | null = null;
-  private time = 0; private clips: { g: GestureId; start: number }[] = []; private asleep = false; private sleepStart = 0;
+  private time = 0; private clips: { g: GestureId; start: number; automatic?: boolean }[] = []; private asleep = false; private sleepStart = 0;
   private target: [number, number] | null = null; private targetSetAt = 0; private attention = "idle";
   private eyeContact = 0;
   private nextBlink = 1.5; private nextSaccade = 0.8; private saccade: [number, number] = [0, 0];
@@ -989,7 +989,12 @@ export class BroskiScene {
       else this.syncView();
     }
     this.canvas.removeAttribute("data-loading-person");
-    if (id !== this.styleId) this.setMaterial(0);
+    if (id !== this.styleId) {
+      this.setMaterial(0);
+      this.stopSpeechPreview();
+      this.taskUntil = 0;
+      this.meltHold = false;
+    }
     if ((id === "alloy") !== (this.styleId === "alloy")) this.realDirty = this.personDirty = true;
     const wasPortrait = this.isPortrait;
     const entering = id === "baymax" && this.styleId !== id;
@@ -1006,7 +1011,7 @@ export class BroskiScene {
     this.tgt = t; this.cur = copyLook(t);
     if (this.mix && this.isPortrait !== wasPortrait) this.setFeelingMix(this.mix);
     if (this.asleep) this.asleep = false;
-    if (entering && !this.reducedMotion.matches && !this.track) this.perform("wave");
+    if (entering && !this.reducedMotion.matches && !this.track) this.perform("wave", true);
     this.onChange?.();
   }
   bodyMode(): "3d" | "2d" { return STYLES.find((s) => s.id === this.styleId)!.bodyMode; }
@@ -1072,6 +1077,7 @@ export class BroskiScene {
   setMouth(on: boolean): void { this.mouthPreference = on; this.onChange?.(); }
   /** 1.13.0 camera mimic: head angles in radians (Broski's frame, already mirrored), eye blinks and jaw 0..1. null releases. */
   setTracking(t: { yaw: number; pitch: number; roll: number; blinkL: number; blinkR: number; jaw: number } | null): void {
+    if (t && !this.track) this.stopSpeechPreview();
     if (!t) this.setShoulders(null);
     this.track = t ? { ...t } : null;
     if (t && this.asleep) this.asleep = false;
@@ -1091,18 +1097,27 @@ export class BroskiScene {
   /** Flap the mouth for a short while (Emote with me typing and playback). */
   talk(seconds = 0.35): void { this.talkUntil = Math.max(this.talkUntil, this.time + seconds); }
   private previewStart = -10;
+  get previewingSpeech(): boolean { return this.time - this.previewStart < 4.2; }
+  stopSpeechPreview(): void { this.previewStart = -10; }
   previewSmile(): void {
     if (this.styleId !== "person" || this.asleep || this.track || this.voiceSrc || this.voiceLevel !== null ||
-        this.assist || this.isTalking() || this.time - this.previewStart < 4.2 || document.body.classList.contains("chat-on")) return;
+        this.assist || this.isTalking() || document.body.classList.contains("chat-on")) return;
+    this.clearPreview();
     this.perform("smile");
   }
   previewSpeech(): boolean {
-    if (this.track || this.voiceSrc || this.assist === "speaking" || document.body.classList.contains("chat-on")) return false;
+    if (this.previewingSpeech) { this.stopSpeechPreview(); return true; }
+    if (this.track || this.voiceSrc || this.voiceLevel !== null || this.talkUntil > this.time || document.body.classList.contains("chat-on")) return false;
+    this.setAssist(null);
+    this.clearPreview();
     this.previewStart = this.time;
     return true;
   }
   /** 1.19.0: drive the mouth from real audio. level 0..1 follows the voice loudness; null returns to the built-in lip-flap. */
-  setVoiceLevel(level: number | null): void { this.voiceLevel = level === null ? null : Math.max(0, Math.min(1, level)); }
+  setVoiceLevel(level: number | null): void {
+    if (level !== null) this.stopSpeechPreview();
+    this.voiceLevel = level === null ? null : Math.max(0, Math.min(1, level));
+  }
   /** 1.19.1: pull the voice loudness inside the render frame (no extra frame of delay between the sound and the mouth). */
   private voiceSrc: VoiceSampler | null = null;
   private heardAt = -Infinity;
@@ -1112,9 +1127,14 @@ export class BroskiScene {
         this.track || this.asleep || this.debugStill || this.clips.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     this.heardAt = this.time;
   }
-  setVoiceSource(fn: (() => number) | null): void { this.voiceSrc = fn; if (!fn) this.voiceLevel = null; }
+  setVoiceSource(fn: (() => number) | null): void {
+    this.voiceSrc = fn;
+    if (fn) this.stopSpeechPreview();
+    else this.voiceLevel = null;
+  }
   isTalking(): boolean { return this.talkUntil > this.time || this.assist === "speaking"; }
   setAssist(s: AssistState | null): void {
+    if (s) this.stopSpeechPreview();
     if (s === this.assist) return;
     if (this.asleep) this.asleep = false;
     this.assist = s; this.stateStart = this.time; this.onChange?.();
@@ -1159,7 +1179,25 @@ export class BroskiScene {
     if (document.body.classList.contains("emote-on")) return;
     this.angryHoldUntil = performance.now() / 1000 + seconds;
   }
-  perform(g: GestureId): void {
+  // Only a manual choice replaces the previous expression. Scripted gestures
+  // still compose, and a scheduled blink never counts as a pressed button.
+  clearPreview(): void {
+    this.releaseAngry();
+    if (this.meltHold || this.taskActive) {
+      this.setMeltHold(false);
+      this.onChange?.();
+    }
+    this.asleep = false;
+    this.clips = this.clips.filter(c => c.automatic && !armGesture(c.g));
+    this.stopSpeechPreview();
+  }
+  toggleGesture(g: GestureId): void {
+    if (armGesture(g) && this.styleId !== "baymax") return;
+    const stop = this.activeGestures(false).includes(g);
+    this.clearPreview();
+    if (!stop) this.perform(g);
+  }
+  perform(g: GestureId, automatic = false): void {
     if (armGesture(g)) {
       if (this.styleId !== "baymax") return;
       this.clips = this.clips.filter(c => !armGesture(c.g));
@@ -1173,7 +1211,7 @@ export class BroskiScene {
     this.releaseAngry();
     if (g === "sleep") { if (this.asleep) this.wake(); else { this.clips = []; this.asleep = true; this.sleepStart = this.time; } return; }
     if (this.asleep) { this.wake(); return; }
-    this.clips = this.clips.filter((c) => c.g !== g); this.clips.push({ g, start: this.time });
+    this.clips = this.clips.filter((c) => c.g !== g); this.clips.push({ g, start: this.time, automatic });
   }
   private wake(): void { this.asleep = false; this.clips = [{ g: "surprised", start: this.time }, { g: "doubleBlink", start: this.time + 0.1 }]; }
   isAsleep(): boolean { return this.asleep; }
@@ -1188,13 +1226,14 @@ export class BroskiScene {
   setHeadRegion(top: number | null, bottom = 0): void { this.frameRegion = top === null ? null : { top, bottom }; }
   /** Allow the region fit to zoom in past the normal size (typing view on phones). */
   setFrameMaxScale(v: number): void { this.frameMaxScale = v; }
-  setMeltHold(on: boolean): void { this.meltHold = on; }
+  setMeltHold(on: boolean): void { this.taskUntil = 0; this.meltHold = on; }
   isMeltHeld(): boolean { return this.meltHold; }
-  runTask(seconds: number): void { this.taskUntil = this.time + seconds; }
+  get taskActive(): boolean { return this.taskUntil > this.time; }
+  runTask(seconds: number): void { this.meltHold = false; this.taskUntil = this.time + seconds; }
   meltAmount(): number { return this.sp.melt.value; }
   joystick(x: number, y: number): void { this.attend([x, y], "joystick"); }
-  activeGestures(): string[] {
-    const out: string[] = this.clips.map((c) => c.g);
+  activeGestures(includeAutomatic = true): string[] {
+    const out: string[] = this.clips.filter(c => includeAutomatic || !c.automatic).map(c => c.g);
     if (this.asleep) out.push("sleep");
     if (this.angryActive) out.push("angry");
     return out;
@@ -1387,7 +1426,7 @@ export class BroskiScene {
     };
     // A spoken consonant and a surprised face should not compete for the jaw.
     const person = this.isPortrait;
-    const playing = this.time - this.previewStart < 4.2;
+    const playing = this.previewingSpeech;
     const preview = person && !this.voiceSrc && this.voiceLevel === null && (playing || this.isTalking()) && !this.track;
     const lips = this.voiceSrc?.lips ?? (preview ? exampleSpeech(this.time - (playing ? this.previewStart : this.stateStart)) : undefined);
     if (person && this.voiceLevel !== null && !lips) {
@@ -1424,7 +1463,7 @@ export class BroskiScene {
           this.fw.mouthFrownRight = Math.max(this.fw.mouthFrownRight, .41 * w);
         } else if (this.faceId === "think") {
           this.fw.browDownRight = .22 * w;
-          this.fw.mouthPucker = .24 * w;
+          if (!lips && this.voiceLevel === null) this.fw.mouthPucker = .24 * w;
         }
       }
     }
@@ -1578,7 +1617,7 @@ export class BroskiScene {
     if (this.blinkHold && !this.asleep) { this.nextBlink = Math.max(this.nextBlink, time + 1.5); }
     if (this.track) this.nextBlink = Math.max(this.nextBlink, time + 0.5);
     if (!this.asleep && !this.blinkHold && time >= this.nextBlink) {
-      this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
+      this.clips.push({ g: Math.random() < 0.15 ? "doubleBlink" : "blink", start: time, automatic: true }); this.nextBlink = time + 2.2 + Math.random() * 3.3;
     }
     if (!still && time >= this.nextSaccade) { this.saccade = [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.36]; this.nextSaccade = time + 0.6 + Math.random() * 1.8; }
     const faces = this.facePoses;

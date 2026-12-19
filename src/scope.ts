@@ -4,7 +4,7 @@
 import type { BroskiScene } from "./engine";
 import type { LiveDebug } from "./live";
 import { bs, type FLResult, type Pt } from "./camhub";
-import { claimMode, registerMode } from "./modes";
+import { claimMode, registerMode, toast } from "./modes";
 
 type Channel = "face" | "voice" | "words";
 export interface Moment { n: number; t: number; end: number; kind: string; channel: Channel; title: string; detail: string; value: number | null }
@@ -54,6 +54,7 @@ class Hist {
 }
 
 export interface ScopeDebug {
+  cancelAutoMirror: () => void;
   phase: () => Phase; moments: () => Moment[]; metrics: () => Record<string, unknown>;
   feedWords: (text: string, seconds: number) => void; streams: () => MediaStream[]; toggle: () => void;
 }
@@ -74,6 +75,7 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
   if (!SR) { wordsBtn.hidden = true; }
 
   let phase: Phase = "off";
+  let session: { autoMirror: boolean } | null = null;
   let t0 = 0, raf = 0, mic: MediaStream | null = null, ac: AudioContext | null = null, an: AnalyserNode | null = null, buf = new Float32Array(2048);
   const allStreams: MediaStream[] = [];
   let moments: Moment[] = [], nMom = 0, lastReact = 0, lastFrames = -1, lastUi = 0, lastBase = 0;
@@ -114,7 +116,11 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
 
   // ---------------- 1.22.2: while Scope is on, Broski copies the face and the mouth is on ----------------
   let mir: { mimic: boolean; mouth: boolean; userCam: boolean; userMouth: boolean } | null = null;
-  $("cambtn").addEventListener("click", () => { if (mir) mir.userCam = true; }, true);
+  // A later manual choice wins even if permission or the detector is pending.
+  function cancelAutoMirror(): void {
+    if (session) session.autoMirror = false;
+  }
+  $("cambtn").addEventListener("click", () => { cancelAutoMirror(); if (mir) mir.userCam = true; }, true);
   document.getElementById("mouthtoggle")?.addEventListener("click", () => { if (mir) mir.userMouth = true; }, true);
   function beginMirror(): void {
     mir = { mimic: live.mimicState() !== "off", mouth: scene.mouthOn, userCam: false, userMouth: false };
@@ -128,13 +134,20 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
   }
   // ---------------- start / stop ----------------
   async function start(): Promise<void> {
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { phase = "on"; setBtn(); setStatus("Camera and mic need a secure page in a modern browser."); return; }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { close(); toast("Scope needs camera access on a secure page."); return; }
+    const request = session = { autoMirror: true };
     reset(); phase = "starting"; setBtn(); setStatus("Starting camera and mic");
     try { await live.hub.acquire("scope"); }
-    catch { phase = "off"; setBtn(); flashCaption("Camera permission is needed for Interview Scope."); return; }
-    if (phase !== "starting") { live.hub.release("scope"); return; }
+    catch {
+      if (session === request) { close(); toast("Camera permission is needed for Interview Scope."); }
+      return;
+    }
+    // A second start shares the camera but owns its own microphone request.
+    if (session !== request) { if (!session) live.hub.release("scope"); return; }
     try {
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+      if (session !== request) { for (const track of stream.getTracks()) track.stop(); return; }
+      mic = stream;
       allStreams.push(mic);
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       ac = new AC(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
@@ -146,27 +159,33 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
         an = null;
         if (phase === "on") setStatus("No microphone. Face signals only.");
       });
-    } catch { mic = null; ac = null; an = null; }
-    if (phase !== "starting") { cleanup(); return; }
+    } catch {
+      if (session !== request) return;
+      releaseMic();
+    }
     try { await live.hub.loadLandmarker(); }
-    catch { cleanup(); phase = "off"; setBtn(); flashCaption("Couldn't load face tracking. Check your connection."); return; }
-    if (phase !== "starting") { cleanup(); return; }
+    catch {
+      if (session === request) { close(); toast("Couldn't load face tracking. Check your connection."); }
+      return;
+    }
+    if (session !== request) return;
     if (live.hub.stream) allStreams.push(live.hub.stream);
-    t0 = performance.now(); phase = "on"; setBtn(); beginMirror();
+    t0 = performance.now(); phase = "on"; setBtn();
+    if (request.autoMirror) beginMirror();
     setStatus(an ? "Building your baseline" : "No microphone. Face signals only.");
     live.hub.subscribe("scope", onFace);
     if (wordsOn) startOwnRec();
     raf = requestAnimationFrame(frame);
   }
-  function flashCaption(s: string): void {
-    const bar = $("livebar"), txt = $("livetext"); txt.textContent = s; bar.dataset.kind = "warn"; bar.hidden = false;
-    window.setTimeout(() => { bar.hidden = true; }, 4200);
-  }
-  function cleanup(): void {
-    cancelAnimationFrame(raf); raf = 0; endMirror();
-    live.hub.release("scope");
+  function releaseMic(): void {
     if (mic) { for (const t of mic.getTracks()) t.stop(); mic = null; }
     if (ac) { void ac.close().catch(() => {}); ac = null; an = null; }
+  }
+  function cleanup(): void {
+    session = null;
+    cancelAnimationFrame(raf); raf = 0; endMirror();
+    live.hub.release("scope");
+    releaseMic();
     stopOwnRec();
   }
   function stop(): void {
@@ -522,7 +541,7 @@ export function initScope(scene: BroskiScene, live: LiveDebug): ScopeDebug {
   void reduce;
   setBtn();
   return {
-    phase: () => phase, moments: () => moments.slice(), toggle: () => btn.click(),
+    cancelAutoMirror, phase: () => phase, moments: () => moments.slice(), toggle: () => btn.click(),
     streams: () => allStreams.slice(),
     feedWords: (text, seconds) => onWords(text, true, seconds),
     metrics: () => ({ t: +tnow().toFixed(2), faceOn, faceSeenFor: +faceSeenFor.toFixed(2), baseReady: baseReady(), db: +db.toFixed(1), hz: Number.isNaN(hz) ? null : Math.round(hz), pitchBase: Number.isNaN(pitchH.med) ? null : Math.round(pitchH.med), voicedSecs: +voicedSecs.toFixed(2), qthr, blinks: blinks.length, S: { ...S }, wordsActive: wordsActive(), wordsUnavailable, frames: live.hub.frames, hubUsers: live.hub.userList, earSpeaking }),

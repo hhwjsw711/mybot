@@ -57,6 +57,17 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   const shortcuts = ["demobtn","resetbtn","info"].map(id => {
     const target = byId(id), shortcut = document.createElement("button");
     shortcut.innerHTML = target.innerHTML;
+    if (id === "demobtn") {
+      const label = shortcut.querySelector(".tb-l")!;
+      const sync = () => {
+        const running = body.classList.contains("demo-on");
+        shortcut.setAttribute("aria-pressed", String(running));
+        label.textContent = running ? "Stop demo" : "Demo";
+      };
+      shortcut.setAttribute("aria-controls", "demobar");
+      addEventListener("broski:demo", sync);
+      sync();
+    }
     shortcut.addEventListener("click", () => { hidePop(); target.click(); });
     return shortcut;
   });
@@ -71,8 +82,16 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     }
     settle(snap);
   }
+  function closeReports() {
+    // Paused replays still hold a pose until the report actually closes.
+    if (!byId("reports").hidden) byId("rp-close").click();
+  }
+  function manualControl() {
+    closeReports();
+    if (body.classList.contains("demo-on")) byId("demo-stop").click();
+  }
   function panelState(on: boolean) {
-    if (on) { showDock(); hidePop(); }
+    if (on) { manualControl(); showDock(); hidePop(); }
     if (!on) {
       if (editor.isOpen()) editor.close();
       if (body.classList.contains("bgo-open")) byId("bgo-close").click();
@@ -87,11 +106,11 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   }
   function syncMore() {
     pressed(byId("morebtn"), pop === "moremenu" || open);
-    byId("morebtn").setAttribute("aria-expanded", String(pop === "moremenu"));
+    byId("morebtn").setAttribute("aria-controls", open ? "panel" : "moremenu");
   }
-  function hidePop() {
+  function hidePop(keepAngry = false) {
     if (!pop) return;
-    if (pop === "tray") scene.releaseAngry();
+    if (pop === "tray" && !keepAngry) scene.releaseAngry();
     byId(pop).hidden = true;
     if (pop === "looktray") byId("personedit").before(styles);
     pressed(byId(pops[pop]),false);
@@ -115,6 +134,8 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   };
   restore.onclick = showDock;
   function show(id: Pop) {
+    // More is also how phone users reach the running Demo's toggle.
+    if (id !== "moremenu") manualControl();
     showDock();
     hidePop();
     if (open) panelState(false);
@@ -136,7 +157,11 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     box.style.transformOrigin = Math.min(p.width, Math.max(0, r.left + r.width/2 - p.left)) + "px bottom";
   }
   for (const id of ["acttray","moremenu","joywrap","looktray"] as const) {
-    byId(pops[id]).addEventListener("click", () => pop === id ? hidePop() : show(id));
+    byId(pops[id]).addEventListener("click", () => {
+      if (id === "moremenu" && open) panelState(false);
+      else if (pop === id) hidePop();
+      else show(id);
+    });
   }
   look.addEventListener("click", e => {
     if (pop === "looktray" && !e.detail) styles.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({preventScroll:true});
@@ -159,9 +184,9 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     all.hidden = !all.hidden;
     byId("allbtn").setAttribute("aria-expanded",String(!all.hidden));
   };
-  byId("actclose").onclick = hidePop;
-  tilt.addEventListener("click", hidePop);
-  byId("trayclose").onclick = hidePop;
+  byId("actclose").onclick = () => hidePop();
+  tilt.addEventListener("click", () => hidePop());
+  byId("trayclose").onclick = () => hidePop();
   gear.addEventListener("click", e => {
     if (!open) snap = 0;
     panelState(!open);
@@ -253,13 +278,20 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     else settle(snap);
   });
   layout();
-  const closeTools = () => { hidePop(); if (open) panelState(false); };
-  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","info","reportsopen","earbtn"]) {
+  const closeTools = () => {
+    closeReports();
+    hidePop();
+    if (open) panelState(false);
+  };
+  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","info","reportsopen","earbtn","livemic"]) {
     byId(id).addEventListener("click",closeTools,true);
   }
+  addEventListener("broski:reports-open", closeTools, true);
   byId("livemic").addEventListener("pointerdown",closeTools,true);
-  byId("view").addEventListener("pointerdown",hidePop);
+  byId("view").addEventListener("pointerdown", () => hidePop());
   addEventListener("keydown",e=>{
+    // Live consumes Space in capture before a focused Talk button can click.
+    if (!e.repeat && e.defaultPrevented && (e.code === "Space" || e.key === " ")) return closeTools();
     if (e.key !== "Escape" || body.matches(".clean,.emote-on") || document.querySelector("dialog[open]") || byId("livemic").getAttribute("aria-pressed")==="true") return;
     if (dock.hidden && !body.matches(".say-on,.kb-open")) showDock();
     else if (body.classList.contains("bgo-open")) byId("bgo-close").click();

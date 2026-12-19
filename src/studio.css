@@ -361,7 +361,7 @@ body:not(.chat-on) #liverow,#campreview .cp-dot,#liveicon,#statecap,#livephase::
   .scope-on:has(#scope.open) #campreview {visibility:hidden}
 }
 #rpcue,#em-caption {bottom:var(--lower)}
-body[data-pop] :is(#livebar,#demobar,#campreview),body.panel-open :is(#scope,#reports),
+body[data-pop] :is(#livebar,#demobar,#campreview,#scope,#reports),body.panel-open :is(#scope,#reports),body.reports-on #scope,
 body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 #hud #dock button[aria-pressed=true]:not(#livemic),#hud :is(#tray,#acttray) button:is(.sel,.on,.hot,.lit,.playing,[aria-pressed=true]),
 #panel #styles button.on,#panel #feelbtns button.on,#panel :is(.action-grid,#staterow,#morestates,details,.row,.utility) button:is(.on,.lit,.playing,[aria-pressed=true]),

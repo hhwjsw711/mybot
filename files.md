@@ -1,3 +1,44 @@
+# files.md
+
+## src/
+
+- `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
+- `engine.ts` separates temporary manual gestures from automatic motion and scripted sequences.
+- `main.ts` shares mood, gesture and assistant state selections across controls.
+- `studio.ts` manages the dock, panel, mobile sheet and transitions between tools.
+- `modes.ts` turns off incompatible tools when another activity takes over.
+- `studio.css` gives an open control tray room above the dock.
+- `style.css` keeps mobile Emote and Move accessible while Scope is active.
+- `panel.ts` handles manual control availability and material inspection.
+- `portrait-light.ts` stops a moving studio light when the user leaves Look or inspects materials.
+- `person-ui.ts` shows when the silent speech preview is active and lets the user stop it.
+- `visi-ui.ts` manages the speech accent preview and restores the previous activity.
+- `visi/render.ts` reports and cancels queued and active speech accents.
+- `emote.ts` restores the mood saved when Type opened.
+- `live.ts` manages Copy face sessions, mood restoration and chat captions.
+- `scope.ts` handles microphone permission changes while the camera is shared.
+- `tilt.ts` cancels pending motion permission requests.
+- `demo.ts` releases demo gestures before restoring the previous look.
+- `replay.ts` takes control on play or scrub and restores the prior expression on exit, completion or Compare.
+
+## scripts/
+
+- `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
+- `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
+- `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and voice.
+- `v62-test.mjs` checks live conversation, repeated selections, all nine styles and interruptible previews.
+- `parts-test.mjs` checks Parts, blending and returning to Final on each style.
+- `baymax-test.mjs` checks automatic waves, manual arm gestures and full-body controls.
+- `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
+
+## prds/
+
+- `speech-articulation.md` covers speech cues, pose comparisons and camera regression checks.
+- `one-tap-controls.md` defines repeat taps, switching tools and facial movement checks.
+- `lessons.md` records regressions and how to prevent them.
+
+## Release history
+
 - prds/fix-1251-progress.md through prds/fix-1265-progress.md and prds/person-progress.md record earlier fixes and People development.
 - 2026-12-18. README.md maps Avatar features to source files, package versions and developer resources.
 - 2026-12-18. prds/avatar-chat-search.md covers search, cost estimates, sharing and portrait comparisons. convex/search.ts finds web sources. convex/http.ts handles the request and convex/chat.ts reserves the budget in convex/schema.ts. convex/convex.config.ts declares the optional cap and convex/_generated/ contains its types. src/live.ts shows links. scripts/search-test.mjs and scripts/stt-test.mjs test the provider boundary.
@@ -59,7 +100,6 @@
 
 - `src/tooltips.ts` (1.22.1): custom tooltips for the icon-only top bar buttons. `scripts/v33-test.mjs` (1.22.1): tooltip checks.
 - `scripts/v30-test.mjs` (1.22.0): Cloud-style checks removed; checks the rail has no Cloud, a saved or linked Cloud style opens Feelings, and still covers the Clouds background, the credits toggles and the skill download.
-# files.md
 
 - 1.25.0 Person: src/person-geo.ts (SDF head recipe and mesher, hair, hat and glasses meshes), src/person-gl.ts (Person renderer, analytic shader detail with fwidth and specular AA), src/person-params.ts (37-key parameter record, palettes, style lists, base64url share encoding), src/person-ui.ts (creator: 10 tabs, Randomize/Undo, Reset, 3 saved looks, share link, focus buttons). src/engine.ts adds the Person style, shared ARKit-style face weights, focus(), renderInfo(), device-pixel backing store with pixel budget, 4x MSAA framebuffer and dynamic resolution. src/main.ts calls initPerson. src/style.css styles the creator (#person, #personedit). src/voicecmd.ts knows the "person" style. scripts/v46-test.mjs (107 checks), scripts/v46-gallery.mjs and scripts/v46-shot.mjs (screenshots). scripts/v41-test.mjs rail order now includes Person. research/person-avatar.md is the research grid. prds/person-progress.md tracks the build. Backup of 1.24.1: /workspace/bak-v1241.
 

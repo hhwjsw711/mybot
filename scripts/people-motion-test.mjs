@@ -1,7 +1,7 @@
 // Run with Node 24. No camera or voice service needed.
 import assert from "node:assert/strict";
 import { shoulderPose, ShoulderTracker } from "../src/shoulders.ts";
-import { estimateCues, timedCues, lipsAt } from "../src/speech-shapes.ts";
+import { estimateCues, timedCues, lipsAt, exampleSpeech } from "../src/speech-shapes.ts";
 import { clampPerson, decodePerson, encodePerson, defaultPerson, portraits, P_KEYS } from "../src/person-params.ts";
 import { steadyJaw } from "../src/mouth.ts";
 
@@ -57,6 +57,43 @@ const phrase = timedCues({ characters: ["p","h","o","t","h"], character_start_ti
 assert.deepEqual(phrase.map(c=>c.sound), ["ph","o","th"]);
 assert.ok(lipsAt(phrase,.04,1).bite>.85 && lipsAt(phrase,.35,1).tongue>.9);
 assert.equal(lipsAt(phrase,.35,0).tongue,0);
+// Check the same movements with service timing and the device-voice fallback.
+const sounds = "oh oo we sh ch j r k i ee m";
+const letters = Array.from(sounds);
+const aligned = timedCues({
+  characters: letters,
+  character_start_times_seconds: letters.map((_, i) => i * .1),
+  character_end_times_seconds: letters.map((_, i) => (i + 1) * .1),
+});
+for (const cues of [aligned, estimateCues(sounds, 3)]) {
+  assert.equal(cues.map(c => c.sound).join(""), sounds, "retain caption offsets");
+  const at = sound => {
+    const c = cues.find(c => c.sound === sound);
+    assert.ok(c, "Missing sound " + sound);
+    return lipsAt(cues, c.start, 1);
+  };
+  const oh = at("oh"), oo = at("oo"), w = at("w"), sh = at("sh");
+  assert.ok(oh.jaw > oo.jaw + .15 && oo.jaw > w.jaw + .10);
+  assert.ok(w.round > .88 && oo.round > oh.round && oh.round > sh.round);
+  assert.deepEqual(sh, at("ch"));
+  assert.deepEqual(sh, at("j"));
+  assert.ok(at("r").round < sh.round && at("r").round > 0 && at("k").round === 0);
+  assert.ok(at("i").stretch < at("ee").stretch && at("m").press === 1);
+}
+const we = timedCues({characters:["w","e"],character_start_times_seconds:[0,.12],character_end_times_seconds:[.1,.23]});
+assert.ok(lipsAt(we,.025,1).stretch > 0, "w starts releasing into the vowel early");
+for (const fps of [15,30,60]) {
+  let round = 1;
+  for (let frame = 0; frame / fps < .2; frame++) {
+    const pose = lipsAt(we, frame / fps, 1);
+    assert.ok(pose && pose.round <= round && pose.round + pose.stretch > .7, "continuous w to e");
+    round = pose.round;
+  }
+}
+assert.deepEqual(lipsAt(we,.085,1), lipsAt(we,.11,1), "bridge a 20 ms alignment gap");
+assert.equal(lipsAt([we[0],{...we[1],start:.2}],.12,1), undefined, "keep a real pause");
+assert.ok(Object.values(exampleSpeech(4.1)).every(v => v === 0), "silent preview ends at rest");
+console.log("Aligned and estimated speech poses, transitions, pauses and release passed");
 for (const preset of Object.values(portraits)) {
   const person = { ...defaultPerson(), ...preset };
   assert.deepEqual(decodePerson(encodePerson(person)), person);

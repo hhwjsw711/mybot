@@ -37,7 +37,7 @@ export function initEmote(scene: BroskiScene): void {
   const recEl = $("em-rec"), hintEl = $("em-hint"), timerEl = $("em-timer"), confirmEl = $("em-confirm"), stepsEl = box.querySelector(".em-steps") as HTMLElement;
   const mime = pickMime();
 
-  let active = false, prevFeeling: FeelingId = scene.feeling;
+  let active = false, prevFeeling: FeelingId | null = scene.selectedMood;
   let entries: Entry[] = [];
   let t0: number | null = null;
   let heldExpr: Expression | null = null, heldAxis = "none", heldLevel = 0;
@@ -378,7 +378,9 @@ export function initEmote(scene: BroskiScene): void {
     if (active) return;
     claimMode("emote");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));   // closes the emote wheel / color sheet first
-    active = true; prevFeeling = scene.feeling;
+    scene.clearPreview();
+    scene.setAssist(null);
+    active = true; prevFeeling = scene.selectedMood;
     document.body.classList.add("emote-on"); box.hidden = false; box.classList.remove("in"); void box.offsetWidth; box.classList.add("in");
     btn.setAttribute("aria-pressed", "true");
     window.scrollTo(0, 0);
@@ -394,7 +396,9 @@ export function initEmote(scene: BroskiScene): void {
     btn.setAttribute("aria-pressed", "false");
     if (document.activeElement === input) input.blur();
     setTyping(false);
-    scene.setFeeling(prevFeeling); scene.setFace(null); updateMoodUI(null);
+    scene.clearPreview();
+    // With Type closed, setFeeling restores the pose too, including a cleared mood.
+    scene.setFeeling(prevFeeling); updateMoodUI(null);
     entries = []; t0 = null; curExpr = null; curAxis = "none"; curLevel = 0; lastTerminal = ""; heldExpr = null; heldAxis = "none"; heldLevel = 0; idx = 0; takeDone = false; previewed = false; saved = false; confirmEl.hidden = true; clearTimeout(recTimer); recTimer = 0;
     input.value = ""; updateCounter(0); setStatus("");
     if (clip) { URL.revokeObjectURL(clip.url); clip = null; }

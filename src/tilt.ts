@@ -28,12 +28,13 @@ function axis(value: number): number {
 
 export function initTilt(scene: BroskiScene): void {
   const button = document.querySelector<HTMLButtonElement>("#tiltbtn")!;
-  let active = false, requesting = false, timer = 0, angle = 0;
+  let active = false, timer = 0, angle = 0;
+  let pending: symbol | null = null;
   let center: Rotation | null = null, last: Rotation | null = null;
   function update() {
-    button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-pressed", String(active || !!pending));
     button.setAttribute("aria-label", "Tilt to move the avatar");
-    button.title = active ? "Turn off Tilt" : "Move the avatar by tilting your phone";
+    button.title = pending ? "Cancel Tilt" : active ? "Turn off Tilt" : "Move the avatar by tilting your phone";
   }
   function sample({ alpha, beta, gamma }: DeviceOrientationEvent) {
     if (beta == null || gamma == null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return;
@@ -64,6 +65,7 @@ export function initTilt(scene: BroskiScene): void {
     scene.tiltRelease();
   }
   function stop(message: string) {
+    pending = null;
     active = false;
     pause();
     update();
@@ -75,24 +77,23 @@ export function initTilt(scene: BroskiScene): void {
     timer = window.setTimeout(() => stop("No motion data. Check motion access on your phone."), 5000);
   }
   button.addEventListener("click", async () => {
-    if (requesting) return;
-    if (active) return stop("Tilt off");
+    if (pending || active) return stop("Tilt off");
     const sensor: MotionAccess | undefined = window.DeviceOrientationEvent;
     if (!window.isSecureContext || !sensor) return toast("Tilt needs a phone with motion sensors and HTTPS.");
-    requesting = true;
+    const request = pending = Symbol();
+    update();
     try {
       // iOS requires this call directly inside the tap. Never ask on page load.
-      if (sensor.requestPermission && await sensor.requestPermission() !== "granted") {
-        return toast("Tilt is off. Allow motion access to use it.");
-      }
+      const permission = sensor.requestPermission ? await sensor.requestPermission() : "granted";
+      if (pending !== request) return;
+      if (permission !== "granted") return stop("Tilt is off. Allow motion access to use it.");
       active = true;
-      update();
       listen();
+      pending = null;
+      update();
       toast("Tilt on. Move your phone to turn the avatar.");
     } catch {
-      stop("Tilt is off. Check motion access in your browser.");
-    } finally {
-      requesting = false;
+      if (pending === request) stop("Tilt is off. Check motion access in your browser.");
     }
   });
   scene.canvas.addEventListener("broski-viewreset", () => {

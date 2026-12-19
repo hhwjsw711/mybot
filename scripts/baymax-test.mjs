@@ -57,6 +57,7 @@ async function verify(width, height) {
       check(r.height >= 44 && r.top >= tray.top && r.bottom <= tray.bottom && button.scrollWidth <= button.clientWidth+1, button.textContent + " fits");
     }
     click(row + " button:last-child");
+    check(!b.activeGestures(false).includes("wave"), "entry wave is independent of pressed controls");
     check(b.showingBody && w.document.querySelectorAll('.baymax-actions [aria-pressed=true]').length === 3, "Full body stays in sync");
     click("#actbtn");
     b.debugAdvance(5);

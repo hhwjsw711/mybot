@@ -83,6 +83,7 @@ export function initPortraitLight(scene: BroskiScene): void {
   }
   sweep.onclick = () => {
     if (frame || reduced.matches) { stop(); return; }
+    if (!el("layers").hidden) el("breakdown").click();
     const start = performance.now(), phase = Math.asin(azimuth / 90);
     function tick(now: number) {
       aim(90 * Math.sin(phase + (now - start) * .00047), elevation, true);
@@ -113,6 +114,14 @@ export function initPortraitLight(scene: BroskiScene): void {
   const observer = new MutationObserver(sync);
   observer.observe(el("view"), { attributes: true, attributeFilter: ["data-loading-person"] });
   observer.observe(el("materials"), { attributes: true, attributeFilter: ["data-style"] });
+  // Keep the chosen light, but never animate it behind another tool.
+  el("breakdown").addEventListener("click", stop);
+  el("person").addEventListener("editoropen", stop);
+  const visibility = new MutationObserver(() => {
+    if (el("pane-look").hidden || !document.body.classList.contains("panel-open")) stop();
+  });
+  visibility.observe(el("pane-look"), { attributes: true, attributeFilter: ["hidden"] });
+  visibility.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   reduced.addEventListener("change", sync);
   aim(azimuth, elevation);
   sync();

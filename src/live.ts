@@ -13,7 +13,7 @@ import { emitEmotion, faceLabel, lastEmotion, nearestFeeling, padFromFace, padOf
 
 import { ShoulderTracker } from "./shoulders";
 import { CamHub, type Category, type FLResult, type Pt } from "./camhub";
-import { claimMode, registerMode } from "./modes";
+import { claimMode, registerMode, toast } from "./modes";
 import { ACKS, parseVoiceCommands, type Cmd } from "./voicecmd";
 
 // ---- minimal shapes for the parts of MediaPipe and Web Speech we use ----
@@ -64,6 +64,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   // One caption spot near the bottom. "You" lines show live while you speak or type; Avatar's reply is revealed word by word as it is spoken,
   // keeps at most three lines (older lines roll up), stays a few seconds after he finishes, then fades. The status chip stays near it.
   let capTimer = 0, fadeTimer = 0, revealTimer = 0, lastYou = "";
+  let cameraOwnsCaption = false;
   let words: { el: HTMLElement; end: number }[] = [], revealIdx = 0, revealOn = false;
   const youEl = $("liveyou");
   const sourceRow = $("livesources");
@@ -100,6 +101,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     youEl.textContent = kind === "bot" && lastYou ? lastYou : "";
   }
   function caption(text: string, kind: "info" | "you" | "bot" | "warn" = "info", ms = 0): void {
+    cameraOwnsCaption = false;
     clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer);
     setSources();
     paintText(text, kind);
@@ -109,7 +111,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (ms > 0) capTimer = window.setTimeout(() => { if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }, ms);
   }
   function fadeCaption(): void { bar.dataset.faded = "1"; }
-  function hideCaption(): void { setSources(); clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
+  function hideCaption(): void { cameraOwnsCaption = false; setSources(); clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
   /** Light up the words up to character index n (the last line stays in view; older lines roll up). */
   function revealTo(n: number): void {
     if (!words.length) return;
@@ -148,11 +150,14 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
 
   // ---------------- camera mimic ----------------
   let camState: "off" | "starting" | "on" = "off";
+  let cameraRequest: symbol | null = null;
+  // Undefined means Copy face has not taken over the mood. Null is a cleared mood.
+  let priorMood: FeelingId | null | undefined;
   const hub = new CamHub(video);
   const shoulders = new ShoulderTracker();
   let seenFace = false, lostSince = 0;
   const mimic = new Mimic();
-  let lastOut: MimicOut | null = null, domCur: MimicFeeling | null = null, domCaption = false;
+  let lastOut: MimicOut | null = null, domCur: MimicFeeling | null = null;
   const recalBtn = $<HTMLButtonElement>("camrecal"), freeze = $<HTMLButtonElement>("camfreeze");
   const fit = new PortraitFit();
   let frozen = false, direct = false;
@@ -185,6 +190,19 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   } catch { /* storage blocked */ }
   const prevToggle = document.getElementById("camprevtoggle") as HTMLInputElement | null;
 
+  // Camera status must leave a live transcript, spoken reply and its sources intact.
+  function cameraCaption(text: string, kind: "info" | "warn" = "info", ms = 0): void {
+    if (earOn || speaking || replyBusy || say.classList.contains("on")) {
+      if (kind === "warn") toast(text);
+      return;
+    }
+    caption(text, kind, ms);
+    cameraOwnsCaption = true;
+  }
+  function releaseCameraMood(): void {
+    if (priorMood !== undefined && !replyBusy && scene.feelingMix()) scene.setFeeling(priorMood);
+    priorMood = undefined;
+  }
   function setCamUi(): void {
     camBtn.setAttribute("aria-pressed", String(camState !== "off"));
     camBtn.classList.toggle("live", camState === "on"); camBtn.classList.toggle("busy", camState === "starting");
@@ -211,25 +229,35 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     showPrev = on;
     try { localStorage.setItem(PREV_KEY, on ? "on" : "off"); localStorage.setItem(PREV_MIG, "1"); } catch { /* storage blocked */ }
     setCamUi();
-    if (announce && camState === "on") caption(on ? "Self view on." : "Self view hidden. Hold the camera button, or use settings, to show it again.", "info", 2600);
+    if (announce && camState === "on") cameraCaption(on ? "Self view on." : "Self view hidden. Hold the camera button, or use settings, to show it again.", "info", 2600);
   }
   async function startCamera(): Promise<void> {
-    if (!window.isSecureContext) { caption("The camera needs a secure (https) page.", "warn", 4200); return; }
-    if (!navigator.mediaDevices?.getUserMedia) { caption("This browser has no camera access.", "warn", 4200); return; }
-    camState = "starting"; setCamUi(); caption("Starting the camera. Video stays on this device.", "info");
+    if (!window.isSecureContext) { cameraCaption("The camera needs a secure (https) page.", "warn", 4200); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { cameraCaption("This browser has no camera access.", "warn", 4200); return; }
+    const request = cameraRequest = Symbol();
+    camState = "starting"; setCamUi(); cameraCaption("Starting the camera. Video stays on this device.");
     try {
       await hub.acquire("mimic");
     } catch (e) {
-      camState = "off"; setCamUi();
+      if (request !== cameraRequest) return;
+      cameraRequest = null; camState = "off"; setCamUi();
       const n = (e as DOMException).name;
-      caption(n === "NotAllowedError" || n === "SecurityError" ? "Camera permission was denied. Allow it in your browser settings to try mimic." : n === "NotFoundError" || n === "OverconstrainedError" ? "No camera found on this device." : "The camera could not start.", "warn", 5200);
+      cameraCaption(n === "NotAllowedError" || n === "SecurityError" ? "Camera permission was denied. Allow it in your browser settings to try mimic." : n === "NotFoundError" || n === "OverconstrainedError" ? "No camera found on this device." : "The camera could not start.", "warn", 5200);
       return;
     }
-    if (camState !== "starting") { hub.release("mimic"); return; }   // toggled off while waiting
-    caption("Loading face tracking…", "info");
+    // All starts share one CamHub owner. A late grant must not release a newer start.
+    if (request !== cameraRequest) {
+      if (!cameraRequest) hub.release("mimic");
+      return;
+    }
+    cameraCaption("Loading face tracking…");
     try { await hub.loadLandmarker(); }
-    catch { stopCamera(); caption("Couldn't load face tracking. Check your connection and try again.", "warn", 5200); return; }
-    if (camState !== "starting") return;
+    catch {
+      if (request !== cameraRequest) return;
+      stopCamera(); cameraCaption("Couldn't load face tracking. Check your connection and try again.", "warn", 5200); return;
+    }
+    if (request !== cameraRequest) return;
+    if (!earOn && !speaking) { scene.clearPreview(); scene.setAssist(null); }
     camState = "on"; seenFace = false; lostSince = performance.now();
     beginCalibration();
     hub.subscribe("mimic", onFace);
@@ -238,20 +266,22 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   function beginCalibration(): void {
     shoulders.reset(); frozen = false; transition = null; fit.reset();
     scene.setRawFace(null);
-    mimic.reset(); mimic.startCalibration(); lastOut = null; domCur = null; domCaption = false;
-    if (!replyBusy) scene.setFeelingMix(null);
-    setCamUi(); caption(CAL_TEXT, "info");
+    mimic.reset(); mimic.startCalibration(); lastOut = null; domCur = null;
+    releaseCameraMood();
+    setCamUi(); cameraCaption(CAL_TEXT);
   }
   function recalibrate(): void {
     if (camState !== "on") return;
     beginCalibration(); seenFace = false; lostSince = performance.now();
   }
   function stopCamera(): void {
+    cameraRequest = null;
+    clearTimeout(lpTimer);
     shoulders.stop(); frozen = false; transition = null; fit.reset();
     hub.release("mimic");
     camState = "off"; mimic.reset(); lastOut = null; setCamUi(); scene.setTracking(null); scene.setRawFace(null); lastRaw = null; camEmotion = null;
-    if (scene.feelingMix() && !replyBusy) scene.setFeeling("calm");
-    domCur = null; if (domCaption) { domCaption = false; hideCaption(); }
+    releaseCameraMood();
+    domCur = null; if (cameraOwnsCaption) hideCaption();
   }
   const bs = (cats: Category[], n: string): number => { for (const c of cats) if (c.categoryName === n) return c.score; return 0; };
   const dist = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): number => Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
@@ -284,13 +314,14 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       if (seenFace && now - lostSince > 900) {
         scene.setTracking(null); scene.setRawFace(null);
         seenFace = false; frozen = false; lastRaw = null; fit.stats = null; transition = null;
-        setCamUi(); caption("Looking for your face…", "info", 2000);
+        releaseCameraMood(); domCur = null;
+        setCamUi(); cameraCaption("Looking for your face…", "info", 2000);
       }
-      if (!seenFace && now - lostSince > 4000 && bar.hidden) caption("Looking for your face…", "info", 2000);
+      if (!seenFace && now - lostSince > 4000 && bar.hidden) cameraCaption("Looking for your face…", "info", 2000);
       return;
     }
     lostSince = now;
-    if (!seenFace) { seenFace = true; setCamUi(); if (mimic.calibrating) caption(CAL_TEXT, "info"); else hideCaption(); }
+    if (!seenFace) { seenFace = true; setCamUi(); if (mimic.calibrating) cameraCaption(CAL_TEXT); else if (cameraOwnsCaption) hideCaption(); }
     if (frozen) return;
     mimic.directFit = direct && !!scene.portraitRig;
     const wasCal = mimic.calibrating;
@@ -323,7 +354,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     scene.setShoulders(scene.isPortrait ? shoulders.sample(video, now) : null);
     scene.setRawFace(out.face, elapsedMs);
     if (out.face) emotionFromFace(out, now);
-    if (wasCal && !out.calibrating) { setCamUi(); caption("Calibrated. Now move, blink and make faces.", "info", 2200); }
+    if (wasCal && !out.calibrating) { setCamUi(); cameraCaption("Calibrated. Now move, blink and make faces.", "info", 2200); }
     if (!replyBusy) mimicFeeling(out);
   }
   // 1.25.13: the face as one PAD point (half from the four-feeling mix, half from the calibrated blendshapes), a plain label, and a
@@ -350,18 +381,20 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   let lastChatBody = "";
   // 5) Blended expression: the face is a weighted mix of the feelings. The dominant one is named in the caption.
   function mimicFeeling(out: MimicOut): void {
-    scene.setFeelingMix(out.calibrating ? null : out.mix);
+    if (out.calibrating) return;
+    if (priorMood === undefined) priorMood = scene.selectedMood;
+    scene.setFeelingMix(out.mix);
     if (out.dominant === domCur) return;
     domCur = out.dominant;
     if (domCur) {
       const label = FEELINGS.find((f) => f.id === domCur)?.label ?? domCur;
-      caption("Feeling: " + label, "info"); domCaption = true;
+      cameraCaption("Feeling: " + label);
       // Portraits already follow the measured lids and brows. An added
       // surprise gesture opens a closed mouth and throws the head back.
       if (domCur === "startled" && !scene.isPortrait) scene.perform("surprised");
-    } else if (domCaption) { domCaption = false; hideCaption(); }
+    } else if (cameraOwnsCaption) hideCaption();
   }
-  camBtn.addEventListener("click", () => { if (camState === "off") { claimMode("copyface"); void startCamera(); } else { stopCamera(); caption("Camera off.", "info", 1600); } });
+  camBtn.addEventListener("click", () => { if (camState === "off") { claimMode("copyface"); void startCamera(); } else { stopCamera(); cameraCaption("Camera off.", "info", 1600); } });
   recalBtn?.addEventListener("click", () => { if (camState === "on") recalibrate(); });
   prevHide.addEventListener("click", () => setShowPrev(false));
   prevToggle?.addEventListener("change", () => setShowPrev(prevToggle.checked, false));
@@ -1126,7 +1159,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     await speak(reply, pre, my, capText, brain?.sources);
     if (my !== turn) return;            // stopped or replaced while speaking
     endReveal();
-    replyBusy = false; domCur = null; domCaption = false;
+    replyBusy = false; domCur = null;
     if (!earOn) return;
     stamp("replyDone"); turnsDone++;
     backToListening();

@@ -40,6 +40,14 @@ async function test() {
   sensor(async () => { requests++; return "denied"; });
   await tap();
   check("Denied", requests===1 && !pressed() && find("toast").textContent.includes("Allow motion"));
+  let grant;
+  sensor(() => new Promise(resolve => { grant=resolve; }));
+  await tap();
+  check("Tilt can be cancelled during permission",pressed());
+  await tap();
+  grant("granted");
+  await wait(20);
+  check("Late grant stays off", !pressed() && !b.canRecenter);
   sensor(async () => { throw Error("Permission unavailable"); });
   await tap();
   check("Error", !pressed() && find("toast").textContent.includes("browser"));

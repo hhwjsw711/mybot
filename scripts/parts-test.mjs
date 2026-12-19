@@ -39,6 +39,11 @@ async function verify(width) {
     for (let i=0;i<130 && (el("breakdown").disabled || (style==="visi" && !scene.visi));i++) await wait(50);
     check(!el("breakdown").disabled && el("breakdown").offsetWidth,style+" unavailable");
     hit("breakdown");
+    if (style !== "person") {
+      check(scene.material.parts===1,style+" opens on Parts");
+      hit("parts-view");
+      check(!scene.material.parts && el("passes").children[0].getAttribute("aria-pressed")==="true",style+" tap Parts off");
+    }
     hit("parts-view");
     await wait(100);
     check(!el("part-names").hidden && scene.material.parts===1 && scene.material.layer===0,style+" parts");

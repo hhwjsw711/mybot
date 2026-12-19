@@ -1,13 +1,21 @@
-// 1.22.3: one-at-a-time modes. Only Emote conflicts with the live modes; everything else already combines on purpose.
+// Switch exclusive modes when the user starts an activity. Reading a saved report is passive.
 //  Emote  vs Copy face / Listen / Scope: Emote drives the face itself (mood, eye shape, lip flap, no blinks) and its composer
 //         sits in the bottom dock, so tracking and assistant states would fight it, and the Scope sheet and say box would overlap it.
 //  Copy face + Listen: designed together (the camera pauses feeling changes while Broski replies).
 //  Copy face under Scope: part of Scope. Listen + Scope: Scope reads Listen's words and stops its own recognizer.
-export type ModeId = "emote" | "copyface" | "listen" | "scope" | "demo" | "record";
+export type ModeId = "emote" | "copyface" | "listen" | "scope" | "demo" | "record" | "replay";
 interface ModeDef { label: string; isOn: () => boolean; off: () => void; settle?: () => void }
 const defs = new Map<ModeId, ModeDef>();
 // 1.22.8: Demo changes the look, voice and camera on its own, so it runs alone and every other mode turns it off (and it turns them off).
-const BLOCKS: Record<ModeId, ModeId[]> = { record: ["demo", "scope", "copyface", "listen", "emote"], emote: ["scope", "copyface", "listen", "demo"], copyface: ["emote", "demo"], listen: ["emote", "demo"], scope: ["emote", "demo"], demo: ["emote", "copyface", "listen", "scope"] };
+const BLOCKS: Record<ModeId, ModeId[]> = {
+  record: ["demo", "scope", "copyface", "listen", "emote"],
+  emote: ["scope", "copyface", "listen", "demo"],
+  copyface: ["emote", "demo"],
+  listen: ["emote", "demo"],
+  scope: ["emote", "demo"],
+  demo: ["emote", "copyface", "listen", "scope"],
+  replay: ["scope", "copyface", "emote", "demo"],
+};
 const SHOW_MS = 2500;
 
 export function registerMode(id: ModeId, def: ModeDef): void { defs.set(id, def); }

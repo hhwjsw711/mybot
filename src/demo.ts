@@ -235,6 +235,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
     running = false; cancelAnimationFrame(raf);
     if (say) { say.stop(); say = null; } voice.stop(); scene.setVoiceSource(null);
     if (scene.assist === "speaking") scene.setAssist(null);
+    scene.clearPreview();
     put();
     document.body.classList.remove("demo-on"); bar.hidden = true; saidEl.hidden = true; btn.setAttribute("aria-pressed", "false"); btn.classList.remove("live");
     paused = false;

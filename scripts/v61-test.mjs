@@ -193,6 +193,11 @@ async function suite(phone){
     if(!await until("window.broskiLive && window.el && document.fonts.status==='loaded'")) throw Error("Studio not ready");
     await sleep(800);
     await check("fresh visitor","broski.styleId==='feelings'");
+    await check("reselecting Feelings preserves the current mood and background",`(()=>{
+      const mood=broski.selectedMood, bg=broski.bgOn;
+      el('styles').querySelector('[data-style=feelings]').click();
+      return broski.selectedMood===mood && broski.bgOn===bg && !vis('tray');
+    })()`);
     await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===17");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
@@ -295,6 +300,17 @@ async function suite(phone){
     for (const style of ["broski","visi","clay","person","joystick","alloy","visor","baymax","feelings"]){
       await act(`document.querySelector('[data-style="${style}"]').click()`,350);
       await check(style,`broski.styleId==='${style}'`);
+      if(style==="visi"){
+        await check("Visi preview ready",await until("!!el('visi-accent') && !el('visi-accent').disabled"));
+        await check("repeating an accent stops the preview",`(()=>{
+          const b=el("visi-accent");b.click();const on=b.ariaPressed==="true";
+          b.click();return on && b.ariaPressed==="false";
+        })()`);
+        await act("click('visi-accent');click('tab-act')");
+        await check("leaving Look releases the accent","el('visi-accent').ariaPressed==='false'");
+        await act("click('tab-look');click('visi-accent')");
+        await check("accent expires",await until("el('visi-accent').ariaPressed==='false'"));
+      }
       if(style==="person"){
         await check("People",await until("window.__personReal?.ready && vis('person') && broskiPerson.link().includes('#p=')"));
         await act("document.querySelector('#person [data-focus=eyes]').click()",650);
@@ -322,20 +338,98 @@ async function suite(phone){
     await check("restore keeps Move","vis('dock') && !vis('dockshow') && vis('joy') && document.activeElement===dockhide && movebtn.getAttribute('aria-pressed')==='true'");
     await act("click('dockhide');key('Escape')");
     await check("Escape restores dock","vis('dock') && !vis('dockshow') && vis('joy')");
-    await act("key('Escape');click('emotebtn')");
+    await act("key('Escape');broski.setFeeling(null);click('emotebtn')");
     await check("Type","vis('emote') && vis('em-input')");
+    const typeHappy = "el('em-input').value='I am happy!';el('em-input').dispatchEvent(new Event('input',{bubbles:true}))";
+    await act(typeHappy);
+    await check("Type drives the face","broski.faceState().id==='joy'");
     await click("em-close");
+    await check("Type restores a cleared mood","broski.selectedMood===null && broski.faceState().id==='neutral' && !feelbtns.querySelector('[aria-pressed=true]')");
+    await act("broski.setFeeling('warm');click('emotebtn');"+typeHappy+";key('Escape')");
+    await check("Type restores the selected pose","!vis('emote') && broski.selectedMood==='warm' && broski.faceState().id==='warm' && feelbtns.querySelector('[data-feeling=warm]').ariaPressed==='true'");
+
+    // Hold the first permission result until a new Copy face session owns the camera.
+    // Capture the real listener so calibration can run on a fixed clock without a webcam.
+    await act(`(() => {
+      const hub=broskiLive.hub;
+      hub.acquire=user=>{
+        delete hub.acquire;
+        return new Promise(resolve=>{window.grantOldCamera=()=>resolve(hub.acquire(user));});
+      };
+      hub.subscribe=(user,listener)=>{
+        delete hub.subscribe;
+        window.copyFrame=listener;
+        hub.subscribe(user,listener);
+      };
+      click('cambtn');click('cambtn');
+    })()`,0);
+    await check("Copy face cancels a pending start","!!window.grantOldCamera && broskiLive.camera()==='off' && cambtn.ariaPressed==='false'");
     await menu("cambtn");
     await check("Copy face",await until("broskiLive.camera()==='on'"));
     await check("self-view toggle","el('cambtn').getAttribute('aria-pressed')==='true' && statusnote.textContent.includes('mirrors')");
-    await menu("cambtn");
+    await act("grantOldCamera()");
+    await check("late permission keeps the new session","broskiLive.camera()==='on' && broskiLive.hub.stream?.active && broskiLive.hub.userList.join()==='mimic'");
+    await click("wheelbtn");
+    if(phone)await click("allbtn");
+    await check("a manual mood takes over from Copy face in one tap",`(() => {
+      const neutral={facialTransformationMatrixes:[{data:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],faceBlendshapes:[{categories:[]}]};
+      const now=performance.now();
+      for(let i=20;i>=0;i--)copyFrame(neutral,now-100*i);
+      const warm=wheelstrip.querySelector('[data-feeling=warm]');
+      const tracking=broski.isTracking() && broskiLive.metrics().calibrated && broski.selectedMood==='calm' && warm.ariaPressed==='false';
+      warm.click();
+      return tracking && broskiLive.camera()==='off' && !broskiLive.hub.active && !broski.isTracking()
+        && broski.selectedMood==='warm' && broski.faceState().id==='warm' && warm.ariaPressed==='true';
+    })()`);
+    await click("trayclose");
+    // Complete an earlier microphone prompt only after its replacement has started.
+    await act(`(window.startDelayedScope=()=>{
+      delete window.oldMic;
+      const devices=navigator.mediaDevices, acquire=devices.getUserMedia.bind(devices);
+      devices.getUserMedia=opts=>{
+        if(opts.video)return acquire(opts);
+        devices.getUserMedia=acquire;
+        return new Promise(resolve=>{window.oldMic=async()=>{
+          window.cancelledMic=await acquire(opts);resolve(cancelledMic);
+        }});
+      };
+      click("scopebtn");
+    })()`,0);
+    await check("Scope has a pending mic request",await until("!!window.oldMic && broskiScope.phase()==='starting'"));
+    await click("scopebtn");
+    await check("Scope cancels startup","broskiScope.phase()==='off' && !broskiLive.hub.active");
     await menu("scopebtn");
     await check("Scope",await until("vis('scope') && vis('campreview') && css('campreview').opacity!=='0'"));
+    await act("oldMic()");
+    await check("late Scope mic is released without stopping its replacement",
+      "!cancelledMic.active && broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope')");
     if(!phone){
       await check("self view","box('campreview').left===36 && box('campreview').width===208 && box('campreview').bottom<box('dock').top");
       await shot("d8-scope");
     }
-    await act("click('sc-stop');if(vis('sc-stop'))click('sc-stop')");
+    await click("wheelbtn");
+    await check("Scope keeps tracking with a usable Emote tray",await until("broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && vis('tray') && canTap(actions.querySelector('[data-gesture=smile]'))"));
+    await click("trayclose");
+    await act(`click('reportsopen');broskiReplay.load({durationSec:4,moments:[{t:0,end:3,kind:'smile_asym'}]},'test')`);
+    await check("browsing reports leaves Scope running","broskiScope.phase()==='on' && !vis('scope') && vis('reports') && broskiReplay.state().open");
+    await act("click('rp-play');broskiReplay.seek(.6);click('rp-play')");
+    await check("replay saves Scope and controls the pose while paused",
+      "broskiScope.phase()==='off' && !broskiLive.hub.active && broskiReplay.library().length>=2 && !broskiReplay.state().playing && broski.isTracking() && !!broski.feelingMix()");
+    await click("rp-tab-compare");
+    await check("Compare releases the pose","!broski.isTracking() && !broski.feelingMix() && broski.selectedMood==='warm'");
+    await act("broski.setFeeling(null);click('rp-tab-replay');broskiReplay.seek(.6)");
+    await check("scrubbing previews a recorded face","broski.isTracking() && broski.selectedMood==='warm'");
+    await click("actbtn");
+    await check("switching to Act releases a paused replay","vis('acttray') && !broskiReplay.state().open && !broski.isTracking() && broski.selectedMood===null");
+    await click("actbtn");
+    await act("startDelayedScope()",0);
+    await check("Scope waits for permission",await until("!!window.oldMic && broskiScope.phase()==='starting'"));
+    await click("wheelbtn");
+    if(phone)await click("allbtn");
+    await act("wheelstrip.querySelector('[data-feeling=warm]').click();oldMic()");
+    await check("late Scope startup respects a manual expression",await until(
+      "broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && broskiLive.camera()==='off' && broski.selectedMood==='warm'"));
+    await act("click('trayclose');click('sc-stop');click('sc-stop');broski.setFeeling(null)");
     await act("ptr('down')");
     await check("hold","css('livemic').backgroundColor==='rgb(185, 214, 126)' && css('livemic').boxShadow.includes('inset') && livemic.dataset.release==='true'");
     await act("say('Tell me something about the ocean')",120);
@@ -381,6 +475,9 @@ async function suite(phone){
     await menu("gear");await click("tab-settings");await click("demobtn");
     await check("Demo","vis('demobar')");await act("click('demobtn');click('resetbtn')");
     await check("reset","!vis('demobar') && broski.cam.tYaw===0");
+    await act("click('demobtn');click('wheelbtn')");
+    await check("Emote takes over from Demo","!vis('demobar') && vis('tray')");
+    await click("trayclose");
     if(phone){
       await resize(844,390);await menu("gear");
       await check("landscape","box('panel').width===310 && box('dock').right<box('panel').left");

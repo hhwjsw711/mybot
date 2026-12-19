@@ -261,7 +261,19 @@ async function suite(phone){
     await act("hit('wheelbtn')",450);
     await check("emotes stay clear of face",phone?"el('allfaces').hidden&&box('tray').height<190":"box('tray').width<380 && box('tray').left>innerWidth/2 && !el('allfaces').hidden");
     await shot("emotes");
+    await check("another tray replaces Emote and a repeat closes it",`(()=>{
+      hit("lookbtn");hit("actbtn");
+      const replaced=el("tray").hidden && el("looktray").hidden && !el("acttray").hidden;
+      hit("actbtn");
+      return replaced && !document.body.dataset.pop && el("actbtn").getAttribute("aria-expanded")==="false";
+    })()`);
+    await act("hit('wheelbtn')");
     await act("hit('trayclose');hit('gear');hit('tab-look')",440);
+    if(phone){
+      await act("hit('morebtn')");
+      await check("More dismisses an open panel without opening another menu","el('panel').inert && el('moremenu').hidden");
+      await act("hit('morebtn');hit('gear');hit('tab-look')",400);
+    }
     await shot("look");
     await check("Edit People direct","box('personedit').height>=44&&el('lookedit').innerText.trim()==='Edit People'");
     await check("all state previews yield to a manual mood",`[...document.querySelectorAll('#pane-state [data-state]')].every(b=>{
@@ -273,17 +285,38 @@ async function suite(phone){
     await act("hit('tab-state');document.querySelector('#pane-state [data-state=speaking]').click();hit('tab-look');document.querySelector('#feelbtns [data-feeling=angry]').click()",560);
     await check("mood overrides preview","!broski.assist&&broski.feeling==='angry'");
     await shot("angry");
+    await check("every state can return to Idle",`[...document.querySelectorAll('#pane-state [data-state]')].every(b=>{
+      b.click();b.click();return !broski.assist && el('staterow').firstElementChild.getAttribute('aria-pressed')==='true';
+    })`);
+    await act("hit('studio-light');hit('studio-sweep');hit('breakdown')");
+    await check("breakdown stops the moving light","el('studio-sweep').getAttribute('aria-pressed')==='false' && !el('layers').hidden");
+    await act("hit('studio-sweep')");
+    await check("moving the light closes breakdown","el('studio-sweep').getAttribute('aria-pressed')==='true' && el('layers').hidden");
+    await act("hit('tab-act')",80);
+    await check("leaving Look stops Sweep","el('studio-sweep').getAttribute('aria-pressed')==='false'");
+    await act("hit('tab-look');hit('studio-light')");
     await act("hit('breakdown')");
     for(const name of ["Mesh","Normals","Colour","Shadows","Light","Final"]){
       await act("[...el('passes').children].find(b=>b.textContent==='"+name+"').click();el('passes').scrollIntoView({block:'nearest'})",250);
       await check(name+" selected","el('passes').querySelector('[aria-pressed=true]').textContent==='"+name+"'");
       await shot(name);
     }
+    await act("el('passes').children[1].click();el('passes').children[1].click()");
+    await check("a repeated mesh selection restores Final","!broski.material.layer && el('passes').children[0].getAttribute('aria-pressed')==='true'");
     await act("el('passes').children[1].click();hit('tab-settings')");
     await check("settings leave inspection","el('layers').hidden && el('mouthtoggle').disabled && !el('mouthnote').hidden && broski.mouthOn");
     await act("broski.setMouth(false);hit('tab-look')");
     await check("People cannot hide mouth","broski.mouthOn");
-    await act("hit('personedit');broskiPerson.set({hat:0,beard:0,hair:0,glasses:0});broskiPerson.tab('mouth');broskiPerson.tab('hat')",420);
+    await act("hit('personedit');broskiPerson.set({hat:0,beard:0,hair:0,glasses:0});broskiPerson.tab('mouth')");
+    await check("speech preview toggles",`(()=>{
+      const b=document.querySelector('.pc-preview');
+      b.click();const on=broski.previewingSpeech && b.getAttribute("aria-pressed")==="true";
+      b.click();return on && !broski.previewingSpeech && b.getAttribute("aria-pressed")==="false";
+    })()`);
+    await act("document.querySelector('.pc-preview').click();broski.debugAdvance(5)",200);
+    await check("speech preview expires","!broski.previewingSpeech && document.querySelector('.pc-preview').getAttribute('aria-pressed')==='false'");
+    await act("document.querySelector('.pc-preview').click();broskiPerson.tab('hat')",420);
+    await check("leaving Mouth stops speech preview","!broski.previewingSpeech");
     const disabled=key=>"document.querySelector('#person [data-key="+key+"] :is(input,button)').disabled";
     await check("no hat means no direction or colour",disabled("hatTurn")+"&&"+disabled("hatColor")+"&&broski.focusId==='full'");
     await shot("hat");
@@ -300,6 +333,34 @@ async function suite(phone){
     }
     for(const style of JSON.parse(await js("[...el('styles').children].map(b=>b.dataset.style)"))){
       await act("document.querySelector('#styles [data-style="+style+"]').click()",150);
+      await check(style+" repeated moods clear from both selectors",`(()=>{
+        broski.setFeeling(null);
+        return [...el("feelbtns").querySelectorAll("[data-feeling]")].every(b=>{
+          const twin=el("wheelstrip").querySelector("[data-feeling="+b.dataset.feeling+"]");
+          b.click();
+          if(broski.selectedMood!==b.dataset.feeling || twin.getAttribute("aria-pressed")!=="true")return false;
+          twin.click();
+          return broski.selectedMood===null && b.getAttribute("aria-pressed")==="false" && broski.faceState().id==="neutral";
+        });
+      })()`);
+      await check(style+" repeated gestures release from any copy",`(()=>{
+        const all=[...document.querySelectorAll("button[data-gesture]")].filter(b=>!b.closest(".baymax-actions")||broski.styleId==="baymax");
+        return all.length>=34 && all.every(b=>{
+          const id=b.dataset.gesture, copies=all.filter(c=>c.dataset.gesture===id);
+          b.click();
+          if(!broski.activeGestures(false).includes(id)||copies.some(c=>c.getAttribute("aria-pressed")!=="true"))return false;
+          copies.at(-1).click();
+          return !broski.activeGestures(false).length && copies.every(c=>c.getAttribute("aria-pressed")==="false");
+        });
+      })()`);
+      if(style==="feelings"){
+        await check("Melt and task replace and release each other",`(()=>{
+          hit("melt");if(!broski.isMeltHeld())return false;
+          hit("task");if(broski.isMeltHeld()||!broski.taskActive)return false;
+          hit("task");if(broski.taskActive)return false;
+          hit("melt");hit("melt");return !broski.isMeltHeld();
+        })()`);
+      }
       const portrait = style === "person" || style === "alloy";
       await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax"} &&
         !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
@@ -308,6 +369,15 @@ async function suite(phone){
         [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&
         el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax"}`);
     }
+    await check("Sleep yields immediately, gesture expiry restores the mood",`(()=>{
+      const press=id=>document.querySelector('[data-gesture='+id+']').click();
+      broski.setFeeling("warm");press("sleep");press("smile");
+      if(broski.isAsleep()||broski.activeGestures(false).join()!=="smile")return false;
+      press("nod");if(broski.activeGestures(false).join()!=="nod")return false;
+      broski.debugAdvance(5);return !broski.activeGestures(false).length && broski.selectedMood==="warm";
+    })()`);
+    await act("void 0",150);
+    await check("timed gestures release every matching button","!document.querySelector('[data-gesture][aria-pressed=true]')");
     await check("no panel exceptions","!errors.length");
   } finally {await bear("close",id).catch(()=>{});}
 }

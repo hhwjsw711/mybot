@@ -565,7 +565,7 @@ body.scope-on #campreview:not(.hidden-view){right:calc(320px + var(--safe-r))}
   #sc-live>.sc-cue{grid-column:2;grid-row:1;margin:0;overflow:hidden}
   #sc-cue-d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #sc-status{left:4px;bottom:4px;font-size:12px;padding:1px 5px}
-  body.scope-on #joywrap,body.scope-on #actions,body.scope-on #wheel,body.scope-on #tray,body.scope-on #hint,body.scope-on #wheelstrip{display:none}
+  body.scope-on #hint{display:none}
   body.scope-on #campreview:not(.hidden-view){right:calc(10px + var(--safe-r))}
 }
 @media (prefers-reduced-motion:reduce){#scope{transition:none}#scope.in{animation:none}.sc-read dd{transition:none}}

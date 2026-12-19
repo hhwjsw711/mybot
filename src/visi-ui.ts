@@ -67,7 +67,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   const frame = choice("Framing", ["bust","face"] as const, initial.framing, () => {});
   const spikes = range("Spikes", store.state.spikiness, 0, 1, v => store.setSpikiness(v));
   const follow = toggle("Follow pointer", true);
-  const still = toggle("Still", matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const still = toggle("Still", matchMedia("(prefers-reduced-motion: reduce)").matches, updateAccent);
   const ball = toggle("Ball while working", true, recolour);
   section("Expression");
   let lastFeeling: FeelingId | null = scene.selectedMood;
@@ -138,12 +138,38 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   const lead = range("Lead", 0, 0, 2);
   const side = choice("Side", ["auto","left","right"] as const, "auto", () => {});
   const play = document.createElement("button");
-  play.textContent = "Preview accent";
+  play.id = "visi-accent";
+  let priorActivity: Activity | null = null;
+  function updateAccent() {
+    const unavailable = still.checked ? "Turn off Still to preview" : store.state.form !== "figure" ? "Choose Figure to preview" : "";
+    play.disabled = !!unavailable;
+    play.textContent = unavailable || (priorActivity ? "Stop accent" : "Preview accent");
+    play.setAttribute("aria-pressed", String(!!priorActivity));
+  }
+  function stopAccent() {
+    if (!priorActivity) return;
+    renderer.stopAccent();
+    store.load({activity: priorActivity});
+    priorActivity = null;
+    updateAccent();
+  }
+  // Changing a setting or leaving Look should never leave Visi speaking.
+  panel.addEventListener("change", stopAccent, true);
+  panel.addEventListener("change", updateAccent);
+  const observer = new MutationObserver(() => {
+    if (panel.hidden || document.getElementById("pane-look")!.hidden || !document.body.classList.contains("panel-open")) stopAccent();
+  });
+  observer.observe(panel, {attributes:true, attributeFilter:["hidden"]});
+  observer.observe(document.getElementById("pane-look")!, {attributes:true, attributeFilter:["hidden"]});
+  observer.observe(document.body, {attributes:true, attributeFilter:["class"]});
+  updateAccent();
   play.onclick = () => {
-    store.form("figure");
+    if (priorActivity) { stopAccent(); return; }
+    priorActivity = store.state.activity;
     store.speak();
     store.accent(ACCENT_NAMES[accent.selectedIndex], {size:size.valueAsNumber, speed:speed.valueAsNumber,
       lead:lead.valueAsNumber, side:side.value === "auto" ? undefined : side.value === "left" ? "left" : "right"});
+    updateAccent();
   };
   panel.append(play);
 
@@ -162,6 +188,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     };
     load.onclick = () => {
       try {
+        stopAccent();
         store.load(JSON.parse(localStorage.getItem(key) ?? "null"));
         syncParts();
         spikes.value = String(store.state.spikiness);
@@ -192,6 +219,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     const a = scene.assist;
     const current = scene.isTalking() ? "speaking" : a === "listening" || a === "thinking" ? a :
       a === "loading" || a === "typing" || a === "searching" || a === "reading" ? "working" : "idle";
+    if (priorActivity && (current !== lastActivity || !renderer.hasAccent())) stopAccent();
     if (current !== lastActivity) { store.load({ activity: current }); lastActivity = current; }
     if (scene.selectedMood !== lastFeeling) {
       lastFeeling = scene.selectedMood;
@@ -204,7 +232,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
       syncPose("rest");
     }
     if (activity.value !== store.state.activity) activity.value = store.state.activity;
-    if (form.value !== store.state.form) form.value = store.state.form;
+    if (form.value !== store.state.form) { form.value = store.state.form; updateAccent(); }
     store.voice(level);
     const cam = scene.cameraNow();
     const gaze = scene.visiGaze();

@@ -1,6 +1,13 @@
 # task.md
 
-## Done
+## To Do
+
+## In Progress
+
+## Completed
+- [x] 2026-12-19 06:09 UTC Differentiate rounded vowels and consonants, smooth transitions across short gaps and restore Thinking after speech. [Speech PRD](prds/speech-articulation.md). Updated src/speech-shapes.ts, src/engine.ts, scripts/people-motion-test.mjs and scripts/people-speech-test.mjs. Verified locally with the production build, 84 portrait and crop combinations, all three speaking styles, 183 voice and control checks and 26 simulated camera poses.
+- [x] 2026-12-19 06:03 UTC Verify Copy face on a physical iPhone. [Movement notes](prds/one-tap-controls.md). The user confirmed that both Blendshapes and Direct rig fit follow lower-lip protrusion and a closed pucker to the left and right on the live site.
+- [x] 2026-12-19 05:53 UTC Make manual controls reversible and release incompatible tools on the first tap. [PRD and Astra findings](prds/one-tap-controls.md). Updated src/engine.ts, src/main.ts, src/studio.ts, panel, preview and input handlers, styles and the v61, v62, Parts, Tilt and Baymax tests listed in [files.md](files.md). Verified locally with the production build, 202 final UI checks, 183 voice and control checks, and 26 simulated Copy face poses. The five completed Highlights close when the thread is archived. These control changes are unreleased.
 - 2026-12-19 05:47 UTC. Moved 15 fix logs and the People progress log to prds/ and updated references.
 - 2026-12-19 05:35 UTC. Updated README.md with the Avatar stack, resource links and setup instructions. Checked installed packages against the lockfile.
 - 2026-12-18 21:14 UTC. Published Avatar release da95a17b to secret-bass-765 and verified all 33 files and 13 entry URLs. Live BrowserBear checks passed for 21 portraits, 12 skin tones, smile and mood transitions, Parts on nine styles, editable links and view-only embeds. Added Zuri, Low bun and Umber. Copy face used simulated inputs and phone layouts used narrow viewports. Physical iPhone feedback is still open.
@@ -50,6 +57,7 @@
 - 1.25.15: hair realism pass (Wayne pt91u "ok do the hair and let me know what else we can do to make emily better"): scalp flow field, clumped cards plus fine under-layer, two-lobe highlight, head-turn sway, all hair styles. Astra 6.3 used as a draft helper. v60 56/0 desktop and iPhone, v55 65/0 and 66/0, v59 32/0 and 29/0.
 - 1.25.14: hold to talk in Chat (Wayne: "The push to talk doesn't work. it still only does one reply on mobile. double check the push to talk, also update the UI for push to talk..."). There was no hold control before; new hold-to-talk button, release sends, slide away cancels, interrupt while she speaks, Space on desktop, fallback when a press is not accepted as a gesture. Deployed, live bundle index-Bk7Zf3ds.js, 200. See prds/fix-1264-progress.md.
 - 1.25.13 deploy check: live bundle index-R5uiPH7A.js, 200. v58 12/12 node, 22/22 desktop, 22/22 iPhone; v57 desktop 66/66; v57 iPhone 63/66 with 3 undiagnosed failures (see prds/fix-1263-progress.md). Open: diagnose those 3; v55/v56 rechecks not run.
+  - Resolved in follow-up testing. [v56 and v57](prds/fix-1264-progress.md) passed on recheck after allowing the Angry weights to settle. [v55](prds/fix-1265-progress.md) passed 65 desktop and 66 phone checks.
 - 1.25.13: Copy face and emotions upgrade from research/visi-compare.md (Wayne: "Ok do all of your suggestions! Add links to resources"): ?trackdebug=1 HUD, per-user calibrated direct blendshape retarget on any Person face with one-sided expressions, One Euro + requestVideoFrameCallback + hidden-tab pause, expression words to Chat and broski:emotion, shared PAD space, About Resources.
 - 1.25.8: About chat text now describes the AI model replies with a built-in fallback, credits list gained Convex AI Gateway, og.png subtitle updated (Wayne pt69u "yes"). v53 20/20, v52 213/213.
 - 1.25.7: site renamed Broski 3D -> Emily 3D, avatar Emily; About and credits keep "Emily 3D, formerly Broski" and the Broski links (Wayne pt68u). v53 shots 20/20, v52 213/213, v51 24/24, v50 80/80.

@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { defaultPerson, portraits } from "../src/person-params.ts";
+import { estimateCues, lipsAt } from "../src/speech-shapes.ts";
 
 const bear=(...args)=>execFileSync("browserbear",[...args,"--profile","agent"],{encoding:"utf8",timeout:90000}).trim();
 const port=process.argv[2]||"47430";
 const base=port==="prod"?"https://secret-bass-765.convex.site":"http://127.0.0.1:"+Number(port);
-async function verify(looks){
+async function verify(looks, sounds){
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   for(let i=0;i<150&&!window.__personReal?.ready;i++)await wait(60);
   if(!window.__personReal?.ready)throw Error("Renderer unavailable");
@@ -64,7 +65,8 @@ async function verify(looks){
   scene.setFeeling("warm");
   const warm=await frame(1.4);
   scene.setFeeling(null);
-  const articulation=[];
+  const articulation=[], spoken=[];
+  scene.setFeeling("thinking");
   for (const speech of [0,1,2]) {
     scene.setPerson({...looks.Nola,speech});
     sample.lips={jaw:.74,round:.75,stretch:0,press:0,bite:0,tongue:0};
@@ -75,8 +77,20 @@ async function verify(looks){
     sample.lips={jaw:.8,round:0,stretch:0,press:1,bite:0,tongue:0};
     const closed=await frame(.05);
     articulation.push({vowel,round,closed});
+    // Inspect the actual jaw and lip morphs. Thinking normally purses the
+    // lips, but it must yield to speech and return when the voice stops.
+    const poses={};
+    for (const [sound,pose] of Object.entries(sounds)) {
+      sample.lips=pose;
+      const jaw=await frame(.12);
+      poses[sound]={jaw,round:window.__realExpr[10],pucker:scene.faceWeights().mouthPucker??0};
+    }
+    spoken.push(poses);
   }
   scene.setVoiceSource(null);
+  await frame(.8);
+  const restingPucker=scene.faceWeights().mouthPucker??0;
+  scene.setFeeling(null);
   scene.setTracking({yaw:0,pitch:0,roll:0,blinkL:0,blinkR:0,jaw:0});
   const lipShapes=[];
   for (const [jawOpen,mouthPucker,mouthFunnel] of [[0,1,0],[.27,0,1],[0,0,0]]) {
@@ -84,12 +98,13 @@ async function verify(looks){
     const jaw=await frame(1.5);
     lipShapes.push({jaw,round:window.__realExpr[10]});
   }
-  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,smile,warm,articulation,lipShapes,gl:scene.canvas.getContext("webgl2").getError()};
+  return {views,minVowel,maxJaw,maxSeal,previewPeak,previewMin,smile,warm,articulation,spoken,restingPucker,lipShapes,gl:scene.canvas.getContext("webgl2").getError()};
 }
 const id=bear("open",base+"/?style=person","--id");
 try{
   const looks=Object.fromEntries(Object.entries(portraits).map(([name,look])=>[name,{...defaultPerson(),...look}]));
-  const result=JSON.parse(bear("eval",id,"("+verify+")("+JSON.stringify(looks)+")"));
+  const sounds=Object.fromEntries(["oh","oo","w","sh","ee","m"].map(s=>[s,lipsAt(estimateCues(s,.16),0,1)]));
+  const result=JSON.parse(bear("eval",id,"("+verify+")("+JSON.stringify(looks)+","+JSON.stringify(sounds)+")"));
   console.log(result);
   assert.equal(result.views,4*Object.keys(looks).length);
   assert.ok(result.minVowel>.45 && result.maxJaw<.6 && result.maxSeal<.03);
@@ -98,6 +113,13 @@ try{
   const [soft,normal,strong]=result.articulation;
   assert.ok(soft.vowel<normal.vowel && normal.vowel<strong.vowel && strong.vowel<.6);
   assert.ok(soft.round<normal.round && normal.round<strong.round && result.articulation.every(p=>p.closed<.005));
+  for(const poses of result.spoken){
+    const {oh,oo,w,sh,ee,m}=poses;
+    assert.ok(oh.jaw>oo.jaw+.07 && oo.jaw>w.jaw+.07 && w.jaw>0);
+    assert.ok(oo.round>=oh.round && oh.round>sh.round && sh.round>ee.round && w.round>.55);
+    assert.ok(m.jaw<.005 && m.round<.005 && Object.values(poses).every(p=>p.pucker===0));
+  }
+  assert.ok(result.restingPucker>.1,"Thinking resumes after speech");
   const [kiss,open,rest]=result.lipShapes;
   assert.ok(kiss.jaw<.01 && kiss.round>.85 && open.jaw>.25 && open.round>.7 && rest.jaw<.01 && rest.round<.01);
   assert.equal(result.gl,0);

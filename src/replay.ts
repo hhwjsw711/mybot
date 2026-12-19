@@ -2,6 +2,7 @@
 // Compare two takes (counts and rate per minute per signal, in plain words). Reports stay on this device (localStorage, last 10).
 // The verdict is always Inconclusive; nothing here judges honesty.
 import type { BroskiScene, FeelingId, GestureId } from "./engine";
+import { claimMode } from "./modes";
 import { TITLES, MEANING, DISCLAIMER } from "./scope";
 
 export interface RMoment { n: number; t: number; end: number; kind: string; title: string; detail: string }
@@ -118,7 +119,7 @@ export interface ReplayDebug {
   compare: (a: unknown, b: unknown) => ReturnType<typeof compareReports> | string; library: () => SavedReport[];
 }
 
-export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCameraOn: () => boolean; scopeBusy: () => boolean }): ReplayDebug {
+export function initReplay(scene: BroskiScene): ReplayDebug {
   const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
   const panel = $("reports"), tabR = $<HTMLButtonElement>("rp-tab-replay"), tabC = $<HTMLButtonElement>("rp-tab-compare");
   const vR = $("rp-replay"), vC = $("rp-compare"), sel = $<HTMLSelectElement>("rp-sel"), file = $<HTMLInputElement>("rp-file"), err = $("rp-err");
@@ -160,20 +161,44 @@ export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCa
     scrub.disabled = playB.disabled = restartB.disabled = !rep;
     render();
   }
-  function stopPlayback(): void { playing = false; cancelAnimationFrame(raf); raf = 0; for (const x of timers.splice(0)) clearTimeout(x); release(); syncPlay(); }
-  function release(): void { if (poseOn) { scene.setTracking(null); poseOn = false; } if (mixOn) { scene.setFeelingMix(null); mixOn = false; } }
+  // Browsing reports is passive. Only playback and scrubbing take over the face.
+  let driving = false;
+  function driveFace(): void {
+    if (driving) return;
+    claimMode("replay");
+    scene.clearPreview();
+    if (!document.body.classList.contains("chat-on")) scene.setAssist(null);
+    driving = true;
+  }
+  function stopPlayback(): void {
+    playing = false; cancelAnimationFrame(raf); raf = 0;
+    for (const x of timers.splice(0)) clearTimeout(x);
+    if (driving) scene.clearPreview();
+    driving = false;
+    release(); syncPlay();
+  }
+  let beforeMix: FeelingId | null = null;
+  function releaseMix(): void {
+    if (mixOn) scene.setFeeling(beforeMix);
+    mixOn = false;
+  }
+  function release(): void {
+    if (poseOn) { scene.setTracking(null); poseOn = false; }
+    releaseMix();
+  }
   function syncPlay(): void { playB.setAttribute("aria-pressed", String(playing)); playB.textContent = playing ? "Pause" : t >= (rep?.durationSec ?? 0) - 0.01 && t > 0 ? "Replay" : "Play"; panel.dataset.playing = String(playing); }
   function play(): void {
     if (!rep) return;
-    if (ui.scopeBusy()) { showErr(err, "Stop the live Interview Scope first, then replay."); return; }
-    if (ui.isCameraOn()) ui.cameraOff();   // the camera mimic would fight the replay for Broski's face
+    driveFace();
     if (t >= rep.durationSec - 0.01) { t = 0; prevT = 0; }
     playing = true; lastWall = performance.now(); prevT = t; syncPlay();
     if (!raf) raf = requestAnimationFrame(tick);
   }
   function pause(): void { if (!playing) return; playing = false; for (const x of timers.splice(0)) clearTimeout(x); syncPlay(); render(); }
   function seek(nt: number): void {
-    if (!rep) return; t = Math.max(0, Math.min(rep.durationSec, nt)); prevT = t; for (const x of timers.splice(0)) clearTimeout(x);
+    if (!rep) return;
+    driveFace();
+    t = Math.max(0, Math.min(rep.durationSec, nt)); prevT = t; for (const x of timers.splice(0)) clearTimeout(x);
     syncPlay(); render(); if (!raf) raf = requestAnimationFrame(tick);
   }
   function fire(m: RMoment): void {
@@ -198,8 +223,13 @@ export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCa
     }
     if (anyPose) { scene.setTracking({ yaw, pitch, roll, blinkL: 0, blinkR: 0, jaw: still ? 0 : 0.02 }); poseOn = true; }
     else if (poseOn) { scene.setTracking(null); poseOn = false; }
-    if (anyMix) { const tot = Object.values(mix).reduce((x, y) => x + (y ?? 0), 0); if (tot < 1) mix.calm = 1 - tot; scene.setFeelingMix(mix); mixOn = true; }
-    else if (mixOn) { scene.setFeelingMix(null); mixOn = false; }
+    if (anyMix) {
+      if (!mixOn) beforeMix = scene.selectedMood;
+      const tot = Object.values(mix).reduce((x, y) => x + (y ?? 0), 0);
+      if (tot < 1) mix.calm = 1 - tot;
+      scene.setFeelingMix(mix);
+      mixOn = true;
+    } else releaseMix();
   }
   function tick(now: number): void {
     raf = 0; if (!rep || panel.hidden) return;
@@ -209,7 +239,9 @@ export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCa
       for (const m of rep.moments) { if (m.t > prevT && m.t <= t) fire(m); else if (m.t === 0 && prevT === 0 && t > 0 && !logArr.some((x) => x.n === m.n)) fire(m); }
       prevT = t;
     }
-    applyHolds(); render();
+    if (t >= rep.durationSec) stopPlayback();
+    else applyHolds();
+    render();
     if (playing || poseOn || mixOn) raf = requestAnimationFrame(tick);
   }
   function render(): void {
@@ -295,7 +327,7 @@ export function initReplay(scene: BroskiScene, ui: { cameraOff: () => void; isCa
   function setView(v: "replay" | "compare"): void {
     view = v; tabR.setAttribute("aria-pressed", String(v === "replay")); tabC.setAttribute("aria-pressed", String(v === "compare"));
     vR.hidden = v !== "replay"; vC.hidden = v !== "compare"; panel.dataset.view = v;
-    if (v === "compare") { pause(); renderCompare(); }
+    if (v === "compare") { stopPlayback(); cue = ""; render(); renderCompare(); }
   }
   function open(v: "replay" | "compare", pickLatest = false): void {
     refreshLists();

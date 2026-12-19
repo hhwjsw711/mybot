@@ -1,0 +1,3 @@
+- 2026-12-19 Check both the rendered pose and every copy of a button on activation, cancellation and release. An automatic blink or welcome wave should never count as a manual press.
+- 2026-12-19 Test on, off and on again before permission resolves. Ignore stale results and stop only the stream they own.
+- 2026-12-19 Check mouth movement between timed letters as well as at the center of each sound. A 20 ms alignment gap can leave a frame without a pose.

@@ -853,10 +853,10 @@ export class BroskiScene {
   private pose = { yaw: 0, pitch: 0, roll: 0, lift: 0, lean: 0, blinkL: 0, blinkR: 0, smile: 0, squint: 0, eyeScale: 1, glow: 0.75, eye: [0, 0], breath: 0, bodyShift: 0, melt: 0, ox: 0, oy: 0, bx: 0, leanB: 0 };
   private taskUntil = 0; private meltHold = false;
   private cam = { yaw: 0, pitch: 0.06, dist: 5.2, tYaw: 0, tPitch: 0.06, tDist: 5.2 };
-  // Keep People zoom independent of the camera's fit above a mobile sheet.
+  // Keep manual zoom independent of the camera's fit above a mobile sheet.
   private magnify = { s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0 };
   private anchor = { x: 0, y: 0, unit: 100 };
-  private baseAnchor = { y: 0, unit: 100 };
+  private framePan = 0;
   private frameRegion: { top: number; bottom: number } | null = null;
   private frameMaxScale = 1;
   private sideInset = 0;
@@ -991,7 +991,7 @@ export class BroskiScene {
     if (this.palette === "custom") this.palette = "mood";
     if (id === "orb") { this.palette = "orb"; id = "feelings"; }
     this.releaseAngry();
-    if (this.isPortrait && id !== this.styleId) {
+    if (id !== this.styleId) {
       this.clearMagnification(true);
       if (this.focusId !== "full") this.resetView();
       else this.syncView();
@@ -1280,39 +1280,43 @@ export class BroskiScene {
   }
   zoom(f: number, point?: { x: number; y: number; dx: number; dy: number }): void {
     if (!Number.isFinite(f) || f <= 0) return;
-    if (this.isPortrait) {
-      // Magnify the projection around the fingers or cursor. The lens stays
-      // outside the head, even at the closest zoom with glasses and a hat.
-      const z = this.magnify, dist = this.cam.tDist;
-      const scale = Math.max(dist / 11, Math.min(dist / .68, z.ts / f));
-      const ratio = scale / z.ts;
-      if (scale <= 1) z.tx = z.ty = 0;
-      else if (point) {
-        const r = this.canvas.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) return;
-        // Use viewport height for both axes so rotating a phone keeps
-        // the same facial feature in view as the aspect ratio changes.
-        const x = (2 * (point.x - r.left) - r.width + this.sideShift * r.width / this.canvas.clientWidth) / r.height;
-        const y = 1 - 2 * (point.y - r.top) / r.height - this.fr.y;
-        // Translate the old midpoint to the new one, including two-finger
-        // pans. Bound the focal point to the head even on a wide screen.
-        const tx = ratio * z.tx + ((1 - ratio) * x + ratio * 2 * point.dx / r.height) / this.fr.s;
-        const ty = ratio * z.ty + ((1 - ratio) * y - ratio * 2 * point.dy / r.height) / this.fr.s;
-        const unit = (scale - 1) / (dist * Math.tan(17 * Math.PI / 180));
-        const limit = .53 * unit;
-        z.tx = Math.max(-limit, Math.min(limit, tx));
-        z.ty = Math.max((this.camT.t[1] - .55) * unit, Math.min((this.camT.t[1] + .85) * unit, ty));
-      } else {
-        z.tx = 0; z.ty = this.focusId === "full" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
-      }
-      z.ts = scale;
-    } else this.cam.tDist = Math.min(11, Math.max(2.2, this.cam.tDist * f));
+    // Magnify the projection around the fingers or cursor. The lens stays
+    // outside the head, even at the closest zoom with glasses and a hat.
+    const z = this.magnify, dist = this.cam.tDist;
+    // Cap the effective zoom from Full, including any editor crop.
+    const closest = 5.2 / 16;
+    const scale = Math.max(dist / 11, Math.min(dist / closest, z.ts / f));
+    const ratio = scale / z.ts;
+    if (scale <= 1) z.tx = z.ty = 0;
+    else if (point) {
+      const r = this.canvas.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      // Use viewport height for both axes so rotating a phone keeps
+      // the same facial feature in view as the aspect ratio changes.
+      const x = (2 * (point.x - r.left) - r.width * (1 + this.framePan)) / r.height;
+      const y = 1 - 2 * (point.y - r.top) / r.height - this.fr.y;
+      // Translate the old midpoint to the new one, including two-finger
+      // pans. Bound the focal point to the head even on a wide screen.
+      const tx = ratio * z.tx + ((1 - ratio) * x + ratio * 2 * point.dx / r.height) / this.fr.s;
+      const ty = ratio * z.ty + ((1 - ratio) * y - ratio * 2 * point.dy / r.height) / this.fr.s;
+      const unit = (scale - 1) / (dist * Math.tan(17 * Math.PI / 180));
+      const body = this.fullFigure;
+      const limit = (body ? 1.35 : this.styleId === "baymax" ? .72 : .53) * unit;
+      z.tx = Math.max(-limit, Math.min(limit, tx));
+      const center = this.styleId === "baymax" ? 0 : this.camT.t[1];
+      const reach = body ? 1.65 : .85;
+      z.ty = Math.max((center - (body ? reach : .55)) * unit, Math.min((center + reach) * unit, ty));
+    } else {
+      z.tx = 0; z.ty = this.focusId === "full" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
+    }
+    z.ts = scale;
     this.lastInput = performance.now();
     this.syncView();
   }
   get showingBody(): boolean { return this.fullFigure; }
   showBody(on: boolean): void {
     if (this.styleId !== "baymax" || this.fullFigure === on) return;
+    this.clearMagnification();
     this.fullFigure = on;
     this.cam.tDist = 5.2;
     this.syncView(); this.onChange?.();
@@ -1548,7 +1552,7 @@ export class BroskiScene {
       if (prev) {
         const dx = e.clientX - prev.x, dy = e.clientY - prev.y; this.moved += Math.abs(dx) + Math.abs(dy);
         this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (this.ptrs.size === 1 && !(this.multiTouch && this.isPortrait)) this.orbit(dx, dy);
+        if (this.ptrs.size === 1 && !this.multiTouch) this.orbit(dx, dy);
         else if (this.ptrs.size === 2) {
           const [a, b] = [...this.ptrs.values()];
           const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1867,8 +1871,8 @@ export class BroskiScene {
     const F = ident(); F[0] = this.fr.s; F[5] = this.fr.s; F[13] = this.fr.y;
     // Shift the projection, keeping the backdrop and input canvas full width.
     this.sideShift += (this.sideInset - this.sideShift) * (1 - Math.exp(-dt * 19));
-    F[12] = pan - this.sideShift / cw;
-    if (this.isPortrait) {
+    F[12] = this.framePan = pan - this.sideShift / cw;
+    {
       const z = this.magnify;
       z.s += (z.ts-z.s)*kk; z.x += (z.tx-z.x)*kk; z.y += (z.ty-z.y)*kk;
       F[0] *= z.s; F[5] *= z.s;

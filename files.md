@@ -5,7 +5,7 @@
 - [Playful Emote moods](prds/playful-emotes.md) covers poses in `engine.ts`, controls in `main.ts` and `studio.css`, and checks in `scripts/mood-poses.mjs` and `scripts/emote-release-test.mjs`.
 
 - `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
-- `engine.ts` separates temporary manual gestures from automatic motion and scripted sequences.
+- `engine.ts` handles manual zoom, camera framing, gestures and automatic motion.
 - `main.ts` shares mood, gesture and assistant state selections across controls.
 - `studio.ts` manages the dock, panel, mobile sheet and transitions between tools.
 - `modes.ts` turns off incompatible tools when another activity takes over.
@@ -14,7 +14,7 @@
 - `panel.ts` handles manual control availability and material inspection.
 - `portrait-light.ts` stops a moving studio light when the user leaves Look or inspects materials.
 - `person-ui.ts` shows when the silent speech preview is active and lets the user stop it.
-- `visi-ui.ts` manages the speech accent preview and restores the previous activity.
+- `visi-ui.ts` applies shared zoom once and manages speech accent previews and activity recovery.
 - `visi/render.ts` reports and cancels queued and active speech accents.
 - `emote.ts` restores the mood saved when Type opened.
 - `live.ts` manages Copy face sessions, mood restoration and chat captions.
@@ -25,6 +25,9 @@
 
 ## scripts/
 
+- `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles.
+- `emote-release-test.mjs` checks manual moods, People crops and camera recovery.
+
 - `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
 - `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
 - `v61-test.mjs` checks desktop and phone controls, camera handoffs, Scope, Type, Visi, rendering and voice.
@@ -34,6 +37,8 @@
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
 
 ## prds/
+
+- `close-zoom.md` defines close-up framing and recovery checks.
 
 - `speech-articulation.md` covers speech cues, pose comparisons and camera regression checks.
 - `one-tap-controls.md` defines repeat taps, switching tools and facial movement checks.

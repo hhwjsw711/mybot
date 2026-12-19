@@ -3,8 +3,10 @@
 ## To Do
 
 ## In Progress
+- [ ] Publish and verify [close zoom](prds/close-zoom.md) across all nine styles.
 
 ## Completed
+- [x] 2026-12-19 06:27 UTC Restore close zoom up to 16× on all nine styles. [Close zoom](prds/close-zoom.md). The local build passed 126 zoom checks and 554 Emote and camera checks on desktop and simulated phone layouts.
 - [x] 2026-12-19 06:23 UTC Published Bashful, Flirty and Smitten from 2ce7ec3 in static release 9d671631. All 33 files and seven entry URLs matched. Live Chrome passed 156 control checks and 90 pose and release checks across nine styles and legacy Orb. Phone sizes were simulated.
 - [x] 2026-12-19 06:19 UTC Published Avatar controls and speech from 15da093 on GitHub main to Convex static release 4c313ca8. [Controls](prds/one-tap-controls.md) and [speech](prds/speech-articulation.md). Verified 206 local UI checks, all 33 live files and 13 entry URLs, 29 live controls, 84 simulated speech views and Parts on all nine styles at 390 and 1280 CSS pixels. The backend was unchanged.
 - [x] 2026-12-19 06:17 UTC Add Bashful, Flirty and Smitten to Emote. [Playful moods](prds/playful-emotes.md). Verified 554 control and layout checks and 90 pose and release checks locally.

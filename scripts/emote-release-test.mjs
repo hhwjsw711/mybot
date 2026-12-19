@@ -105,7 +105,7 @@ async function checkEmotes(phone) {
       b.cameraState().yaw===0 && b.cameraState().pitch===-.02);
     c.dispatchEvent(new WheelEvent("wheel",{clientX:x,clientY:y,deltaY:-1800,cancelable:true}));
     await wait(560);
-    check("Close inspection with the panel open", b.cameraNow().dist<.8 && b.cameraNow().dist>.65 &&
+    check("Close inspection with the panel open", Math.abs(5.2/b.cameraNow().dist-16)<.2 &&
       !fit.hidden && b.realActive() && b.gl.getError()===0);
   }
   mouth.click();
@@ -123,7 +123,7 @@ async function checkEmotes(phone) {
   b.zoom(.5);
   check("Zoom alone exposes reset", b.canRecenter && !fit.hidden && b.cameraState().dist<5.2);
   b.zoom(.05);
-  check("Full view also reaches close-up range", b.cameraState().dist<.8);
+  check("Full view also reaches close-up range", Math.abs(5.2/b.cameraState().dist-16)<.01);
   fit.click();
   check("Zoom returns to full", centered());
 

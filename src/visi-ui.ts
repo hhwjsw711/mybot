@@ -239,7 +239,7 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     const target = gaze ? {x:gaze[0], y:gaze[1]} : !follow.checked || Math.abs(cam.yaw)+Math.abs(cam.pitch-0.06)>0.03
       ? {x: Math.sin(cam.yaw), y: Math.sin(cam.pitch-0.06)} : null;
     renderer.update({ mouth, pose, parts: scene.material.parts, framing: frame.value === "face" ? "face" : "bust", still: still.checked, target });
-    renderer.draw(width, height, 5.2/cam.dist * projection[0], projection[12], projection[13]);
+    renderer.draw(width, height, projection[0], projection[12], projection[13]);
   };
   return params => {
     const { head, body, form, spikiness } = store.state;

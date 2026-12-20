@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
+
 ### Changed
 
 - New People portraits start with Mei. Choose Blunt fringe in Hair to use the cut on any portrait.

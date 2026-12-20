@@ -1,7 +1,9 @@
 // ElevenLabs returns letters and times. These English sound groups approximate lip poses.
 export interface Cue { start: number; end: number; sound: string }
 export interface LipPose { jaw: number; round: number; stretch: number; press: number; bite: number; tongue: number }
-export type VoiceSampler = (() => number) & { lips?: LipPose };
+export type VoiceSampler = (() => number) & { lips?: LipPose;
+  /** Loudness from low to high: 150-400, 400-1200, 1200-2400 and 2400-4000 Hz, each 0..1. */
+  bands?: ArrayLike<number> };
 
 const pairs = new Set(["oh", "oo", "ee", "sh", "ch", "th", "ph", "ou"]);
 const joinGap = .04;

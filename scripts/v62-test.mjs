@@ -386,13 +386,13 @@ async function suite(phone){
         })()`);
       }
       const portrait = style === "person" || style === "alloy";
-      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax"} &&
+      await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax" || style==="sila"} &&
         !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
         document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
-        el('lumi-options').hidden===${style!=="lumi"} && el('gloss-finish').hidden===${style!=="broski"} &&
+        el('sila-options').hidden===${style!=="sila"} && el('lumi-options').hidden===${style!=="lumi"} && el('gloss-finish').hidden===${style!=="broski"} &&
         [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&
-        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax" || style==="lumi"}`);
+        el('surface-controls').hidden===${portrait || style==="visi" || style==="visor" || style==="baymax" || style==="lumi" || style==="sila"}`);
     }
     await check("Sleep yields immediately, gesture expiry restores the mood",`(()=>{
       const press=id=>document.querySelector('[data-gesture='+id+']').click();

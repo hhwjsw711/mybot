@@ -21,6 +21,30 @@ export function setAudioSession(t: AudioSessionType): void {
 
 export interface VoiceState { mode: VoiceMode; last: "eleven" | "device" | null; cooldownMs: number; why: string; ctx: string; level: number; calls: number; playing: boolean; timings: Record<string, number> }
 
+const BANDS = [[150, 400], [400, 1200], [1200, 2400], [2400, 4000]];
+/** Four band-pass filters over the decoded clip. Measuring ahead of time keeps iOS from routing the reply through an AudioContext. */
+export function voiceBands(samples: Float32Array, rate: number, hop: number, steps: number): Float32Array {
+  const out = new Float32Array(steps * 4);
+  BANDS.forEach(([low, high], band) => {
+    const centre = Math.sqrt(low * high), w = 2 * Math.PI * centre / rate, alpha = Math.sin(w) * (high - low) / (2 * centre), a0 = 1 + alpha;
+    const b = alpha / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - alpha) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    const level = new Float32Array(steps);
+    for (let i = 0; i < steps; i++) {
+      let sum = 0;
+      for (let j = i * hop, end = Math.min(samples.length, j + hop); j < end; j++) {
+        const x = samples[j], y = b * x - b * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y; sum += y * y;
+      }
+      level[i] = Math.sqrt(sum / hop);
+    }
+    // Scale each band to its own loud parts, so quiet high sounds like S and T still show.
+    const loud = Math.max(.002, [...level].sort((p, q) => p - q)[Math.floor(steps * .92)]);
+    for (let i = 0; i < steps; i++) out[i * 4 + band] = Math.min(1, level[i] / loud) ** .8;
+  });
+  return out;
+}
+
 export class Voice {
   private speech = new WeakMap<ArrayBuffer, { text: string; cues: Cue[] }>();
   mode: VoiceMode = "eleven";
@@ -117,7 +141,7 @@ export class Voice {
   }
 
   /** Loudness per 20 ms step, scaled so this clip's loud parts reach 1. Null when the browser can't decode it here. */
-  async envelope(data: ArrayBuffer): Promise<{ step: number; v: Float32Array } | null> {
+  async envelope(data: ArrayBuffer): Promise<{ step: number; v: Float32Array; bands: Float32Array } | null> {
     if (!OffAC) return null;
     try {
       const oc = new OffAC(1, 1, 44100);
@@ -128,7 +152,7 @@ export class Voice {
       const sorted = Array.from(rms).sort((x, y) => x - y); const p90 = Math.max(0.02, sorted[Math.floor(sorted.length * 0.9)]);
       const v = new Float32Array(n);
       for (let i = 0; i < n; i++) v[i] = Math.pow(Math.max(0, Math.min(1, (rms[i] / p90 - 0.14) / 0.86)), 0.75);
-      return { step: 0.02, v };
+      return { step: 0.02, v, bands: voiceBands(ch, sr, hop, n) };
     } catch { return null; }
   }
 
@@ -183,6 +207,7 @@ export class Voice {
         if (env) { const i = Math.round(pos / env.step); target = i < env.v.length ? env.v[i] : 0; }
         else target = el.paused ? 0 : 0.2 + 0.8 * Math.abs(Math.sin(pos * 12.5));
         lvl += (target - lvl) * (target > lvl ? 0.9 : 0.6);
+        if (env) { const i = Math.min(env.v.length - 1, Math.round(pos / env.step)) * 4; sample.bands = env.bands.subarray(i, i + 4); }
         if (speech && !cues.length) cues = estimateCues(speech.text, env ? env.v.length * env.step : el.duration);
         sample.lips = lipsAt(cues, pos, lvl);
         this.level = lvl; return lvl;

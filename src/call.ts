@@ -314,7 +314,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   const joinBtn = $<HTMLButtonElement>("call-join-btn");
   const settingsNote = $("call-settings-note");
 
-  // Populate style pickers with all 9 Avatar styles.
+  // Populate style pickers with every Avatar style.
   for (const sel of [callMyStyle, joinStyleSel]) {
     sel.replaceChildren();
     for (const id of hooks.styles) {
@@ -1097,7 +1097,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     nextFrame = now + 1000 / 15;
     const side = Math.min(source.width, source.height);
     // Tall phone stages put the eyes above centre. Leave room for hair in the square crop.
-    const headroom = inviteDuo || scene.styleId === "visi" || scene.styleId === "lumi" || scene.styleId === "baymax" ? 0 : side * .23;
+    const headroom = inviteDuo || scene.styleId === "visi" || scene.styleId === "lumi" || scene.styleId === "sila" || scene.styleId === "baymax" ? 0 : side * .23;
     const top = Math.max(0, (source.height - side) / 2 - headroom);
     ctx.clearRect(0, 0, preview.width, preview.height);
     ctx.drawImage(source, (source.width - side) / 2, top, side, side, 0, 0, preview.width, preview.height);

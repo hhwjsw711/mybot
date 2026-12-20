@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 const base = process.argv[2] ?? "http://localhost:4632/", only = process.argv[3], old = process.env.OLD;
 const out = resolve(process.env.SHOTS ?? "../broski-3d-site-shots/2026-12-19-lumi");
 await mkdir(out, { recursive: true });
-const ORDER = ["Gloss", "Visi", "Lumi", "People", "Clay", "Feelings", "Alloy", "Visor", "Baymax"];
+const ORDER = ["Gloss", "Visi", "Lumi", "People", "Clay", "Feelings", "Sila", "Visor", "Baymax"];
 const STATES = ["Idle", "Loading", "Searching", "Thinking", "Enter", "Listening", "Speaking", "Typing", "Reading", "Done", "Error", "Waiting", "Offline"];
 const MOODS = ["calm", "warm", "listening", "curious", "thinking", "unsure", "delighted", "startled", "angry", "deflated", "stern", "furious", "scream", "skeptical", "afraid", "bashful", "flirty", "smitten", "cry"];
 const views = { desktop: { viewport: { width: 1280, height: 800 } }, iphone: { ...devices["iPhone 13"], defaultBrowserType: undefined } };
@@ -59,7 +59,7 @@ async function verify(browser, name) {
     return page;
   }
   const shot = (page, label) => page.screenshot({ path: `${out}/v63-${name}-${label}.png` });
-  const names = (page, root) => page.locator(root + " [data-style]").evaluateAll(list => list.map(b => b.getAttribute("aria-label")));
+  const names = (page, root) => page.locator(root + " [data-style]").evaluateAll(list => list.filter(b => getComputedStyle(b).display !== "none").map(b => b.getAttribute("aria-label")));
   const tap = (page, selector) => phone ? page.locator(selector).tap() : page.locator(selector).click();
   const panel = async (page, tab) => {
     if (!await page.evaluate(() => document.body.classList.contains("panel-open"))) {
@@ -77,7 +77,7 @@ async function verify(browser, name) {
     await tap(page, "#lookbtn");
     ok("tray order", String(await names(page, "#looktray")) === String(ORDER));
     await page.waitForTimeout(300);
-    ok("nothing in the tray is cut off", await page.locator("#looktray button").evaluateAll(list => list.every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height >= 44)));
+    ok("nothing in the tray is cut off", await page.locator("#looktray button").evaluateAll(list => list.filter(b => b.offsetParent).every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height >= 44)));
     await shot(page, "tray");
     await page.evaluate(() => { window.enterLow = 1; const id = setInterval(() => { if (broski.styleId === "lumi") window.enterLow = Math.min(window.enterLow, broski.lumiState().enter); }, 4); window.enterStop = () => clearInterval(id); });
     await tap(page, "#looktray [data-style=lumi]");
@@ -105,7 +105,7 @@ async function verify(browser, name) {
     ok("code can trigger a spin", await page.evaluate(() => broski.lumiState().spinning));
 
     await panel(page, "look");
-    ok("panel order", String(await names(page, "#panel #styles")) === String(ORDER));
+    ok("panel order", String(await names(page, "#panel #styles")) === String([...ORDER, "Alloy"]));
     ok("only Lumi options show", await page.evaluate(() => !document.querySelector("#lumi-options").hidden && document.querySelector("#surface-controls").hidden));
     for (const [pick, key, value] of [["[data-shape=square]", "shape", "square"], ["[data-colour=coral]", "colour", "coral"], ["#lumi-glow", "glow", false]]) {
       await tap(page, "#lumi-options " + pick);
@@ -130,8 +130,8 @@ async function verify(browser, name) {
     await page.evaluate(() => document.querySelector("#pane-state [data-state=idle]").click());
 
     // Keyboard: next in the list, and round to the start.
-    await page.evaluate(() => { const press = key => document.querySelector("#styles").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); press("Home"); window.walk = [broski.styleId]; for (let i = 0; i < 9; i++) { press("ArrowRight"); walk.push(broski.styleId); } });
-    ok("keyboard cycles in order", await page.evaluate(() => walk.join()) === "broski,visi,lumi,person,clay,feelings,alloy,visor,baymax,broski");
+    await page.evaluate(() => { const press = key => document.querySelector("#styles").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); press("Home"); window.walk = [broski.styleId]; for (let i = 0; i < 10; i++) { press("ArrowRight"); walk.push(broski.styleId); } });
+    ok("keyboard cycles in order", await page.evaluate(() => walk.join()) === "broski,visi,lumi,person,clay,feelings,sila,visor,baymax,alloy,broski");
     await page.context().close();
   }
 

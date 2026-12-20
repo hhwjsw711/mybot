@@ -200,7 +200,7 @@ async function suite(phone){
       el('styles').querySelector('[data-style=feelings]').click();
       return broski.selectedMood===mood && broski.bgOn===bg && !vis('tray');
     })()`);
-    await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,emotebtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,emotebtn,scopebtn,cambtn,gear"},dockhide'`);
+    await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,callbtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,callbtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===20 && box('livemic').height===52");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
     await check("Avatar branding",`document.title === 'Avatar | Nine 3D styles. Your expressions.' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
@@ -229,7 +229,7 @@ async function suite(phone){
     })`);
     await shot(phone?"m1-rest":"d1-rest");
     await click("lookbtn");
-    await check("all styles at launch","styles.closest('#looktray') && styles.children.length===9 && [...styles.children,lookedit].every(canTap)");
+    await check("all styles at launch","styles.closest('#looktray') && styles.children.length===10 && [...styles.children,lookedit].every(b=>b.dataset.style==='alloy' ? !b.offsetParent : canTap(b))");
     await check("finish names",`[['broski','Gloss'],['lumi','Lumi'],['visor','Visor'],['baymax','Baymax']].every(([id,name])=>{
       const button=styles.querySelector('[data-style='+id+']');
       return button.textContent===name && button.getAttribute('aria-label')===name;
@@ -305,7 +305,7 @@ async function suite(phone){
     await check("backgrounds","[...bgpick.children].filter(b=>{if(b.getAttribute('aria-checked')!=='true')b.click();return b.getAttribute('aria-checked')==='true'}).length===13");
     await act("click('bgopt')"); await check("background options","document.body.classList.contains('bgo-open')");
     await act("click('bgo-close');click('bgswitch');click('tab-look')");
-    for (const style of ["broski","visi","lumi","person","clay","alloy","visor","baymax","feelings"]){
+    for (const style of ["broski","visi","lumi","person","clay","sila","alloy","visor","baymax","feelings"]){
       await act(`click("style-toggle");document.querySelector('[data-style="${style}"]').click();click("style-toggle")`,350);
       await check(style,`broski.styleId==='${style}'`);
       if(style==="visi"){

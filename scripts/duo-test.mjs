@@ -58,7 +58,7 @@ const kit = async (path, width, height, opts = {}) => {
 const parts = {
   styles: async () => {
     const { w, b, d, t, wait, until, expect, finish } = await kit("/?duo=preview", 1280, 813);
-    const ids = ["broski", "visi", "lumi", "person", "clay", "feelings", "alloy", "visor", "baymax"], out = [];
+    const ids = ["broski", "visi", "lumi", "person", "clay", "feelings", "sila", "alloy", "visor", "baymax"], out = [];
     d.view.hologram = true;
     // Bright pixels above and below the fold, and the jump between the two rows that touch it.
     const read = async () => {
@@ -86,7 +86,7 @@ const parts = {
     expect(b.activeGestures(false).includes("sway"), "Party loop did not run"); b.setAssist(null);
     expect(t.cams === 0, "Styles opened a camera");
     finish();
-    return "9 styles on both halves, fold seam per style and side: " + out.join(", ");
+    return "10 styles on both halves, fold seam per style and side: " + out.join(", ");
   },
 
   input: async () => {

@@ -44,7 +44,7 @@ const layers = [
 const partsIndex = layers.length - 1;
 function partNames(scene: BroskiScene): void {
   const style = scene.styleId;
-  const labels = [
+  const labels = style === "sila" ? ["Light spikes", "Mirror floor", scene.silaOptions.waves && scene.silaOptions.chamber !== "off" ? "Wall waves" : "", "Pool and rings", "", scene.silaOptions.chamber === "off" ? "" : "Chamber"] : [
     "Head", style === "lumi" ? "" : style === "person" ? "Clothing" : "Body",
     style === "visor" ? "Display and lenses" : "Eyes",
     style === "baymax" ? "Chest light" : scene.mouthOn ? "Mouth" : "",

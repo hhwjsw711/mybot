@@ -12,6 +12,7 @@ import { ASSIST_STATES, BAYMAX_ACTIONS, PARTY_ACTIONS, BroskiScene, COLOR_KEYS, 
 import type { AssistState } from "./engine";
 import { initEmote } from "./emote";
 import { readLumi, type LumiOptions } from "./lumi";
+import { readSila, type SilaOptions } from "./sila";
 import { initLive } from "./live";
 import { initScope } from "./scope";
 import { initToast, toast } from "./modes";
@@ -51,6 +52,8 @@ function initialStyle(): StyleId {
 // Lumi remembers its own options. A shared link still wins, in applyLook below.
 const LUMI_KEY = "broski-lumi";
 try { scene.setLumi(readLumi(JSON.parse(localStorage.getItem(LUMI_KEY) ?? "{}") ?? {})); } catch { /* storage blocked or damaged */ }
+const SILA_KEY = "broski-sila";
+try { scene.setSila(readSila(JSON.parse(localStorage.getItem(SILA_KEY) ?? "{}") ?? {})); } catch { /* storage blocked or damaged */ }
 const initial = initialStyle();
 if (scene.savedStyle !== initial) scene.setStyle(initial);
 const moodColour = $("mood-colour"), orbColour = $("orb-colour");
@@ -78,8 +81,11 @@ for (const s of SWATCHES) {
   $("swatches").appendChild(b);
 }
 const styleBtns = new Map<StyleId, HTMLButtonElement>();
-const railOrder: StyleId[] = ["broski", "visi", "lumi", "person", "clay", "feelings", "alloy", "visor", "baymax"];
-const RAIL = railOrder.map(id => STYLES.find(style => style.id === id)!);
+const railOrder: StyleId[] = ["broski", "visi", "lumi", "person", "clay", "feelings", "sila", "visor", "baymax"];
+// Still a full style for links, saved looks, voice, Duo and calls. The quick tray leaves it to the editor.
+const editorOnly: StyleId[] = ["alloy"];
+const allStyles = [...railOrder, ...editorOnly];
+const RAIL = allStyles.map(id => STYLES.find(style => style.id === id)!);
 function chooseStyle(id: StyleId | "next"): void {
   const style = id === "next" ? railOrder[(railOrder.indexOf(scene.styleId) + 1) % railOrder.length] : id;
   // A selected radio must not reset colours or open a different tool.
@@ -98,6 +104,12 @@ function chooseLumi(options: Partial<LumiOptions>): void {
 }
 for (const b of lumiChoices) b.onclick = () => chooseLumi(readLumi(b.dataset));
 lumiGlow.onclick = () => chooseLumi({ glow: !scene.lumiOptions.glow });
+const silaChoices = document.querySelectorAll<HTMLButtonElement>("#sila-options button");
+function chooseSila(options: Partial<SilaOptions>): void {
+  scene.setSila(options);
+  try { localStorage.setItem(SILA_KEY, JSON.stringify(scene.silaOptions)); } catch { /* storage blocked */ }
+}
+for (const b of silaChoices) b.onclick = () => chooseSila(readSila(b.dataset));
 $("lumi-spin").onclick = () => fire("spin");
 for (const s of RAIL) {
   const b = document.createElement("button"); b.textContent = s.id === "person" ? "People" : s.name; b.dataset.style = s.id;
@@ -180,7 +192,8 @@ function syncControls(): void {
   const visor = scene.styleId === "visor";
   const baymax = scene.styleId === "baymax";
   const lumi = scene.styleId === "lumi";
-  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor || baymax || lumi;
+  const sila = scene.styleId === "sila";
+  $("surface-controls").hidden = !panel.hidden || scene.isPortrait || visor || baymax || lumi || sila;
   $("gloss-finish").hidden = scene.styleId !== "broski";
   for (const b of finishes) b.setAttribute("aria-pressed", String((b.dataset.finish === "flat") === scene.flatOn));
   $("lumi-options").hidden = !lumi;
@@ -189,6 +202,17 @@ function syncControls(): void {
     const { shape, colour, glow } = scene.lumiOptions;
     for (const b of lumiChoices) b.setAttribute("aria-pressed", String(b.dataset.shape ? b.dataset.shape === shape : b.dataset.colour === colour));
     lumiGlow.setAttribute("aria-pressed", String(glow));
+  }
+  $("sila-options").hidden = !sila;
+  document.body.classList.toggle("sila", sila);
+  if (sila) {
+    const picked = scene.silaOptions;
+    for (const b of silaChoices) {
+      const choice = readSila(b.dataset), key = Object.keys(choice)[0] as keyof SilaOptions;
+      b.setAttribute("aria-pressed", String(choice[key] === picked[key]));
+      // The waves are light on the walls, so they need a chamber to land on.
+      if (key === "waves") b.disabled = picked.chamber === "off";
+    }
   }
   for (const {row, body} of baymaxRows) {
     if (row.hidden === baymax) row.hidden = !baymax;
@@ -239,6 +263,8 @@ function syncControls(): void {
   for (const k of ["shading", "gloss", "glowAmt"] as const) $<HTMLInputElement>(k).value = String(scene.getNum(k));
   for (const [id, b] of styleBtns) b.classList.toggle("on", id === scene.styleId);
   for (const [id, b] of styleBtns) { const on = id === scene.styleId; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; }
+  // With an editor-only style active, the tray still needs a button the keyboard can land on.
+  if (editorOnly.includes(scene.styleId)) styleBtns.get(railOrder[0])!.tabIndex = 0;
   for (const [id, b] of feelBtns) {
     b.classList.toggle("on", id === scene.selectedMood);
     b.setAttribute("aria-pressed", String(id === scene.selectedMood));
@@ -611,10 +637,10 @@ initEmote(scene);
 
 // Radios keep the current style in reach from either the tray or the inspector.
 $("styles").addEventListener("keydown", (e) => {
-  const ids = RAIL.map((s) => s.id); const i = ids.indexOf(scene.styleId);
+  const ids = $("styles").closest("#looktray") ? railOrder : allStyles; const i = ids.indexOf(scene.styleId);
   let n = -1;
   if (e.key === "ArrowDown" || e.key === "ArrowRight") n = (i + 1) % ids.length;
-  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") n = (i - 1 + ids.length) % ids.length;
+  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") n = i < 0 ? ids.length - 1 : (i - 1 + ids.length) % ids.length;
   else if (e.key === "Home") n = 0;
   else if (e.key === "End") n = ids.length - 1;
   if (n < 0) return;
@@ -686,6 +712,7 @@ function syncMouth(): void {
   (mouthBtn as HTMLButtonElement).disabled = fixed;
   $("mouthnote").hidden = !fixed;
   if (fixed) $("mouthnote").textContent = scene.styleId === "baymax" ? "Baymax’s chest lights up when speaking." :
+    scene.styleId === "sila" ? "Sila speaks in light, so it has no mouth." :
     scene.styleId === "alloy" ? "Alloy always shows the mouth." : "People always shows the mouth.";
   mouthBtn.title = fixed ? $("mouthnote").textContent! : "Show or hide the mouth";
   mouthBtn.setAttribute("aria-pressed", String(scene.mouthOn)); mouthBtn.classList.toggle("on", scene.mouthOn); }
@@ -728,12 +755,12 @@ initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);
 // Needs the dock and panel in place: it measures them to keep controls off the fold.
 const duo = initDuo(scene, live.hub, {
-  styles: railOrder, chooseStyle, chooseMood, sync: syncControls,
+  styles: allStyles, chooseStyle, chooseMood, sync: syncControls,
 });
 (window as unknown as { broskiDuo: unknown }).broskiDuo = duo;
 // Live peer-to-peer Avatar call rooms (standard Call mode + iPhone Duo mode).
 (window as unknown as { broskiCall: unknown }).broskiCall = initCall(scene, live.hub, {
-  styles: railOrder,
+  styles: allStyles,
   duo,
   shareVisi: () => shareVisi,
   openLookEditor: () => {

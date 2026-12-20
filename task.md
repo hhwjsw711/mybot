@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 08:07 UTC Added [Sila](prds/sila.md) to Look and kept Alloy in Edit.
 - [x] 2026-12-20 07:50 UTC Added [Mei](prds/people-mei.md) as the starting People portrait and built Blunt fringe.
 - [x] 2026-12-20 07:34 UTC Fixed [late voice playback](prds/voice-interruptions.md) and measured device speech dispatch in Chrome.
 - [x] 2026-12-20 07:31 UTC Removed Inez and Cora from both People pickers and featured Zuri.

@@ -178,7 +178,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     });
   }
   look.addEventListener("click", e => {
-    if (pop === "looktray" && !e.detail) styles.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({preventScroll:true});
+    if (pop === "looktray" && !e.detail) styles.querySelector<HTMLElement>('[tabindex="0"]')?.focus({preventScroll:true});
   });
   styles.addEventListener("click", e => {
     // Arrow keys preview via a programmatic click. Only a direct choice dismisses the tray.

@@ -1,5 +1,9 @@
 # files.md
 
+## Sila
+
+- [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. The sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
+
 ## Mei
 
 - [Mei](prds/people-mei.md) covers the starting look in `src/person-params.ts` and the Blunt fringe guides in `src/person-hair.ts`.

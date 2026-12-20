@@ -44,7 +44,7 @@ async function verify(width, height) {
     const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&
       get("#orb-colour").ariaPressed === "true" && get("#mood-colour").ariaPressed === "false";
     check(orb(), "legacy Orb link");
-    check(get("#styles").children.length === 9 && !get("[data-style=orb]") && !!get("[data-style=alloy]"), "nine tiles including Alloy");
+    check(get("#styles").children.length === 10 && !get("[data-style=orb]") && !!get("[data-style=alloy]"), "ten styles including Alloy");
     b.setFeeling("furious");
     b.debugAdvance(1.6);
     check(orb() && b.selectedMood === "furious", "Orb across moods");

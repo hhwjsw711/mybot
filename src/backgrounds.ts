@@ -315,6 +315,7 @@ export function initBackgrounds(scene: BroskiScene): BgLayer {
     sw.setAttribute("aria-pressed", String(layer.on)); sw.classList.toggle("on", layer.on); row.classList.toggle("off", !layer.on);
     btns.forEach((b, i) => { const sel = i === layer.mode; b.classList.toggle("sel", sel); b.setAttribute("aria-checked", String(sel && layer.on)); });
     nameEl.textContent = layer.on ? BGS[layer.mode].name : "Off";
+    document.getElementById("sila-note")!.hidden = !layer.on;
     optBtn.disabled = !layer.on; optBtn.setAttribute("aria-expanded", String(open));
   }
   let open = false;

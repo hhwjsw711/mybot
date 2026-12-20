@@ -2,6 +2,7 @@ import { PARTS_GLSL } from "./parts";
 import { neckBase, neckPose, skullBase } from "./neck";
 import { createBaymax } from "./baymax";
 import { LUMI_RADIUS, LUMI_Y, LumiMotion, createLumi, type LumiOptions } from "./lumi";
+import { SILA_DUO_ROOM, SILA_FIELD, SILA_ROOM, SilaMotion, createSila, type SilaOptions } from "./sila";
 import { Spring } from "./spring";
 import VISOR_FS from "./visor.frag.glsl?raw";
 import VISOR_BODY_FS from "./visor-body.frag.glsl?raw";
@@ -33,7 +34,7 @@ type PartyAction = typeof PARTY_ACTIONS[number];
 export type GestureId = "angry" | "blink" | "doubleBlink" | "winkLeft" | "winkRight" | "smile" | "tilt" | "nod" | "shake" | "lookAround" | "surprised" | "squint" | "think" | "listen" | "sleep" | "spin" | ArmGesture | PartyAction["id"];
 const armGesture = (g: GestureId): g is ArmGesture => BAYMAX_ACTIONS.some(action => action.id === g);
 
-export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax" | "lumi";
+export type StyleId = "broski" | "visi" | "alloy" | "orb" | "clay" | "feelings" | "joystick" | "person" | "visor" | "baymax" | "lumi" | "sila";
 /** 1.12.0: assistant / web / chat states (sticky, looping, combine with feelings). */
 export type AssistState = "loading" | "searching" | "thinking" | "enter" | "listening" | "speaking" | "typing" | "reading" | "done" | "error" | "offline" | "waiting";
 export const ASSIST_STATES: { id: AssistState; label: string; caption: string }[] = [
@@ -165,6 +166,11 @@ STYLES.push({ id: "lumi", name: "Lumi", bodyMode: "3d",
   blurb: "A floating jelly head with a glowing edge. Tap it for a spin.",
   colors: { ...STYLES[0].colors, eye: "#ffffff", bg: "#f3f5fb" },
   nums: { glowAmt: 0.75 } });
+
+STYLES.push({ id: "sila", name: "Sila", bodyMode: "3d",
+  blurb: "A voice made of light. Spikes rise from a mirror floor with every word and fall back when it stops.",
+  colors: { ...STYLES[0].colors, eye: "#d9faff", glow: "#1a99ff", bg: "#05080f" },
+  nums: { dark: 1, glowAmt: 0.75 } });
 
 // Feeling looks: read off Josh Kim's "ten feelings" still; colours and eye shapes are approximations.
 const FEEL: Record<FeelingId, { stops: string[]; nums: Partial<Record<NumKey, number>> }> = {
@@ -762,6 +768,9 @@ interface FacePose {
 }
 const FEELING_FACE: Record<FeelingId, Axis> = { calm: "calm", warm: "warm", listening: "listen", curious: "curious", thinking: "think", unsure: "unsure", delighted: "joy", startled: "surprise", angry: "anger", deflated: "sad",
   stern: "stern", furious: "furious", scream: "scream", skeptical: "skeptical", afraid: "afraid", bashful: "bashful", flirty: "flirty", smitten: "smitten", cry: "cry" };
+const FACE_FEELING: Partial<Record<Axis, FeelingId>> = {
+  ...Object.fromEntries(Object.entries(FEELING_FACE).map(([feeling, axis]) => [axis, feeling])), playful: "flirty", agree: "warm",
+};
 const NEUTRAL_FACE: FacePose = { w: 0, jaw: 0, round: 0, squeeze: 0, snarl: 0, doubt: 0, worry: 0, smile: 0, squint: 0, slant: 0, halfMoon: 0, lidTop: 0, brow: 0, elw: 1, elh: 1, erw: 1, erh: 1, eyeScale: 1, lookX: 0, lookY: 0, lookW: 0, pitch: 0, roll: 0, slowBlink: 0, droop: 0, lean: 0, lift: 0, bounce: 0, yaw: 0 };
 const deg2 = Math.PI / 180;
 const face = (o: Partial<FacePose>): FacePose => ({ ...NEUTRAL_FACE, w: 1, ...o });
@@ -871,6 +880,8 @@ export class BroskiScene {
   private baymax?: ReturnType<typeof createBaymax>;
   private lumi?: ReturnType<typeof createLumi>;
   private lumiMotion = new LumiMotion();
+  private sila?: ReturnType<typeof createSila>;
+  private silaMotion = new SilaMotion();
   private arms = armSprings();
   private fullFigure = false;
   private figureMix = 0;
@@ -909,8 +920,10 @@ export class BroskiScene {
   private faceCur: FacePose = { ...NEUTRAL_FACE };
   // 1.12.0 mouth + assistant states
   private mouthPreference = false;
-  get mouthOn(): boolean { return this.styleId !== "baymax" && (this.isPortrait || this.mouthPreference); }
-  get fixedMouth(): boolean { return this.isPortrait || this.styleId === "baymax"; }
+  get mouthOn(): boolean { return !this.faceless && (this.isPortrait || this.mouthPreference); }
+  get fixedMouth(): boolean { return this.isPortrait || this.faceless; }
+  /** Styles that show speech as light instead of a mouth. */
+  private get faceless(): boolean { return this.styleId === "baymax" || this.styleId === "sila"; }
   material = { layer: 0, previous: 0, start: 0, parts: 0, meshReveal: 1 };
   portraitLight?: import("./portrait-light").PortraitLight;
   setMaterial(layer: number, sweep = false, parts = 0): void {
@@ -1042,6 +1055,22 @@ export class BroskiScene {
   /** One 3D turn for Lumi. Reduced motion gets a short glow instead. */
   spin(): void { this.perform("spin"); }
   lumiState() { return this.lumiMotion.state(); }
+  get silaOptions(): SilaOptions { return { ...this.silaMotion.options }; }
+  setSila(options: Partial<SilaOptions>): void {
+    this.silaMotion.options = { ...this.silaMotion.options, ...options };
+    this.onChange?.();
+  }
+  silaState() { return this.silaMotion.state(); }
+  /** 0..1 loudness of the person speaking, from the open microphone. */
+  private micLevel = 0;
+  setMicLevel(level: number): void { this.micLevel = Math.max(0, Math.min(1, level)); }
+  private silaMood(): Partial<Record<FeelingId, number>> {
+    if (this.angryActive) return { angry: 1 };
+    if (this.mix) return this.mix;
+    // Emote sets a face without changing the saved mood, so read the mood back from the face.
+    const id = FACE_FEELING[this.faceId];
+    return id ? { [id]: 1 } : {};
+  }
   private moodTone(): RGB {
     const mix = this.mix ?? { [this.feeling]: 1 }, out: RGB = [0, 0, 0];
     const rest = Math.max(0, 1 - Object.values(mix).reduce((sum, w) => sum + w, 0));
@@ -1088,6 +1117,7 @@ export class BroskiScene {
       }
       if (id === "lumi") this.lumiMotion.entrance(this.reducedMotion.matches || this.debugStill);
     }
+    if (id === "sila" && (this.styleId !== id || this.debugStill)) this.silaMotion.entrance(this.reducedMotion.matches || this.debugStill);
     if (this.styleId === "baymax" && id !== this.styleId) {
       this.clips = this.clips.filter(c => !armGesture(c.g));
       this.arms = armSprings();
@@ -1321,6 +1351,7 @@ export class BroskiScene {
     const u = this.anchor.unit / dpr;
     if (this.styleId === "baymax") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: .68*u/K, ry: .46*u/K };
     if (this.styleId === "lumi") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: LUMI_RADIUS*u/K, ry: LUMI_RADIUS*u/K };
+    if (this.styleId === "sila") return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: SILA_FIELD * .8 * u / K, ry: u / K };
     return { x: this.anchor.x / dpr, y: this.anchor.y / dpr, rx: 0.15 * u, ry: 0.21 * u };
   }
   /** Fit the head between two CSS y positions (used while the phone keyboard is open). null restores the normal framing. */
@@ -1371,7 +1402,8 @@ export class BroskiScene {
     this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008;
     // Visi uses sin(yaw) for gaze. Beyond a quarter turn the head reverses.
     if (this.styleId === "visi") this.cam.tYaw = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, this.cam.tYaw));
-    this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006));
+    // Stay above Sila's floor, which hides the light from below.
+    this.cam.tPitch = Math.min(1.2, Math.max(this.styleId === "sila" ? -.2 : -1.0, this.cam.tPitch + dy * 0.006));
     this.syncView();
   }
   private clearMagnification(immediate = false): void {
@@ -1405,11 +1437,11 @@ export class BroskiScene {
       const body = this.fullFigure;
       const limit = (body ? 1.35 : this.styleId === "baymax" ? .72 : .53) * unit;
       z.tx = Math.max(-limit, Math.min(limit, tx));
-      const center = this.styleId === "baymax" || this.styleId === "lumi" ? 0 : this.camT.t[1];
+      const center = this.styleId === "baymax" || this.styleId === "lumi" || this.styleId === "sila" ? 0 : this.camT.t[1];
       const reach = body ? 1.65 : .85;
       z.ty = Math.max((center - (body ? reach : .55)) * unit, Math.min((center + reach) * unit, ty));
     } else {
-      z.tx = 0; z.ty = this.focusId === "full" && this.styleId !== "lumi" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
+      z.tx = 0; z.ty = this.focusId === "full" && this.styleId !== "lumi" && this.styleId !== "sila" ? (1 - scale) * (this.frameRegion ? .14 : .2) : 0;
     }
     z.ts = scale;
     this.lastInput = performance.now();
@@ -1689,6 +1721,7 @@ export class BroskiScene {
         const shrink = c.clientWidth / Math.max(1, r.width);
         const onHead = Math.hypot(((e.clientX - r.left) * shrink - box.x) / box.rx, ((e.clientY - r.top) * shrink - box.y) / box.ry) < 1.15;
         this.perform(this.styleId === "lumi" && onHead ? "spin" : "smile");
+        if (this.styleId === "sila" && onHead) this.silaMotion.pulse();
       }
       this.ptrs.delete(e.pointerId); this.pinch = 0;
       if (this.ptrs.size === 0) this.multiTouch = false;
@@ -1825,7 +1858,7 @@ export class BroskiScene {
       // A silent open-jaw pose reveals the mouth only while held. Leave the
       // saved visibility preference and the speech and tracking channels alone.
       const moodJaw = talking || this.track ? 0 : fc.jaw;
-      const want = this.styleId !== "baymax" && (this.mouthOn || fc.jaw > .01 || this.assist === "speaking" || this.track !== null) && sx.eyeVis > 0.5 ? 1 : 0;
+      const want = !this.faceless && (this.mouthOn || fc.jaw > .01 || this.assist === "speaking" || this.track !== null) && sx.eyeVis > 0.5 ? 1 : 0;
       F.mouthVis += (want - F.mouthVis) * kf(10);
       const droop = fc.droop * fc.w, brow = fc.brow * fc.w;
       const curveT = Math.max(-1, Math.min(1.1, 0.32 + 0.8 * p.smile - 1.15 * droop - 0.55 * brow + sx.curve));
@@ -1845,6 +1878,23 @@ export class BroskiScene {
     if (this.styleId === "lumi") {
       this.lumiMotion.step(dt, { mood: this.moodTone(), lift: p.lift, eyeScale: p.eyeScale * (1 + (fc.eyeScale - 1) * fw), squint: p.squint,
         droop: fc.droop * fw, mouth: this.fx.mouthOpen, state: this.assist, asleep: this.asleep, still, reduced: this.reducedMotion.matches });
+    }
+    if (this.styleId === "sila") {
+      const dancing = this.clips.find(c => time >= c.start && PARTY_ACTIONS.some(a => a.id === c.g));
+      const bpm = PARTY_ACTIONS.find(a => a.id === dancing?.g)?.bpm ?? 0;
+      const age = time - this.stateStart;
+      // A preview has no audio, so it borrows the built-in phrase, pauses included.
+      const acting = this.talkUntil > time || this.assist === "speaking" || this.previewingSpeech;
+      const spoken = this.voiceLevel ?? (acting ? Math.min(1, exampleSpeech(this.previewingSpeech ? time - this.previewStart : age).jaw * 1.3) : this.track?.jaw ?? 0);
+      // Random blinks would read as flicker. Keep the ones somebody chose or made on camera.
+      const lids = this.track || this.eyesClosed || this.clips.some(c => !c.automatic) ? 1 : 0;
+      const copied = ((this.raw?.mouthSmileLeft ?? 0) + (this.raw?.mouthSmileRight ?? 0)) / 2 * this.trackW;
+      this.silaMotion.step(dt, {
+        mood: this.silaMood(), tone: this.moodTone(), voice: spoken, bands: this.voiceLevel === null ? undefined : this.voiceSrc?.bands,
+        mic: this.assist === "listening" ? this.micLevel : 0, state: this.assist, age, asleep: this.asleep, still, reduced: this.reducedMotion.matches,
+        yaw: p.yaw, pitch: p.pitch, roll: p.roll - fc.roll, shift: p.bx, lift: d.lift, smile: Math.max(p.smile * (1 - fc.smile), copied), burst: p.eyeScale - 1, blink: [p.blinkL * lids, p.blinkR * lids],
+        tracked: !!this.track, beat: dancing ? (time - dancing.start) * bpm / 60 : null, dance: dancing?.g ?? "",
+      });
     }
     const wantMelt = this.styleId === "feelings" && (this.meltHold || this.taskUntil > time || (this.meltOnThinking && this.feeling === "thinking"));
     p.melt = Math.max(0, s.melt.step(wantMelt ? 1 : 0, dt, 9, 0.5));
@@ -1957,12 +2007,14 @@ export class BroskiScene {
     const cam = this.cam; const kk = 1 - Math.exp(-Math.min(dt, 0.05) * 12);
     cam.yaw += (cam.tYaw - cam.yaw) * kk; cam.pitch += (cam.tPitch - cam.pitch) * kk; cam.dist += (cam.tDist - cam.dist) * kk;
     { const T = this.camT; for (let i = 0; i < 3; i++) T.c[i] += (T.t[i] - T.c[i]) * kk; }
-    const baymax = this.styleId === "baymax", lumi = this.styleId === "lumi", full = this.figureMix;
-    const target = baymax ? [0,.095-3.2*full,0] : lumi ? [0, LUMI_Y, 0] : this.camT.c;
+    const baymax = this.styleId === "baymax", lumi = this.styleId === "lumi", sila = this.styleId === "sila", full = this.figureMix;
+    const target = baymax ? [0,.095-3.2*full,0] : lumi ? [0, LUMI_Y, 0] : sila ? [0, 0, 0] : this.camT.c;
     // A longer portrait lens reduces the close-up distortion of the nose and jaw.
     const lens = baymax ? 2.5 : this.isPortrait ? 1.32 : 1;
     const distance = cam.dist * lens * (1+1.35*full);
-    const eyePos = [target[0] + distance * Math.sin(cam.yaw) * Math.cos(cam.pitch), target[1] + distance * Math.sin(cam.pitch), target[2] + distance * Math.cos(cam.yaw) * Math.cos(cam.pitch)];
+    // Sila needs a slightly higher seat, so the floor and its reflection open up below the light.
+    const rise = sila ? Math.max(-.12, cam.pitch + .085) : cam.pitch;
+    const eyePos = [target[0] + distance * Math.sin(cam.yaw) * Math.cos(rise), target[1] + distance * Math.sin(rise), target[2] + distance * Math.cos(cam.yaw) * Math.cos(rise)];
     const view = lookAt(eyePos, target);
     const proj = perspective(2 * Math.atan(Math.tan(17 * Math.PI / 180) / lens), W / H, Math.min(0.1, cam.dist * 0.04), Math.max(60, distance + 10));
     const vpRaw = mul(proj, view);
@@ -1994,6 +2046,13 @@ export class BroskiScene {
       const height = Math.max(1, region.bottom - region.top), width = Math.max(1, cw - this.sideInset);
       tS = Math.min(height * .62, width * .58) * 5.2 * Math.tan(17 * Math.PI / 180) / (LUMI_RADIUS * ch);
       tY = 1 - 2 * (region.top + height * .5) / ch;
+    } else if (sila) {
+      // Frame the light from the front of its pool to the tips, and let the chamber run off every side.
+      const region = this.frameRegion ?? { top: Math.min(60, ch * .12), bottom: ch - Math.min(110, ch * .2) };
+      const height = Math.max(1, region.bottom - region.top), width = Math.max(1, cw - this.sideInset);
+      const span = 5.2 * Math.tan(17 * Math.PI / 180);
+      tS = Math.min(height / 2.95, width / 2.35) * 2 * span / ch;
+      tY = 1 - 2 * (region.top + height * .5) / ch - .14 / span * tS;
     } else if (this.frameRegion) {
       const bq = xform(vpRaw, 0, -0.02, 0), bq1 = xform(vpRaw, 0, 0.98, 0);
       const by = (1 - (bq[1] / bq[3] * 0.5 + 0.5)) * H, bunit = Math.abs((1 - (bq1[1] / bq1[3] * 0.5 + 0.5)) * H - by) * K;
@@ -2103,6 +2162,10 @@ export class BroskiScene {
         mouth: [FX.mouthVis, Math.max(0, w.jawOpen - (w.lipPress ?? 0)), w.mouthCurve, w.mouthWidth],
         tint: FX.tint, orb: FX.orb, ring: FX.ring, ringAngle: FX.ringA, eyes: FX.eyeVis, dim: FX.dim, glow: p.glow / .75,
         parts: this.material.parts, mask: this.debugMask });
+    } else if (sila) {
+      const draw = this.sila ??= createSila(gl, (vs, fs) => new Prog(gl, vs, fs));
+      draw({ vp, eye: eyePos, look: this.silaMotion.frame(), room: duo?.layout === "laptop" ? SILA_DUO_ROOM : SILA_ROOM,
+        open: this.bgOn, parts: this.material.parts, mask: this.debugMask });
     } else if (this.styleId === "visi") {
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       this.visi?.(useFbo ? rw : W, useFbo ? rh : H, this.voiceLevel, this.fx, p, F);
@@ -2174,7 +2237,7 @@ export class BroskiScene {
     };
     if (duo) {
       // The eye moves and the avatar stays put, so its lights and hair see a camera that never orbits.
-      duo.draw({ buffer: useFbo ? this.fbo!.fb : null, w: useFbo ? rw : W, h: useFbo ? rh : H, clear: this.bgOn ? null : L.c.bg,
+      duo.draw({ buffer: useFbo ? this.fbo!.fb : null, w: useFbo ? rw : W, h: useFbo ? rh : H, clear: this.bgOn ? null : L.c.bg, room: sila,
         visi: this.styleId === "visi" ? (w, h, frame) => this.visi?.(w, h, this.voiceLevel, this.fx, p, frame) : undefined,
         avatar: v => avatar(v.vp, v.eye, v.right, v.up, { yaw: 0, pitch: 0 }) });
     } else avatar(vp, eyePos, [view[0], view[4], view[8]], [view[1], view[5], view[9]], cam);

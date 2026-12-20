@@ -762,7 +762,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     setAudioSession("play-and-record"); voice.unlock(); primeSynth();
     const current = mic = new Conversation({
       log: logV,
-      level: x => micBtn?.style.setProperty("--level", x.toFixed(2)),
+      level: x => { micBtn?.style.setProperty("--level", x.toFixed(2)); scene.setMicLevel(x); },
       playback: () => phase === "speaking",
       waiting: () => phase === "thinking",
       hearing() {

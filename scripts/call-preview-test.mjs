@@ -29,7 +29,7 @@ async function verify() {
   doc.close();
   for (let i = 0; i < 100 && !w.broskiCall; i++) await wait(50);
   const card = q("calljoin"), picker = q("calljoin-style"), preview = q("calljoin-preview");
-  expect(!card.hidden && picker.length === 9, "Missing invite or avatar options");
+  expect(!card.hidden && picker.length === 10 && [...picker.options].some(o => o.value === "sila"), "Missing invite or avatar options");
   const images = new Set();
   for (let i = 0; i < picker.length; i++) {
     await wait(490);
@@ -44,7 +44,7 @@ async function verify() {
     images.add(preview.toDataURL());
     q("calljoin-next").click();
   }
-  expect(images.size === 9 && picker.value === "feelings", "Styles did not wrap");
+  expect(images.size === 10 && picker.value === "feelings", "Styles did not wrap");
   q("calljoin-prev").click();
   expect(picker.value === "clay", "Previous avatar");
   q("calljoin-mode-duo").click();
@@ -67,7 +67,7 @@ async function verify() {
   for (let i = 0; i < 50 && !w.requests.length; i++) await wait(40);
   expect(card.hidden && !w.broski.onInviteFrame && w.requests.length === 1 && w.requests[0].roomId === "guestroom" &&
     new URLSearchParams(w.requests[0].look).get("style") === "lumi", "Wrong join payload");
-  return "9 distinct previews, 4 layouts, arrows, Duo, cancel, code entry, privacy and Lumi join payload passed";
+  return "10 distinct previews, 4 layouts, arrows, Duo, cancel, code entry, privacy and Lumi join payload passed";
 }
 try {
   // Keep each BrowserBear call below its timeout even on a cold cache.

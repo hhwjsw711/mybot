@@ -1,16 +1,16 @@
 # Avatar
 
+[![Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits.](public/og.png)](https://mybot.wtf/)
+
+[Avatar](https://mybot.wtf/) is a 3D avatar playground for desktop and mobile browsers. Pick one of ten styles, mirror your expressions with **Copy face**, or use **Emote** to try 19 moods without a camera.
+
 Start with [People](https://mybot.wtf/?style=people) to edit one of 21 portraits. New visitors start with Mei. Choose **Reset** twice to return to her look. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
-
-[Avatar](https://mybot.wtf/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 19 moods without a camera.
-
-Start with [People](https://mybot.wtf/?style=people) to edit one of 20 portraits. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
 [Run locally](#run-locally) · [Tech stack](#tech-stack) · [Credits and model sources](src/sources.html)
 
 ## Choose a style
 
-[Gloss](https://mybot.wtf/?style=gloss) · [Visi](https://mybot.wtf/?style=visi) · [Lumi](https://mybot.wtf/?style=lumi) · [People](https://mybot.wtf/?style=people) · [Clay](https://mybot.wtf/?style=clay) · [Feelings](https://mybot.wtf/?style=feelings) · [Alloy](https://mybot.wtf/?style=alloy) · [Visor](https://mybot.wtf/?style=visor) · [Baymax](https://mybot.wtf/?style=baymax)
+[Gloss](https://mybot.wtf/?style=gloss) · [Visi](https://mybot.wtf/?style=visi) · [Lumi](https://mybot.wtf/?style=lumi) · [People](https://mybot.wtf/?style=people) · [Clay](https://mybot.wtf/?style=clay) · [Feelings](https://mybot.wtf/?style=feelings) · [Sila](https://mybot.wtf/?style=sila) · [Alloy](https://mybot.wtf/?style=alloy) · [Visor](https://mybot.wtf/?style=visor) · [Baymax](https://mybot.wtf/?style=baymax)
 
 [Flat](https://mybot.wtf/?style=flat) is now a finish of Gloss. Choose it under **Look → Finish**. Old Flat links still work.
 
@@ -36,9 +36,11 @@ Open Baymax directly in [portrait](https://mybot.wtf/?style=baymax) or [full-bod
 
 ## Try an expression
 
-Choose [Alloy](https://mybot.wtf/?style=alloy) in **Look**. Drag to see the narrow faceplate and silver shoulders in profile. Move the light under **Studio light** to catch the blue eyes, or try a wink with **Copy face**. Your People portrait stays intact when you switch back.
+Choose [Sila](https://mybot.wtf/?style=sila) in **Look** to see speech as moving columns of light. Open **Edit** to adjust the chamber, palette, wall waves, floor mirror and spike density.
 
-All nine styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Choose **Bashful**, **Flirty** or **Smitten** for a playful smile. Select [Cry on People](https://mybot.wtf/?style=people&mood=cry) to see tears gather and roll down the cheeks. Automatic mood detection skips these four moods. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** tilts the head and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
+Choose [Alloy](https://mybot.wtf/?style=alloy) in **Edit** under **Look**. Drag to see the narrow faceplate and silver shoulders in profile. Move the light under **Studio light** to catch the blue eyes, or try a wink with **Copy face**. Your People portrait stays intact when you switch back.
+
+All ten styles share the same moods. Open **Emote** and tap **More** if the list is collapsed. Choose **Bashful**, **Flirty** or **Smitten** for a playful smile. Select [Cry on People](https://mybot.wtf/?style=people&mood=cry) to see tears gather and roll down the cheeks. Automatic mood detection skips these four moods. Try **Stern**, **Angry**, **Furious** and **Scream** in order. **Skeptical** tilts the head and **Afraid** opens the eyes. Tap a mood again to clear it. Scream is silent. Speech and camera tracking take priority over its jaw pose.
 
 For the charcoal and pink finish, open **Feelings → Colour → Orb**. The colours stay fixed as you change expressions. **Mood colours** restores the automatic palette. [Old Orb links](https://mybot.wtf/?style=orb) still work.
 

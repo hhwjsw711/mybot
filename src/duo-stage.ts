@@ -3,6 +3,7 @@
 // every style, mood, emote and lip movement arrives here without knowing about it.
 import { GLASS_GAP, place, project, REST_EYE, stage, viewerLook, clamp } from "./duo-math";
 import type { Eye, Frustum, Layout, M4, SceneOut, Stand, V3 } from "./duo-math";
+import { SILA_FLOOR } from "./sila";
 import { unitPx } from "./visi/attention";
 
 export interface Lens { vp: M4; eye: number[]; right: number[]; up: number[] }
@@ -12,6 +13,8 @@ const BUST: Stand = { base: -1.72, height: 2.36, width: 2.1 };
 // Lumi has no body and floats. Baymax is the one figure with feet, so he stands at full height.
 const STANDS: Partial<Record<string, Stand>> = {
   lumi: { base: -1, height: 1.82, width: 1.8 },
+  // Sila brings its own floor, which has to lie exactly on the lower screen.
+  sila: { base: SILA_FLOOR, height: 2.45, width: 2.2 },
   baymax: { base: -6.69, height: 7.5, width: 5.6 },
 };
 
@@ -110,9 +113,11 @@ export class DuoView {
   }
 
   /** `size` is the buffer being drawn into. `visi` is set for the one style that is a flat picture, not a model. */
-  draw(o: { buffer: WebGLFramebuffer | null; w: number; h: number; avatar: Draw; visi?: (w: number, h: number, frame: Float32Array) => void; clear: readonly number[] | null }): void {
+  draw(o: { buffer: WebGLFramebuffer | null; w: number; h: number; avatar: Draw; visi?: (w: number, h: number, frame: Float32Array) => void; clear: readonly number[] | null; room?: boolean }): void {
     const gl = this.gl, s = this.scene!, [near, far] = this.planes(), sx = o.w / this.width, sy = o.h / this.height;
     const size = this.stand.height / 2.36, ground = this.stand.base;
+    // A style with its own room already draws the floor light and the reflection.
+    const hologram = this.hologram && !o.room;
     // The avatar's own origin moves to its spot by sliding the world the other way.
     const lens = (vp: M4, eye: V3): Lens => {
       const at = new Float32Array(vp);
@@ -141,7 +146,7 @@ export class DuoView {
     };
     const floor = s.panes[s.panes.length - 1];
     let mirror: Target | null = null;
-    if (this.hologram) {
+    if (hologram) {
       // The reflection is the avatar seen from under the floor. Flipping it sideways keeps every triangle's winding, so
       // the shaders see an ordinary front face. The flip is undone when it lands on the glass.
       mirror = this.target("mirror", Math.max(2, Math.round(floor.w * sx * .5)), Math.max(2, Math.round(floor.h * sy * .5)));
@@ -163,7 +168,7 @@ export class DuoView {
       gl.viewport(0, y0, w, y1 - y0); gl.scissor(0, y0, w, y1 - y0);
       const { vp, frustum } = project(pane, s.eye, near, far);
       shown.push({ id: pane.id, frustum });
-      if (this.hologram) {
+      if (hologram) {
         const wall = pane.id === "wall", halfW = pane.w * s.unitPerPx / 2;
         const corner: V3 = pane.id === "window" ? [-9 * size, ground, 2 * size] : pane.pa;
         const across: V3 = pane.id === "window" ? [18 * size, 0, 0] : [2 * halfW, 0, 0];

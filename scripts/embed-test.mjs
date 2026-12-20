@@ -18,7 +18,6 @@ async function verify() {
   Object.defineProperty(navigator, "clipboard", {
     configurable: true, value: { writeText: async text => { copied = text; } },
   });
-  byId("guide").open = true;
   const {layer, BGS} = window.broskiBg;
   layer.set(true, BGS.findIndex(b => b.id === "chroma"));
   layer.opts.chroma = {key: 1};
@@ -116,7 +115,7 @@ async function verify() {
 const tab = browser("open", origin.origin + "/?style=people&mood=delighted&bg=off&unrelated=1", "--id");
 try {
   const styles = JSON.parse(browser("eval", tab, "(" + verify.toString() + ")()"));
-  assert.equal(styles.length, 10);
+  assert.equal(styles.length, 11);
   console.log("Editable link, manual copy, view-only embeds passed for " + styles.join(", "));
 } finally {
   browser("close", tab);

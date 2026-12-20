@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- New People portraits start with Mei. Choose Blunt fringe in Hair to use the cut on any portrait.
+
 - Removed Inez and Cora from both Portraits lists. Zuri takes Inez’s spot in the first five.
 
 ### Fixed

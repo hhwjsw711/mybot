@@ -323,8 +323,8 @@ async function suite(phone){
         await check("People",await until("window.__personReal?.ready && vis('personedit') && !vis('person') && broskiPerson.link().includes('#p=')"));
         await check("featured portraits and moods",`(()=>{
           const visible=id=>[...el(id).children].filter(b=>!b.hidden).map(b=>b.textContent).join();
-          return visible('portrait-grid')==='Mina,Darius,Zuri,Vera,Sam' &&
-            ['portrait-grid','portraits'].every(id=>el(id).children.length===20 &&
+          return visible('portrait-grid')==='Mei,Mina,Darius,Zuri,Vera' &&
+            ['portrait-grid','portraits'].every(id=>el(id).children.length===21 &&
               [...el(id).children].every(b=>!['Inez','Cora'].includes(b.textContent))) &&
             visible('feelbtns')==='Calm,Warm,Curious,Delighted,Thinking,Startled,Angry,Bashful';
         })()`);

@@ -476,7 +476,7 @@ function pushOut(p: V3, minLift: number) { const d = [(p[0]-HC[0])/HR[0], (p[1]-
 // (research/astra-hair-notes.md), rewritten here: a scalp flow field, clump guides that strands converge to, a fine dark under-layer, and a
 // head-turn sway spring. All CPU work runs only on rebuild; motion is applied to the guides on the GPU.
 const TIED = ["ponytail", "bun", "lowbun"];
-const LONGS = ["bob", "long", "fringe", "waves", ...TIED, "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
+const LONGS = ["bob", "long", "fringe", "blunt", "waves", ...TIED, "shag", "swept", "cascade", "pixie", "tucked", "lowpony"];
 function flowDir(p: V3, nn: V3, style: string): V3 {
   const x = p[0], y = p[1], z = p[2];
   const tied = TIED.includes(style), long = LONGS.includes(style);
@@ -537,7 +537,7 @@ function makeUnder(style: string, R: () => number) {
 }
 type Under = ReturnType<typeof makeUnder>;
 // The tie and bun stay pinned. Only the loose temple curls can move.
-const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: .085, curly: .12, bob: .85, long: .96, waves: 1, ponytail: 1, bun: .26, fade: 0, coils: .075, shag: .59, swept: .66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .33, fringe: .94 };
+const SWAY_AMT: Record<string, number> = { bald: 0, buzz: 0, short: .085, curly: .12, bob: .85, long: .96, waves: 1, ponytail: 1, bun: .26, fade: 0, coils: .075, shag: .59, swept: .66, cascade: 1, pixie: .24, tucked: .79, lowpony: .87, lowbun: .33, fringe: .94, blunt: .84 };
 const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
@@ -604,7 +604,7 @@ function buildCards(hat: number) {
   const LONG = LONGS.includes(hairStyle);
   const baseStyle = hairStyle === "fade" ? "buzz" : hairStyle === "coils" ? "curly" : hairStyle;
   const clumps = makeClumps(baseStyle, rng(8173)), under = makeUnder(baseStyle, rng(5197));
-  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "fringe" || hairStyle === "swept" || hairStyle === "shag" ||
+  if (hairStyle === "bob" || hairStyle === "waves" || hairStyle === "long" || hairStyle === "fringe" || hairStyle === "blunt" || hairStyle === "swept" || hairStyle === "shag" ||
       hairStyle === "cascade" || hairStyle === "pixie" || hairStyle === "tucked" || hairStyle === "lowpony") {
     looseHair(hairStyle, fpos, R, card);
   } else if (LONG) tiedHair(card, R, ey, clumps, under);
@@ -708,7 +708,7 @@ function buildCards(hat: number) {
     P.cheeks = sgn(p.cheeks); P.ears = sgn(p.ears); P.noseWidth = sgn(p.noseWidth); P.eyeSpacing = sgn(p.eyeSpacing);
     P.eyeRound = p.eyeShape === 0 ? 0.7 : 0; P.eyeAlmond = p.eyeShape === 1 ? 0.8 : 0; P.eyeSoft = p.eyeShape === 2 ? 0.8 : 0;
     // The accessory pass draws hats.
-    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony", "lowbun", "fringe"][p.hair] ?? "short";
+    hairStyle = ["bald", "buzz", "short", "bob", "long", "ponytail", "bun", "curly", "waves", "fade", "coils", "shag", "swept", "cascade", "pixie", "tucked", "lowpony", "lowbun", "fringe", "blunt"][p.hair] ?? "short";
     pos.set(base);
     for (const mm of morphs) { if (EXPR.includes(mm.name)) continue; const w = P[mm.name] ?? 0; if (mm.sign === "+" ? w <= 0 : w >= 0) continue; const a = Math.abs(w) * mm.max / 32767;
       for (let j = 0; j < mm.n; j++) { const v = mm.idx[j] * 3; pos[v] += mm.d[j * 3] * a; pos[v + 1] += mm.d[j * 3 + 1] * a; pos[v + 2] += mm.d[j * 3 + 2] * a; } }
@@ -927,7 +927,7 @@ function buildCards(hat: number) {
     // Each lash follows its own lid during a one-sided squint or wink.
     gl.uniform2f(pHair.u("uSq"), ex2[0]*side2[leftX > 0 ? 2 : 3], ex2[0]*side2[leftX > 0 ? 3 : 2]);
     gl.uniform1f(pHair.u("uLong"), LONGS.includes(hairStyle) ? 1 : 0);
-    gl.uniform1f(pHair.u("uFringe"), hairStyle === "fringe" ? 1 : 0);
+    gl.uniform1f(pHair.u("uFringe"), hairStyle === "fringe" || hairStyle === "blunt" ? 1 : 0);
     gl.uniform1f(pHair.u("uBuzz"), hairStyle === "buzz" || hairStyle === "fade" ? 1 : 0);
     gl.uniform1f(pHair.u("uCurl"), hairStyle === "curly" || hairStyle === "coils" ? 1 : 0);
     const amount = reduceMotion.matches ? 0 : SWAY_AMT[hairStyle];

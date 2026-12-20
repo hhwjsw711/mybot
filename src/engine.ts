@@ -11,7 +11,7 @@ import { PersonRenderer } from "./person-gl";
 import type { RealisticRenderer } from "./person-real";
 import type { FaceWeights } from "./person-gl";
 import type { DuoView } from "./duo-stage";
-import { clampPerson, defaultPerson } from "./person-params";
+import { clampPerson, defaultPerson, startingPerson } from "./person-params";
 import type { PersonParams } from "./person-params";
 // Avatar engine: raw WebGL2, no dependencies. Shapes, colours and gesture clips are ported from
 // github.com/joeblau/broski (Shaders.metal, make-head.swift, PersonaGesture.swift, PersonaEngine.swift).
@@ -1433,7 +1433,7 @@ export class BroskiScene {
     this.syncView();
   }
   // ----- 1.25.0 Person -----
-  private personR: PersonRenderer | null = null; private personP: PersonParams = defaultPerson(); private personDirty = true; private personCoarse = false;
+  private personR: PersonRenderer | null = null; private personP: PersonParams = startingPerson(); private personDirty = true; private personCoarse = false;
   mouthView: MouthView = "front";
   focusId: "full" | "face" | "eyes" | "mouth" = "full";
   private camT = { c: [0, -0.62, 0], t: [0, -0.62, 0] };

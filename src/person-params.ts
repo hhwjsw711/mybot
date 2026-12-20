@@ -6,7 +6,7 @@ export const P_DEFS = [
   ["eyeColor", 9, 0], ["eyeSize", 100, 50], ["eyeSpacing", 100, 50], ["iris", 100, 50], ["eyeShape", 2, 0],
   ["brow", 5, 1], ["browColor", 10, 0], ["browThick", 100, 50], ["browHeight", 100, 50],
   ["noseSize", 100, 45], ["noseWidth", 100, 50], ["mouthWidth", 100, 50], ["lips", 100, 50], ["lipColor", 11, 0],
-  ["hair", 18, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
+  ["hair", 19, 2], ["hairColor", 9, 2], ["highlight", 10, 0],
   ["glasses", 5, 0], ["frame", 7, 0], ["tint", 5, 0],
   ["hat", 4, 0], ["hatColor", 7, 0],
   ["age", 100, 35],
@@ -84,7 +84,7 @@ export const HATC = ["#23314f", "#b83a32", "#d49a2a", "#2f5a3c", "#1c1c1e", "#ee
 export const HATC_NAMES = ["Navy", "Red", "Mustard", "Forest", "Black", "Cream", "Leather", "Sky"];
 export const SHIRT = ["#f1efe9", "#9a9ca1", "#2a2a2d", "#26324f", "#c43d34", "#d6a032", "#3a6b4a", "#79aee0", "#a896d8", "#f08b6e"];
 export const SHIRT_NAMES = ["White", "Grey", "Black", "Navy", "Red", "Mustard", "Forest", "Sky", "Lavender", "Coral"];
-export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part", "Cascade", "Pixie", "Tucked", "Low pony", "Low bun", "Long fringe"];
+export const HAIR_STYLES = ["Bald", "Buzz", "Short", "Bob", "Long", "Ponytail", "Bun", "Curly", "Waves", "Low fade", "Coil fade", "Shag", "Side part", "Cascade", "Pixie", "Tucked", "Low pony", "Low bun", "Long fringe", "Blunt fringe"];
 export const FACIAL_HAIR = ["None", "Mustache", "Trimmed", "Full beard"];
 export const BROW_STYLES = ["Straight", "Arched", "Soft", "Bold", "Angled", "Thin"];
 export const EYE_SHAPES = ["Round", "Almond", "Soft"];
@@ -205,4 +205,16 @@ export const portraits: Record<string, Partial<PersonParams>> = {
     noseWidth: 30, noseSize: 29, bridge: 39, mouthWidth: 47, lips: 19, lipColor: 11, lipCoverage: 62,
     upperLip: 31, lowerLip: 45, cupidBow: 64, lipGloss: 86, mouthCorners: 82, shirt: 0,
   },
+  Mei: {
+    age: 30, skin: 2, under: 58, blush: 40, complexion: 32, stylize: 27,
+    hair: 19, hairColor: 0, width: 52, length: 52, jaw: 33, jawAngle: 38, chin: 42, cheeks: 60,
+    brow: 1, browThick: 52, browHeight: 42, eyeSize: 31, eyeShape: 1, iris: 44, eyeColor: 0, liner: 55,
+    noseWidth: 41, noseSize: 41, bridge: 36, mouthWidth: 42, lips: 34, lipColor: 10, lipCoverage: 46,
+    upperLip: 42, lowerLip: 55, cupidBow: 56, lipGloss: 26, mouthCorners: 46, shirt: 4,
+  },
 };
+
+// Keep link decoding and other presets independent of the opening portrait.
+export function startingPerson(): PersonParams {
+  return { ...defaultPerson(), ...portraits.Mei };
+}

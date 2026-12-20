@@ -76,7 +76,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   let fromLink = false;
   let cur: PersonParams = (() => {
     const m = location.hash.match(/(?:^#|&)p=([A-Za-z0-9_-]+)/); if (m) { const d = P.decodePerson(m[1]); if (d) { fromLink = true; return d; } }
-    const s = ls.get(K_CUR); const d = s ? P.decodePerson(s) : null; return d ?? P.defaultPerson();
+    const s = ls.get(K_CUR); const d = s ? P.decodePerson(s) : null; return d ?? P.startingPerson();
   })();
   scene.setPerson(cur);
   let undo: PersonParams | null = null;
@@ -137,7 +137,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   });
   // Both pickers share a preset, an undo point and the sprite coordinates.
   const library = document.getElementById("portrait-grid")!;
-  const featured = ["Mina", "Darius", "Zuri", "Vera", "Sam"];
+  const featured = ["Mei", "Mina", "Darius", "Zuri", "Vera"];
   const rank = (name: string) => featured.includes(name) ? featured.indexOf(name) : featured.length;
   const tiles = [...buttons].sort((a,b) => rank(a.name) - rank(b.name)).map(item => item.tile);
   library.style.setProperty("--portrait-rows", String(sheets));
@@ -309,7 +309,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
           renderSlots();
           if (c.k === "enamel" && cur.smile !== 0) scene.previewSmile();
         });
-        inp.addEventListener("dblclick", () => { const d = P.defaultPerson()[c.k]; inp.value = String(d); apply({ ...cur, [c.k]: d }, c.k, false); show(); renderSlots(); });
+        inp.addEventListener("dblclick", () => { const d = P.startingPerson()[c.k]; inp.value = String(d); apply({ ...cur, [c.k]: d }, c.k, false); show(); renderSlots(); });
         row.appendChild(inp);
         if (c.ends) { const e = document.createElement("div"); e.className = "pc-ends"; e.innerHTML = "<span>" + c.ends[0] + "</span><span>" + c.ends[1] + "</span>"; row.appendChild(e); }
       } else if (c.t === "swatch") {
@@ -414,7 +414,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     if (act === "random") { undo = { ...cur }; apply(P.randomPerson(), null, false); ($<HTMLButtonElement>('[data-act="undo"]')).hidden = false; syncAll(); }
     else if (act === "undo" && undo) { apply(undo, null, false); undo = null; b.hidden = true; syncAll(); }
     else if (act === "reset") {
-      if (b.classList.contains("armed")) { clearTimeout(resetArm); b.classList.remove("armed"); b.textContent = "Reset"; undo = { ...cur }; apply(P.defaultPerson(), null, false); ($<HTMLButtonElement>('[data-act="undo"]')).hidden = false; syncAll(); toast("Person reset"); }
+      if (b.classList.contains("armed")) { clearTimeout(resetArm); b.classList.remove("armed"); b.textContent = "Reset"; undo = { ...cur }; apply(P.startingPerson(), null, false); ($<HTMLButtonElement>('[data-act="undo"]')).hidden = false; syncAll(); toast("Person reset"); }
       else { b.classList.add("armed"); b.textContent = "Tap again"; resetArm = window.setTimeout(() => { b.classList.remove("armed"); b.textContent = "Reset"; }, 2600); }
     }
     else if (act === "share") share();

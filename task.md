@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 07:50 UTC Added [Mei](prds/people-mei.md) as the starting People portrait and built Blunt fringe.
 - [x] 2026-12-20 07:34 UTC Fixed [late voice playback](prds/voice-interruptions.md) and measured device speech dispatch in Chrome.
 - [x] 2026-12-20 07:31 UTC Removed Inez and Cora from both People pickers and featured Zuri.
 - [x] 2026-12-20 02:59 UTC Published the [call avatar preview](prds/call-avatar-preview.md) in release 63957149. Verified all nine previews on both domains and joined a live Duo invite with Lumi after checking a standard invite. Both peers disconnected cleanly. Camera and microphone access were blocked.

@@ -1,6 +1,6 @@
 # Avatar
 
-[![Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits.](public/og.png)](https://mybot.wtf/)
+Start with [People](https://mybot.wtf/?style=people) to edit one of 21 portraits. New visitors start with Mei. Choose **Reset** twice to return to her look. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
 [Avatar](https://mybot.wtf/) is a 3D avatar playground for desktop and mobile browsers. Pick one of nine styles, mirror your expressions with **Copy face**, or use **Emote** to try 19 moods without a camera.
 

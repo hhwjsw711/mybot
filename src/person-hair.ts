@@ -3,7 +3,7 @@
 type Point = number[];
 export type HairCard = (points: Point[], sides: Point[], widths: number[], seed: number, layer: number) => void;
 type PortraitCut = "cascade" | "pixie" | "tucked" | "lowpony";
-type Cut = "bob" | "fringe" | "long" | "waves" | "shag" | "swept" | PortraitCut;
+type Cut = "bob" | "blunt" | "fringe" | "long" | "waves" | "shag" | "swept" | PortraitCut;
 const { sin, cos, PI } = Math;
 function ease(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -70,7 +70,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
       shapeBob(path, layer, angle, phase, pair, fringe);
       if (fringe) width *= layer > .6 ? .76 : 1.03;
     }
-    const bangs = layer === 1.43; // Separate from the short translucent hairline fibres.
+    const bangs = layer === 1.43 || (cut === "blunt" && fringe && layer === 0); // Separate from the short translucent hairline fibres.
     const drift = random()*2*PI, wisp = width < 2;
     const steps = exposed ? 6 : wave && !fringe ? 4 : 3;
     const points = spline(path, steps, .36*sin(drift));
@@ -93,7 +93,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
       p[0] = (p[0] + (curl + bend)*cos(angle) + depth*sin(angle)) * sx;
       p[1] *= sy;
       p[2] = (p[2] - (curl + bend)*sin(angle) + depth*cos(angle)) * sz;
-      const taper = ease(bangs ? .58 : fringe ? .39 : (bob ? .71 : .76)-.07*layer+.04*sin(drift),1,t);
+      const taper = ease(bangs && cut === "blunt" ? .91 : bangs ? .58 : fringe ? .39 : (bob ? .71 : .76)-.07*layer+.04*sin(drift),1,t);
       widths.push(width * .001 * (.61 + .39 * ease(0,.27,t)) * (1 - taper*(fringe || layer > .6 ? .94 : .73)));
     }
     // On the tucked side of the long fringe, part the locks by their
@@ -171,9 +171,26 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
 
   // The roots meet along a slightly irregular part. Sweep the wisps in
   // small bunches, with uneven gaps and longer sides outside the eyes.
-  const parted = cut === "fringe";
+  const parted = cut === "fringe" || cut === "blunt";
   const partX = (z: number) => -6 + .035*z + .82*sin(z*.12);
-  if (parted) {
+  if (cut === "blunt") {
+    // Overlap the roots across the part. Small groups share a cut line
+    // just above the brows, with longer pieces beside the temples.
+    for (let g = -24; g <= 24; g++) {
+      const f = g / 24, edge = ease(.78, 1, Math.abs(f));
+      const tip = 37 + 2*sin(g*1.2) + 3*jitter() - 15*edge;
+      for (let i = 0; i < 6; i++) {
+        const x = 62*f + 3*jitter(), z = 109 - 22*f*f + 3*jitter();
+        const lift = 3*jitter(), bend = 1.8*sin(g*.72);
+        ribbon([
+          [x*.19,150+lift,24], [x*.39,143+lift,64],
+          [x*.67,122+lift,z-14], [x*.87+bend,98,z-1],
+          [x*.96+bend,71,z+3], [x,45-8*edge,z+3],
+          [x+bend,tip+4*jitter(),z+1],
+        ], i < 3 ? 5.2 : .65, i < 3 ? 0 : 1.43, f*.6, g, i, true);
+      }
+    }
+  } else if (parted) {
     for (const side of [-1, 1]) for (let g = 0; g < 14; g++) {
       const f = (g + .5 + .78*jitter()) / 14;
       const sweep = ease(.76, 1, f);

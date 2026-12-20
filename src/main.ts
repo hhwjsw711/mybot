@@ -1,3 +1,4 @@
+import { initMemory } from "./memory";
 import { compactPicker } from "./inspector";
 import { initStudio } from "./studio";
 import { initClips } from "./clips";
@@ -748,6 +749,8 @@ initTooltips();
 // 1.25.0 Person creator
 const personEditor = initPerson(scene);
 const studio = initStudio(scene, personEditor);
+initMemory(chooseStyle);
+$("open-agents").onclick = () => location.assign("/agents.html");
 $("allbtn").addEventListener("click", () => { if (!$("allfaces").hidden) syncWheel(); });
 initPanelAvailability(scene);
 initMaterials(scene);

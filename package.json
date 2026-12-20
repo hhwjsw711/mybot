@@ -16,8 +16,10 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
+    "@convex-dev/mcp": "0.1.0",
     "@convex-dev/static-hosting": "^0.2.2",
     "@ricky0123/vad-web": "0.0.31",
+    "@waynesutton/convex-supermemory": "0.2.1",
     "convex": "^1.51.1",
     "onnxruntime-web": "1.22.0"
   }

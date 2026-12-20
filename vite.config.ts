@@ -33,7 +33,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     target: "es2020",
-    rollupOptions: { input: ["index.html", "embed.html"] },
+    rollupOptions: { input: ["index.html", "embed.html", "agents.html"] },
   },
   server: {
     proxy: site ? {
@@ -42,7 +42,13 @@ export default defineConfig({
         changeOrigin: true,
         secure: true,
         configure: (proxy) => {
-          proxy.on("proxyReq", (req) => {
+          proxy.on("proxyReq", (req, incoming) => {
+            // A foreign page must never borrow a guest cookie through the dev proxy.
+            const origin = incoming.headers.origin;
+            if (origin && origin !== "http://" + incoming.headers.host && origin !== "https://" + incoming.headers.host) {
+              req.removeHeader("cookie");
+              return;
+            }
             req.setHeader("origin", new URL(site).origin);
             req.removeHeader("referer");
           });

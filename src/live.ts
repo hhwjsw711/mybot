@@ -1112,6 +1112,11 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   // ---------------- the brain (1.25.6): POST /api/chat -> Convex AI Gateway (a cheap Gemini model); the built-in responder answers when it is unavailable ----------------
   const hist: { role: "user" | "assistant"; text: string }[] = [];   // this Chat session's turns, newest last (the last 6 go to the model)
+  // A changed or erased fact must not survive in the next request's turn history.
+  window.addEventListener("avatar:memory-change", () => {
+    hist.length = 0;
+    if (earOn) stopEar();
+  });
   let chatCoolUntil = 0, replySource = "none";
   interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null; sources: ReplySource[] }
   const FEEL_IDS = FEELINGS.filter(f => !f.manualOnly).map((f) => f.id as string);

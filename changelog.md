@@ -6,6 +6,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- [Guest memory](prds/avatar-memory.md) keeps editable facts across Talk and Type, with per-agent preferences, export and erasure.
+- [Agent Rooms](prds/agent-rooms.md) pairs a guest via official Convex MCP or a house agent. Hosts can take questions, interrupt and end the conversation.
+
 - Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
 
 ### Changed

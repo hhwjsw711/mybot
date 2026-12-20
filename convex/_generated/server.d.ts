@@ -31,6 +31,8 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly ALLOWED_ORIGINS: string | undefined;
+  readonly AVATAR_ORIGIN: string | undefined;
+  readonly SUPERMEMORY_API_KEY: string | undefined;
   readonly TURN_API_TOKEN: string | undefined;
   readonly TURN_KEY_ID: string | undefined;
   readonly WEB_SEARCH_DAILY_CENTS: string | undefined;

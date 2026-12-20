@@ -1,5 +1,13 @@
 # files.md
 
+## Memory and Agent Rooms
+
+- [The PRD](prds/avatar-memory.md) covers the guest session, saved facts and the public stage. [Room notes](prds/agent-rooms.md) cover pairing and host controls.
+- `convex/guest.ts`, `memory.ts` and `memoryHttp.ts` issue sessions and check private ownership. `semantic.ts` syncs opt-in facts. `extensions.ts` defines the integration types.
+- `convex/agentMcp.ts`, `rooms.ts` and `roomHttp.ts` handle public turns, agent grants and audience suggestions. `crons.ts` cleans up expired data.
+- `src/memory.ts` and `src/memory.css` add guest controls. `agents.html` loads `src/rooms.ts` and `src/rooms.css`. The browser and backend share types in `shared/`.
+- `scripts/memory-test.mjs` and `scripts/agent-room-test.mjs` check two guests, room controls and MCP on loopback Convex.
+
 ## Sila
 
 - [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. The sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.

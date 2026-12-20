@@ -36,7 +36,7 @@ Compared the new build with unchanged `8bb6bb1` on two local Vite servers, using
 - `scripts/people-outline-test.mjs` measured 45 poses and 21,150 outline samples with no movement between builds. Its final assertion expects a beard change from an earlier release, so the script exits with an error on unchanged code too.
 - Frame cost on the Mac, measured in alternating bursts at 2200 px: 9% to 15% more at 16×, 1% more at 6× and no measurable change at 1×.
 - Two views captured at 2560 px, the density of a phone at full zoom, showed no artifacts.
-- `scripts/zoom-test.mjs` stops at "390 / person / 4x pinch without orbit" on both the new build and unchanged `8bb6bb1`. Not investigated here.
+- `scripts/zoom-test.mjs` stopped at "390 / person / 4x pinch without orbit" on both the new build and unchanged `8bb6bb1`. The zoom was correct. The test read the camera after a fixed delay, and slow People frames left it still moving. The test now waits for the camera to settle and passes on both.
 - A physical iPhone remains untested.
 
 The matched pairs are in `../broski-3d-site-shots/2026-12-19-hair-closeup/` relative to the project root.

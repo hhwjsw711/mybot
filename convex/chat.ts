@@ -6,7 +6,7 @@ import { dailyBudget, webReserve } from "./search";
 export const CHAT_LIMITS = {
   perMinute: 12,         // requests per client per minute
   clientDay: 300,        // requests per client per rolling 24 hours
-  globalDay: 3000,       // requests for the whole site per UTC day
+  globalDay: 12000,      // requests for the whole site per UTC day (was 3000; house rooms share it and use 30 to 60 each)
   maxTurns: 6,           // how many recent turns the model sees
   maxChars: 300,         // longest single turn
   maxTokens: 150,        // longest model answer (about 1 to 2 sentences, plus the 1.25.13 pad numbers)

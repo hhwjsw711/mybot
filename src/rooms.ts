@@ -175,12 +175,17 @@ function show(r: Stage) {
   el("queue").hidden = scriptedEnd;
 }
 let nextAt = 0;
-function poll(ms = 850) {
+// Watchers never drive a turn and each line stays up for at least 3.8 seconds,
+// so they can check far less often than the host. Every check is a billed call.
+const wait = () => room && !room.host ? (document.hidden ? 8000 : 2500) : 850;
+let reading = false;
+function poll(ms = wait()) {
   clearTimeout(timer);
   timer = window.setTimeout(refresh, ms);
 }
 async function refresh() {
   const version = generation;
+  reading = true;
   try {
     const current = await api<Stage | null>("read");
     if (version !== generation) return;
@@ -198,8 +203,13 @@ async function refresh() {
       finally { clearTimeout(timeout); busy = false; stepRequest = null; }
     }
   } catch (e) { if (version === generation) failure(e); }
+  finally { reading = false; }
   if (version === generation) poll();
 }
+// Catch a returning watcher up at once instead of after the slow hidden interval.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && room && !room.host && !reading) poll(0);
+});
 async function control(op: "pause" | "resume" | "jump" | "end" | "dismiss", text = "") {
   if (!room?.host) return;
   if (op !== "dismiss") {

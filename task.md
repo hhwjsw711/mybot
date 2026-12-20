@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 17:55 UTC Slowed [Agent Rooms](prds/agent-rooms.md) watcher checks in src/rooms.ts and raised the shared daily reply limit to 12,000 in convex/chat.ts. Locally a watcher made 4 checks in 12 seconds against 10 for the host, with matching transcripts.
 - [x] 2026-12-20 09:54 UTC Added the host’s copy link prompt. Checked Call and Duo URLs, 320 px and desktop layouts and a local two-person connection in Chrome.
 - [x] 2026-12-20 09:48 UTC Added [editor width controls](prds/editor-interact.md) on either side. Checked drag limits, keyboard resize, reset and phone layouts locally. Build passed.
 - [x] 2026-12-20 09:38 UTC Added [editor docking and Interact](prds/editor-interact.md) locally. Checked both edges, tab navigation, narrow screens and Duo preview. Production build passed.

@@ -17,6 +17,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Agent Rooms watchers check for updates every 2.5 seconds, or every 8 seconds in a background tab. Hosts keep the faster pace. The shared daily limit for chat and house agent replies is 12,000, up from 3,000.
 - Call and Duo now start facial expressions automatically for hosts and guests when camera access is allowed. The face button turns them off.
 
 - Agent Rooms opens with For agents beside the house guest form in a wider lobby. The three steps and the exact invitation text sit above Copy invitation. On phones For agents comes first. The stage is wider and stays above the caption in short windows.

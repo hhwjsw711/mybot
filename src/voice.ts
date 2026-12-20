@@ -37,6 +37,7 @@ export class Voice {
   /** 1.25.1: the silent unlock clip is still starting (unlocking) or a reply is being prepared or played (busy). */
   private unlocking: Promise<void> | null = null; private unlockTok = 0; private busy = false;
   private url = "";
+  private playbackId = 0;
   private done: ((r: "done" | "stopped") => void) | null = null;
   private cooldownUntil = 0; private why = "";
   private changeCbs: (() => void)[] = [];
@@ -78,10 +79,12 @@ export class Voice {
     return cues?.length ? cues : estimateCues(text, duration);
   }
   /** Ask /api/tts for the audio. Returns null (and starts a short cooldown) when it fails or a limit is hit. */
-  async fetchAudio(text: string): Promise<ArrayBuffer | null> {
-    if (!this.wants()) return null;
+  async fetchAudio(text: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+    if (signal?.aborted || !this.wants()) return null;
     const t0 = performance.now(); this.timings = {};
     const ctl = new AbortController(); const timer = window.setTimeout(() => ctl.abort(), 12000);   // 1.25.11: the server tries v4 Turbo (6 s) then Flash (4 s)
+    const cancel = () => ctl.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
     this.calls++;
     try {
       const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ text }), signal: ctl.signal });
@@ -101,6 +104,7 @@ export class Voice {
       }
       let err = ""; let retry = 0;
       try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
+      if (signal?.aborted) return null;
       if (res.status === 429) {
         if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment, so Avatar uses the device voice.");
         else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today, so Avatar uses the device voice.");
@@ -109,7 +113,7 @@ export class Voice {
       return null;
     } catch {
       return null;
-    } finally { clearTimeout(timer); }
+    } finally { signal?.removeEventListener("abort", cancel); clearTimeout(timer); }
   }
 
   /** Loudness per 20 ms step, scaled so this clip's loud parts reach 1. Null when the browser can't decode it here. */
@@ -134,12 +138,17 @@ export class Voice {
   async play(data: ArrayBuffer, setLevel: (src: (() => number) | null) => void, onStart?: () => void): Promise<"done" | "stopped" | null> {
     if (!this.el) this.unlock();
     const el = this.el; if (!el) return null;
+    // Stop can arrive while decoding or waiting for the iOS unlock clip.
+    const id = ++this.playbackId;
     this.busy = true; this.unlockTok++;      // 1.25.1: from here the silent unlock may not touch the element any more
     const t0 = performance.now();
     const env = await this.envelope(data);
+    if (id !== this.playbackId) return "stopped";
     this.timings.decode = Math.round(performance.now() - t0);
     if (this.unlocking) await Promise.race([this.unlocking, new Promise((r) => window.setTimeout(r, 600))]);   // let the unlock clip settle first
+    if (id !== this.playbackId) return "stopped";
     this.stop();
+    this.busy = true;
     if (this.url) URL.revokeObjectURL(this.url);
     const head = new Uint8Array(data, 0, Math.min(4, data.byteLength)); const wav = head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46;   // "RIFF"
     this.url = URL.createObjectURL(new Blob([data], { type: wav ? "audio/wav" : "audio/mpeg" }));
@@ -204,7 +213,7 @@ export class Voice {
   }
   pause(): void { this.ctl?.pause(); }
   resume(): void { this.ctl?.resume(); }
-  stop(): void { const d = this.done; if (d) d("stopped"); else if (this.el && !this.el.paused) { try { this.el.pause(); } catch { /* ok */ } } }
+  stop(): void { this.playbackId++; this.busy = false; const d = this.done; if (d) d("stopped"); else if (this.el && !this.el.paused) { try { this.el.pause(); } catch { /* ok */ } } }
   noteDevice(): void { this.last = "device"; this.changed(); }
   state(): VoiceState { return { mode: this.mode, last: this.last, cooldownMs: Math.max(0, this.cooldownUntil - Date.now()), why: this.why, ctx: this.el ? (this.unlocked ? "running" : "locked") : "none", level: +this.level.toFixed(3), calls: this.calls, playing: this.playing, timings: { ...this.timings } }; }
 }

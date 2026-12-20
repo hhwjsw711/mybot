@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 07:34 UTC Fixed [late voice playback](prds/voice-interruptions.md) and measured device speech dispatch in Chrome.
 - [x] 2026-12-20 02:59 UTC Published the [call avatar preview](prds/call-avatar-preview.md) in release 63957149. Verified all nine previews on both domains and joined a live Duo invite with Lumi after checking a standard invite. Both peers disconnected cleanly. Camera and microphone access were blocked.
 - [x] 2026-12-20 02:52 UTC Built the [call avatar preview](prds/call-avatar-preview.md) locally. BrowserBear verified nine distinct thumbnails, four layouts, mode switching, cancel, room code entry and a simulated join request with the selected avatar.
 - [x] 2026-12-20 02:36 UTC Added [Duo placement](prds/duo-view.md) locally. Chrome passed seven groups, including measured vertical travel, shared framing, reset, simulated tracking and all nine styles. All 405 geometry cases passed. Physical alignment remains unverified.

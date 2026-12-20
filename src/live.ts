@@ -433,6 +433,12 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   // A touch grants user activation on release. Never move this start to a timer.
   let pttDownRefused = false, startOnRelease = false;
   let turn = 0;                       // bumped by Stop or the ear, so a reply that is still loading never speaks
+  let replyRequest = new AbortController();
+  function nextTurn(): number {
+    replyRequest.abort();
+    replyRequest = new AbortController();
+    return ++turn;
+  }
   let endTimer = 0, lastInterim = "";
   const ENDPOINT_MS = 1300;           // 1.25.11: this long without new words = you finished (850 ms cut people off mid-sentence; iOS often never sends a final result)
   const FINAL_GRACE_MS = 600;         // 1.25.11: after a final result, wait this long for more words before answering (Chrome finalises each phrase)
@@ -613,7 +619,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     failCount = 0; deniedCount = 0; deadRecycles = 0; startFails = 0; quickEnds = 0; audioWaits = 0; pttRestarts = 0;
     if (speaking || phase === "thinking" || voice.playing || (synth && (synth.speaking || synth.pending))) {
       pending?.abort(); pending = null;
-    turn++; voice.stop(); devStop(); if (synth) { try { synth.cancel(); } catch { /* ignore */ } } scene.setVoiceSource(null); speaking = false; replyBusy = false; setEarUi();
+    nextTurn(); voice.stop(); devStop(); if (synth) { try { synth.cancel(); } catch { /* ignore */ } } scene.setVoiceSource(null); speaking = false; replyBusy = false; setEarUi();
     }
     // Aborting a live mic on press loses the first words and can block the next start.
     const reuse = phase === "listening" && rec && recRunning && !lastRecErr;
@@ -1003,7 +1009,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     // Only a restart in this chat may count as a refused automatic restart.
     pttDownRefused = false; turnsDone = failCount = deadRecycles = startFails = quickEnds = 0;
     lastReply = lastYou = "";
-    earOn = true; turn++; heard = false; setPhase("listening", "chat on"); setEarUi();
+    earOn = true; nextTurn(); heard = false; setPhase("listening", "chat on"); setEarUi();
     if (!SR) { openTextBox(isIOS ? "Voice needs Siri and microphone access. Type here instead." : "Voice input isn't available in this browser. Type to Avatar here."); setState("listening"); return; }
     if (browserMicOnly) caption("Hands-free audio is unavailable here. Use the browser mic or type.", "info", 4800);
     if (hold) return;
@@ -1014,7 +1020,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   function stopEar(): void {
     releaseMic();
     hist.length = 0; pttReset();
-    earOn = false; turn++; pauseRec(); devStop(); voice.stop(); scene.setVoiceSource(null); if (synth) synth.cancel(); speaking = false; replyBusy = false; lastInterim = "";
+    earOn = false; nextTurn(); pauseRec(); devStop(); voice.stop(); scene.setVoiceSource(null); if (synth) synth.cancel(); speaking = false; replyBusy = false; lastInterim = "";
     setPhase("off", "chat off"); setEarUi(); setAudioSession("auto"); stateHold = 0; scene.setEyesClosed(false); scene.holdLook(null);
     releaseState(); setSay(false); bar.hidden = true; hideCaption();
   }
@@ -1024,7 +1030,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     setSources();
     pending?.abort(); pending = null;
     if (speaking) stamp("replyDone");
-    turn++; voice.stop(); devStop(); if (synth) synth.cancel(); scene.setVoiceSource(null);
+    nextTurn(); voice.stop(); devStop(); if (synth) synth.cancel(); scene.setVoiceSource(null);
     speaking = false; replyBusy = false; setEarUi();
     if (earOn) backToListening(0, gesture); else { setPhase("off"); releaseState(); hideCaption(); }
   }
@@ -1036,7 +1042,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   registerMode("copyface", { label: "Copy face", isOn: () => camState !== "off", off: () => stopCamera() });
   registerMode("listen", { label: "Chat", isOn: () => earOn, off: () => stopEar() });
   stopBtn?.addEventListener("click", () => { voice.unlock(); primeSynth(); stopSpeaking(true); });
-  say.addEventListener("submit", (e) => { e.preventDefault(); voice.unlock(); primeSynth(); const t = sayIn.value.trim(); if (!t) return; sayIn.value = ""; lastYou = t; pending?.abort(); pending = null; micStatus = ""; if (!earOn) { claimMode("listen"); earOn = true; setEarUi(); } if (speaking || phase === "thinking") { turn++; voice.stop(); devStop(); speaking = false; } setPhase("thinking"); void respond(t); });
+  say.addEventListener("submit", (e) => { e.preventDefault(); voice.unlock(); primeSynth(); const t = sayIn.value.trim(); if (!t) return; sayIn.value = ""; lastYou = t; pending?.abort(); pending = null; micStatus = ""; if (!earOn) { claimMode("listen"); earOn = true; setEarUi(); } if (speaking || phase === "thinking") { nextTurn(); voice.stop(); devStop(); speaking = false; } setPhase("thinking"); void respond(t); });
   $("sayclose").addEventListener("click", () => closeTextBox());
 
   const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -1113,7 +1119,10 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (performance.now() < chatCoolUntil) return null;
     // 1.25.11: 12 s (the server gives the gateway 9 s). A slow or failed call only makes THIS turn local; the next turn asks the model again.
     // Only a rate limit (429, for its retryAfter) or the kill switch (503, one minute) pauses the model for later turns.
-    const ctl = new AbortController(); const timer = window.setTimeout(() => ctl.abort(), 12000);
+    const signal = replyRequest.signal; const ctl = new AbortController();
+    const cancel = () => ctl.abort();
+    signal.addEventListener("abort", cancel, { once: true });
+    const timer = window.setTimeout(() => ctl.abort(), 12000);
     const messages = [...hist.slice(-5), { role: "user" as const, text: text.slice(0, 300) }].map((m) => ({ role: m.role, text: m.text.slice(0, 300) }));
     try {
       // 1.25.13: with Copy face on, a few words about the user's expression ride along (never video, landmarks or numbers from the camera)
@@ -1122,6 +1131,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body, signal: ctl.signal });
       if (!res.ok) {
         let retry = 0; try { retry = ((await res.json()) as { retryAfter?: number }).retryAfter ?? 0; } catch { /* not json */ }
+        if (signal.aborted) return null;
         if (res.status === 429) chatCoolUntil = performance.now() + Math.min(60, Math.max(5, retry)) * 1000;
         else if (res.status === 503) chatCoolUntil = performance.now() + 60000;
         else if (res.status === 403) chatCoolUntil = performance.now() + 300000;
@@ -1136,12 +1146,11 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const pad: Pad | null = pv ? { p: Math.max(-1, Math.min(1, pv[0])), a: Math.max(-1, Math.min(1, pv[1])), d: Math.max(-1, Math.min(1, pv[2])) } : null;
       if (!feeling && pad) feeling = nearestFeeling(pad);
       return { reply: j.reply.trim().slice(0, 300), feeling, gesture: typeof j.gesture === "string" ? (j.gesture as GestureId) : null, pad, sources: replySources(j.sources) };
-    } catch { logV("model " + (ctl.signal.aborted ? "timed out" : "network error")); return null; }
-    finally { clearTimeout(timer); }
+    } catch { if (signal.aborted) return null; logV("model " + (ctl.signal.aborted ? "timed out" : "network error")); return null; }
+    finally { signal.removeEventListener("abort", cancel); clearTimeout(timer); }
   }
-  const wait = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
   async function respond(text: string): Promise<void> {
-    const my = ++turn;
+    const my = nextTurn();
     replyBusy = true; stamp("respond");
     setPhase("thinking"); setEarUi();
     lastYou = text; caption(text, "you");
@@ -1174,16 +1183,13 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       hist.push({ role: "user", text: said }); hist.push({ role: "assistant", text: reply }); if (hist.length > 12) hist.splice(0, hist.length - 12);
     }
     lastReply = reply;
-    const pre = voice.wants() ? voice.fetchAudio(reply.slice(0, 300)) : null;   // start the audio request while Broski "thinks"
-    // 1.19.1: a short beat so the thinking face reads; the voice starts as soon as its audio is ready (no fixed 0.65 to 1.5 s wait).
-    if (!pre) await wait(ack ? 90 : 150);
     if (!earOn || my !== turn) { if (my === turn) replyBusy = false; return; }
     if (!ack) {
       const rm = analyze(reply); const it = intent as { feeling: FeelingId; gesture: GestureId | null } | null;
       const f = it ? it.feeling : rm.axis !== "neutral" ? rm.feeling : heardMood.feeling;
       scene.setFeeling(f); const g = it ? it.gesture : rm.gesture; if (g) scene.perform(g);
     }
-    await speak(reply, pre, my, capText, brain?.sources);
+    await speak(reply, my, capText, brain?.sources);
     if (my !== turn) return;            // stopped or replaced while speaking
     endReveal();
     replyBusy = false; domCur = null;
@@ -1193,7 +1199,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   /** Speak with ElevenLabs when it is on and works; otherwise (or on any failure) use the browser's own voice.
    *  Broski stays in "thinking" until sound really starts; only then the caption, the speaking state and the mouth begin together. */
-  async function speak(text: string, pre?: Promise<ArrayBuffer | null> | null, my = turn, capText?: string, sources?: ReplySource[]): Promise<void> {
+  async function speak(text: string, my = turn, capText?: string, sources?: ReplySource[]): Promise<void> {
     speaking = true; pauseRec(); setEarUi(); setState("thinking"); if (phase !== "off") setPhase("thinking"); else if (stopBtn) stopBtn.hidden = false;
     const stale = (): boolean => my !== turn;
     const onStart = (): void => {
@@ -1204,8 +1210,8 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       setSources(sources);
       startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi();
     };
-    if (pre || voice.wants()) {
-      const data = await (pre ?? voice.fetchAudio(text.slice(0, 300)));
+    if (voice.wants()) {
+      const data = await voice.fetchAudio(text.slice(0, 300), replyRequest.signal);
       logV("TTS " + (voice.timings.fetch ?? 0) + " ms");
       if (stale()) return;
       if (data && voice.mode === "eleven") {

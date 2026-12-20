@@ -1,5 +1,9 @@
 # files.md
 
+## Voice interruptions
+
+- [Voice tests](scripts/voice-interruptions.mjs) cover cancellation in src/live.ts and src/voice.ts. See [measurements](prds/voice-interruptions.md).
+
 ## Call preview
 
 - [Call avatar preview](prds/call-avatar-preview.md) covers invite links and room codes. The card in index.html and src/studio.css uses src/call.ts to copy live frames from src/engine.ts. Run scripts/call-preview-test.mjs against a local preview to check the picker and join request.

@@ -1,4 +1,4 @@
-import { aboutDocs, aboutHtml } from "./scripts/about-docs";
+import { aboutDocs } from "./scripts/about-docs";
 import { defineConfig, loadEnv } from "vite";
 import { copyFileSync, mkdirSync } from "node:fs";
 
@@ -15,13 +15,10 @@ const cloud = process.env.VITE_CONVEX_URL?.replace(/\/$/, "");
 const origin = cloud && cloud !== PROD_CLOUD && /^https:\/\/[a-z0-9-]+\.convex\.cloud$/.test(cloud)
   ? cloud.replace(/\.cloud$/, ".site") : SITE_ORIGIN;
 
-// The About modal (<!--ABOUT-->) carries the one list of credits and sources (<!--SOURCES-->).
+// A clone serves its own address in the page's canonical and preview links.
 const sources = () => ({
-  name: "inject-sources",
-  transformIndexHtml: (html: string) => {
-    const page = html.replace("<!--ABOUT-->", aboutHtml);
-    return page.replaceAll(SITE_ORIGIN, origin);
-  },
+  name: "site-origin",
+  transformIndexHtml: (html: string) => html.replaceAll(SITE_ORIGIN, origin),
 });
 
 // A clone without its own Convex deployment must never spend the original site's quota.

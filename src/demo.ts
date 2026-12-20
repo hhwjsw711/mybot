@@ -255,7 +255,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
   // capture phase and first: an open tooltip would otherwise swallow the first Esc
   window.addEventListener("keydown", (e) => { if (running && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end("stop"); } }, true);
   document.addEventListener("visibilitychange", () => { if (running && document.visibilityState === "hidden") setPaused(true); });
-  // Reset, Settings and About are not modes, so they stop the demo directly (the modes stop it through claimMode).
+  // Reset, Settings and Docs are not modes, so they stop the demo directly (the modes stop it through claimMode).
   for (const id of ["resetbtn", "gear", "info"]) {
     document.getElementById(id)?.addEventListener("click", () => { if (!running) return; end("stop"); }, true);
   }

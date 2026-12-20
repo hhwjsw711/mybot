@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- The guide has its own pages: /docs.html and six more under /docs/. See [docs pages](prds/docs-pages.md). Each one has a page menu, previous and next links and a Back link to the look you left. They work on phones.
+- A Layers page walks through Material breakdown with nine screenshots.
+- Copy look link and Copy embed code are in Edit → Settings → Share.
+
 - Hosts see a share icon and “Copy call link to share” above the call controls until a friend joins.
 
 - Drag the editor header to either edge or click its arrows. Drag the inside edge to resize the editor. Double-click to reset its width. Edit → Interact now holds Call room and Duo view.
@@ -16,6 +20,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
 
 ### Changed
+
+- The info button, the book icon in Edit and Docs under More open the docs pages. The About modal is gone. During a call or chat they open in a new tab. Old links such as /#about, /#credits and /#costs forward to the matching page.
 
 - Agent Rooms watchers check for updates every 2.5 seconds, or every 8 seconds in a background tab. Hosts keep the faster pace. The shared daily limit for chat and house agent replies is 12,000, up from 3,000.
 - Call and Duo now start facial expressions automatically for hosts and guests when camera access is allowed. The face button turns them off.

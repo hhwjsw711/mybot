@@ -68,9 +68,9 @@ The default search budget is **10¢ per UTC day**. Set the Convex environment va
 
 ## Share a look or run your own site
 
-- [Copy a look link](https://mybot.wtf/#share) to open an editable avatar. Chat and voice on that link use the host’s allowances. Custom seed text, lighting, movement and conversations are excluded.
+- [Copy a look link](https://mybot.wtf/docs/share.html) from Edit → Settings → Share to open an editable avatar. Chat and voice on that link use the host’s allowances. Custom seed text, lighting, movement and conversations are excluded.
 - Choose **Copy embed code** and paste the HTML into another page. The view-only iframe downloads the avatar files from the host and renders locally. It makes no chat, search, camera or microphone requests.
-- Check the [cost chart for 1,000 visitors](https://mybot.wtf/#costs). These estimates model one turn per person. A simultaneous launch requires separate capacity testing and higher limits for hosted voice and search.
+- Check the [cost chart for 1,000 visitors](https://mybot.wtf/docs/share.html#costs). These estimates model one turn per person. A simultaneous launch requires separate capacity testing and higher limits for hosted voice and search.
 
 ## Tech stack
 

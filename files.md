@@ -38,9 +38,13 @@
 - [Call expressions](prds/call-expression-default.md) describes automatic tracking in src/call.ts. scripts/call-expressions-test.mjs checks host and guest defaults, camera denial and cleanup.
 - [Call avatar preview](prds/call-avatar-preview.md) covers invite links and room codes. The card in index.html and src/studio.css uses src/call.ts to copy live frames from src/engine.ts. Run scripts/call-preview-test.mjs against a local preview to check the picker and join request.
 
-## About and credits
+## Docs pages and credits
 
-- [About links](prds/about-links.md) covers section URLs. Keep [the guide](src/about.html) current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change. [The Vite plugin](scripts/about-docs.ts) generates only the About guide as Markdown and lists it in `llms.txt` and `llmst.txt`.
+- [README.md](README.md) links to the live docs and avatar examples on mybot.wtf.
+- [Docs pages](prds/docs-pages.md) covers the move from the About modal. [The guide](src/about.html) is the one source. Each top-level section is a page. Keep it current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change.
+- [The Vite plugin](scripts/about-docs.ts) builds `docs.html`, six pages under `docs/`, `about.md`, `llms.txt` and `llmst.txt` from that source. Add a page by adding a section and a row in `PAGES`. `src/docs.css` is inlined into every page.
+- `src/about.ts` opens the docs from the three info buttons and forwards old section links.
+- `public/docs/img/` holds the Layers screenshots. [The capture script](scripts/docs-shots.mjs) retakes them with BrowserBear.
 
 ## Design
 
@@ -53,7 +57,7 @@
 - `index.html` defines the Edit controls and dock. `studio.ts` manages the phone sheet, dock and stage framing. `studio.css` and `portrait-light.css` style the inspector and lighting controls.
 - `src/person-ui.ts` builds both Portraits lists using the original thumbnail positions.
 - `inspector.ts` keeps the selected item visible in the compact mood and portrait lists in `main.ts` and `person-ui.ts`.
-- `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `about.ts` keeps desktop links and the phone section menu in sync with the article. `public/styles/` holds the style previews shown in Edit and About.
+- `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `public/styles/` holds the style previews shown in Edit and the docs.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
 
 - `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.

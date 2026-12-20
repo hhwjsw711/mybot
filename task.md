@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 18:55 UTC Moved the guide from the About modal to [docs pages](prds/docs-pages.md) and added a Layers page with nine screenshots. Checked seven pages at 390 px and desktop, 9 images, internal links, the info button, Back, eight old section links and both share buttons. Build passed.
 - [x] 2026-12-20 17:55 UTC Slowed [Agent Rooms](prds/agent-rooms.md) watcher checks in src/rooms.ts and raised the shared daily reply limit to 12,000 in convex/chat.ts. Locally a watcher made 4 checks in 12 seconds against 10 for the host, with matching transcripts.
 - [x] 2026-12-20 09:54 UTC Added the host’s copy link prompt. Checked Call and Duo URLs, 320 px and desktop layouts and a local two-person connection in Chrome.
 - [x] 2026-12-20 09:48 UTC Added [editor width controls](prds/editor-interact.md) on either side. Checked drag limits, keyboard resize, reset and phone layouts locally. Build passed.

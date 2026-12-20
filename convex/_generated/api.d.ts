@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as calls from "../calls.js";
 import type * as chat from "../chat.js";
 import type * as http from "../http.js";
 import type * as search from "../search.js";
@@ -20,6 +21,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  calls: typeof calls;
   chat: typeof chat;
   http: typeof http;
   search: typeof search;

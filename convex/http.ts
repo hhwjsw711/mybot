@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { getServiceToken } from "convex/server";
 import { LIMITS } from "./tts";
 import { CHAT_LIMITS } from "./chat";
+import { CALL_LIMITS } from "./calls";
 import { answerWeb, dailyBudget, GATEWAY, lookup, webQuery } from "./search";
 
 const http = httpRouter();
@@ -234,6 +235,103 @@ http.route({
       await give();
       return json(502, { error: "upstream" });
     } finally { clearTimeout(timer); }
+  }),
+});
+
+// 1.27.0: ephemeral WebRTC call room signaling (/api/call/create, /join, /signal, /poll).
+const ROOM_ID_RE = /^[a-z0-9]{6,16}$/;
+const PEER_ID_RE = /^[hg]_[a-f0-9]{10}$/;
+const SECRET_RE = /^[a-f0-9]{32}$/;
+
+function checkCallOrigin(request: Request): Response | null {
+  const origin = request.headers.get("origin");
+  if (!origin || !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "origin" });
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return json(415, { error: "content_type" });
+  return null;
+}
+
+http.route({
+  path: "/call/create",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const bad = checkCallOrigin(request);
+    if (bad) return bad;
+    let body: unknown;
+    try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+    const rec = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const look = typeof rec.look === "string" ? rec.look.slice(0, CALL_LIMITS.maxLookChars) : undefined;
+    const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
+    const client = (fwd.split(",")[0] ?? "").trim() || "unknown";
+    const res = await ctx.runMutation(internal.calls.createRoom, { client, now: Date.now(), look });
+    if (!res.ok) return json(429, { error: res.error });
+    return json(200, res);
+  }),
+});
+
+http.route({
+  path: "/call/join",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const bad = checkCallOrigin(request);
+    if (bad) return bad;
+    let body: unknown;
+    try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+    const rec = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const roomId = typeof rec.roomId === "string" ? rec.roomId.trim().toLowerCase() : "";
+    if (!ROOM_ID_RE.test(roomId)) return json(400, { error: "bad_room" });
+    const look = typeof rec.look === "string" ? rec.look.slice(0, CALL_LIMITS.maxLookChars) : undefined;
+    const peerId = typeof rec.peerId === "string" && PEER_ID_RE.test(rec.peerId) ? rec.peerId : undefined;
+    const secret = typeof rec.secret === "string" && SECRET_RE.test(rec.secret) ? rec.secret : undefined;
+    const res = await ctx.runMutation(internal.calls.joinRoom, { roomId, now: Date.now(), look, peerId, secret });
+    if (!res.ok) return json(res.error === "not_found" ? 404 : 409, { error: res.error });
+    return json(200, res);
+  }),
+});
+
+http.route({
+  path: "/call/signal",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const bad = checkCallOrigin(request);
+    if (bad) return bad;
+    let body: unknown;
+    try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+    const rec = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const roomId = typeof rec.roomId === "string" ? rec.roomId.trim().toLowerCase() : "";
+    const peerId = typeof rec.peerId === "string" ? rec.peerId : "";
+    const secret = typeof rec.secret === "string" ? rec.secret : "";
+    if (!ROOM_ID_RE.test(roomId) || !PEER_ID_RE.test(peerId) || !SECRET_RE.test(secret)) return json(400, { error: "bad_auth" });
+    const offer = typeof rec.offer === "string" ? rec.offer.slice(0, CALL_LIMITS.maxSdpChars) : undefined;
+    const answer = typeof rec.answer === "string" ? rec.answer.slice(0, CALL_LIMITS.maxSdpChars) : undefined;
+    const look = typeof rec.look === "string" ? rec.look.slice(0, CALL_LIMITS.maxLookChars) : undefined;
+    const ended = rec.ended === true ? true : undefined;
+    let ice: string[] | undefined;
+    if (Array.isArray(rec.ice)) {
+      ice = rec.ice.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 16).map((x) => x.slice(0, CALL_LIMITS.maxIceChars));
+    }
+    const res = await ctx.runMutation(internal.calls.postSignal, { roomId, peerId, secret, now: Date.now(), offer, answer, ice, look, ended });
+    if (!res.ok) return json(res.error === "unauthorized" ? 403 : 404, { error: res.error });
+    return json(200, { ok: true });
+  }),
+});
+
+http.route({
+  path: "/call/poll",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const bad = checkCallOrigin(request);
+    if (bad) return bad;
+    let body: unknown;
+    try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+    const rec = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const roomId = typeof rec.roomId === "string" ? rec.roomId.trim().toLowerCase() : "";
+    const peerId = typeof rec.peerId === "string" ? rec.peerId : "";
+    const secret = typeof rec.secret === "string" ? rec.secret : "";
+    if (!ROOM_ID_RE.test(roomId) || !PEER_ID_RE.test(peerId) || !SECRET_RE.test(secret)) return json(400, { error: "bad_auth" });
+    const afterIce = typeof rec.afterIce === "number" && Number.isFinite(rec.afterIce) && rec.afterIce >= 0 ? Math.floor(rec.afterIce) : 0;
+    const res = await ctx.runQuery(internal.calls.pollRoom, { roomId, peerId, secret, now: Date.now(), afterIce });
+    if (!res.ok) return json(res.error === "unauthorized" ? 403 : 404, { error: res.error });
+    return json(200, res);
   }),
 });
 

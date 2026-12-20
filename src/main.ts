@@ -22,6 +22,7 @@ import { initPerson } from "./person-ui";
 import { applyLook, initShareLook, sharedStyle } from "./share-look";
 import { initAbout } from "./about";
 import { initDuo } from "./duo";
+import { initCall } from "./call";
 import type { ColorKey, FeelingId, GestureId, StyleId } from "./engine";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -579,7 +580,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) relea
 // Hover never starts an emote or a state.
 const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #dock, #acttray, #moremenu, #joywrap, #actions, #wheel, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope";
+const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #dock, #acttray, #moremenu, #joywrap, #actions, #wheel, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope, #callbar, #calljoin, #call-restore";
 const view = document.getElementById("view");
 document.addEventListener("pointerover", (e) => {
   if (e.pointerType !== "mouse" || !finePointer.matches) return;
@@ -726,6 +727,21 @@ initMaterials(scene);
 initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);
 // Needs the dock and panel in place: it measures them to keep controls off the fold.
-(window as unknown as { broskiDuo: unknown }).broskiDuo = initDuo(scene, live.hub, {
+const duo = initDuo(scene, live.hub, {
   styles: railOrder, chooseStyle, chooseMood, sync: syncControls,
+});
+(window as unknown as { broskiDuo: unknown }).broskiDuo = duo;
+// Live peer-to-peer Avatar call rooms (standard Call mode + iPhone Duo mode).
+(window as unknown as { broskiCall: unknown }).broskiCall = initCall(scene, live.hub, {
+  styles: railOrder,
+  duo,
+  shareVisi: () => shareVisi,
+  openLookEditor: () => {
+    if ($("panel").getAttribute("aria-hidden") === "true") $("gear").click();
+    $("tab-look").click();
+  },
+  closePanel: () => {
+    if ($("panel").getAttribute("aria-hidden") === "false") $("panelclose").click();
+  },
+  sync: syncControls,
 });

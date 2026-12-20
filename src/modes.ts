@@ -3,18 +3,19 @@
 //         sits in the bottom dock, so tracking and assistant states would fight it, and the Scope sheet and say box would overlap it.
 //  Copy face + Listen: designed together (the camera pauses feeling changes while Broski replies).
 //  Copy face under Scope: part of Scope. Listen + Scope: Scope reads Listen's words and stops its own recognizer.
-export type ModeId = "emote" | "copyface" | "listen" | "scope" | "demo" | "record" | "replay";
+export type ModeId = "emote" | "copyface" | "listen" | "scope" | "demo" | "record" | "replay" | "call";
 interface ModeDef { label: string; isOn: () => boolean; off: () => void; settle?: () => void }
 const defs = new Map<ModeId, ModeDef>();
 // 1.22.8: Demo changes the look, voice and camera on its own, so it runs alone and every other mode turns it off (and it turns them off).
 const BLOCKS: Record<ModeId, ModeId[]> = {
-  record: ["demo", "scope", "copyface", "listen", "emote"],
-  emote: ["scope", "copyface", "listen", "demo"],
-  copyface: ["emote", "demo"],
-  listen: ["emote", "demo"],
-  scope: ["emote", "demo"],
-  demo: ["emote", "copyface", "listen", "scope"],
-  replay: ["scope", "copyface", "emote", "demo"],
+  record: ["demo", "scope", "copyface", "listen", "emote", "call"],
+  emote: ["scope", "copyface", "listen", "demo", "call"],
+  copyface: ["emote", "demo", "call"],
+  listen: ["emote", "demo", "call"],
+  scope: ["emote", "demo", "call"],
+  demo: ["emote", "copyface", "listen", "scope", "call"],
+  replay: ["scope", "copyface", "emote", "demo", "call"],
+  call: ["demo", "emote", "listen", "scope", "copyface", "replay"],
 };
 const SHOW_MS = 2500;
 

@@ -1,0 +1,1137 @@
+// 1.27.0: Live peer-to-peer Avatar Call Rooms (standard Call mode + iPhone Duo hologram mode + side-by-side Split view).
+// Voice audio travels over WebRTC MediaStream; avatar look, moods, gestures and 30 calibrated Copy face weights
+// travel over a lightweight RTCDataChannel. Convex (/api/call/*) handles only the initial SDP/ICE handshake.
+import { BroskiScene, STYLES } from "./engine";
+import type { FeelingId, GestureId, StyleId } from "./engine";
+import type { CamHub, FLResult } from "./camhub";
+import { Mimic, RAW_KEYS, alignFace, lipGap, type CameraSample } from "./mimic";
+import { claimMode, registerMode, toast } from "./modes";
+import { applyLookSnapshot, serializeLook } from "./share-look";
+import { setAudioSession } from "./voice";
+
+export interface DuoBridge {
+  view: { active: boolean };
+  setActive(on: boolean): void;
+  setEye(mode: "camera" | "drag"): void;
+  state(): { active: boolean; eyeMode: "camera" | "drag"; layout: string };
+}
+
+export interface CallHooks {
+  styles: StyleId[];
+  duo: DuoBridge;
+  shareVisi: () => ((params: URLSearchParams) => void) | undefined;
+  openLookEditor: () => void;
+  closePanel: () => void;
+  sync: () => void;
+}
+
+export type ViewTarget = "me" | "peer" | "split";
+
+export interface CallDebug {
+  state: () => {
+    phase: CallPhase;
+    roomId: string | null;
+    role: Role | null;
+    viewTarget: ViewTarget;
+    duo: boolean;
+    uiHidden: boolean;
+    drawerOpen: boolean;
+    micMuted: boolean;
+    peerMuted: boolean;
+    faceOn: boolean;
+    peerConnected: boolean;
+    peerLook: string | null;
+    myLook: string;
+    transport: "convex" | "local" | null;
+    sentPoses: number;
+    recvPoses: number;
+    remoteLevel: number;
+  };
+  startRoom: (opts?: { duo?: boolean; local?: boolean }) => Promise<string | null>;
+  joinRoom: (roomId: string, opts?: { duo?: boolean }) => Promise<boolean>;
+  endCall: () => void;
+  setViewTarget: (target: ViewTarget) => void;
+  setCallMode: (duo: boolean) => void;
+  setUiHidden: (hidden: boolean) => void;
+  setDrawerOpen: (open: boolean) => void;
+  setMyStyle: (id: StyleId) => void;
+  sendGesture: (g: GestureId) => void;
+}
+
+type CallPhase = "idle" | "creating" | "waiting" | "joining" | "connecting" | "live" | "ended";
+type Role = "host" | "guest";
+
+type DataMsg =
+  | { t: "look"; v: string }
+  | { t: "pose"; k: number[]; f?: number[]; m?: Record<string, number> }
+  | { t: "gesture"; g: GestureId }
+  | { t: "mood"; m: FeelingId | null }
+  | { t: "mode"; duo: boolean }
+  | { t: "bye" };
+
+interface SignalTransport {
+  kind: "convex" | "local";
+  create(look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role } | { ok: false; error: string }>;
+  join(roomId: string, look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role; peerLook: string | null; offer: string | null; peerIce: string[] } | { ok: false; error: string }>;
+  signal(payload: { roomId: string; peerId: string; secret: string; offer?: string; answer?: string; ice?: string[]; look?: string; ended?: boolean }): Promise<boolean>;
+  poll(roomId: string, peerId: string, secret: string, afterIce: number): Promise<{ ok: true; ended: boolean; peerJoined: boolean; offer: string | null; answer: string | null; peerLook: string | null; ice: string[]; nextIce: number } | { ok: false; error: string }>;
+  close(): void;
+}
+
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+];
+const USER = "call";
+const ROOM_RE = /^[a-z0-9-]{4,24}$/i;
+const ROUND = (n: number): number => Math.round(n * 1000) / 1000;
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+// Build a face sample from MediaPipe output, matching src/live.ts so Copy face expressions match identically.
+function sampleFromResult(res: FLResult, w: number, h: number): { sample: CameraSample; raw: Record<string, number> | null } | null {
+  const m = res.facialTransformationMatrixes?.[0]?.data;
+  const pts = res.faceLandmarks?.[0];
+  const cats = res.faceBlendshapes?.[0]?.categories;
+  if (!m || !pts || !cats) return null;
+  const bs = (n: string): number => { for (const c of cats) if (c.categoryName === n) return c.score; return 0; };
+  const yaw = Math.atan2(m[8], m[10]);
+  const pitch = Math.asin(Math.max(-1, Math.min(1, -m[9])));
+  const roll = Math.atan2(m[1], m[5]);
+  const eyeL = bs("eyeBlinkLeft"), eyeR = bs("eyeBlinkRight");
+  const wide = Math.max(bs("eyeWideLeft"), bs("eyeWideRight"));
+  const squint = Math.max(bs("eyeSquintLeft"), bs("eyeSquintRight"));
+  const smile = (bs("mouthSmileLeft") + bs("mouthSmileRight")) * 0.5;
+  const frown = (bs("mouthFrownLeft") + bs("mouthFrownRight")) * 0.5;
+  const browUp = Math.max(bs("browInnerUp"), (bs("browOuterUpLeft") + bs("browOuterUpRight")) * 0.5);
+  const browDown = (bs("browDownLeft") + bs("browDownRight")) * 0.5;
+  const jaw = bs("jawOpen");
+  const lip = lipGap(pts, w, h);
+  const aligned = alignFace(pts, w, h, m);
+  const raw: Record<string, number> = {};
+  for (const k of RAW_KEYS) raw[k] = bs(k);
+  return {
+    sample: { yaw, pitch, roll, jaw, lip, eye: 1 - Math.max(eyeL, eyeR), eyeWide: wide, squint, blinkL: eyeL, blinkR: eyeR, smile, browUp, browDown, frown, aligned },
+    raw,
+  };
+}
+
+// Same-origin Convex HTTP signaling (/api/call/*).
+function convexTransport(): SignalTransport {
+  async function post<T>(path: string, body: Record<string, unknown>): Promise<{ status: number; data: T | null }> {
+    const res = await fetch("/api/call/" + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    let data: T | null = null;
+    try { data = (await res.json()) as T; } catch { /* non-json */ }
+    return { status: res.status, data };
+  }
+  return {
+    kind: "convex",
+    async create(look) {
+      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; error?: string }>("create", { look });
+      if (status === 200 && data?.ok && data.roomId && data.peerId && data.secret) {
+        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: "host" };
+      }
+      return { ok: false, error: data?.error ?? "http_" + status };
+    },
+    async join(roomId, look) {
+      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; peerLook?: string | null; offer?: string | null; peerIce?: string[]; error?: string }>("join", { roomId, look });
+      if (status === 200 && data?.ok && data.roomId && data.peerId && data.secret) {
+        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: data.role ?? "guest", peerLook: data.peerLook ?? null, offer: data.offer ?? null, peerIce: data.peerIce ?? [] };
+      }
+      return { ok: false, error: data?.error ?? "http_" + status };
+    },
+    async signal(payload) {
+      const { status } = await post("signal", payload);
+      return status === 200;
+    },
+    async poll(roomId, peerId, secret, afterIce) {
+      const { status, data } = await post<{ ok: boolean; ended?: boolean; peerJoined?: boolean; offer?: string | null; answer?: string | null; peerLook?: string | null; ice?: string[]; nextIce?: number; error?: string }>("poll", { roomId, peerId, secret, afterIce });
+      if (status === 200 && data?.ok) {
+        return { ok: true, ended: !!data.ended, peerJoined: !!data.peerJoined, offer: data.offer ?? null, answer: data.answer ?? null, peerLook: data.peerLook ?? null, ice: data.ice ?? [], nextIce: data.nextIce ?? afterIce };
+      }
+      return { ok: false, error: data?.error ?? "http_" + status };
+    },
+    close() { /* stateless HTTP */ },
+  };
+}
+
+// Local same-browser fallback via BroadcastChannel when running Vite without a Convex backend (or for ?call=local-...).
+function localTransport(): SignalTransport {
+  let ch: BroadcastChannel | null = null;
+  let state = { ended: false, peerJoined: false, offer: null as string | null, answer: null as string | null, peerLook: null as string | null, ice: [] as string[] };
+  let role: Role = "host";
+  let myLook = "";
+  let myOffer: string | null = null;
+  let myAnswer: string | null = null;
+  let myIce: string[] = [];
+
+  function open(roomId: string, r: Role, look: string): void {
+    ch?.close();
+    role = r; myLook = look; myOffer = null; myAnswer = null; myIce = [];
+    state = { ended: false, peerJoined: false, offer: null, answer: null, peerLook: null, ice: [] };
+    ch = new BroadcastChannel("avatar-call-" + roomId);
+    ch.onmessage = (e) => {
+      const d = e.data as { from?: Role; type?: string; offer?: string; answer?: string; ice?: string[]; look?: string; ended?: boolean };
+      if (!d || d.from === role) return;
+      if (d.type === "hello") {
+        state.peerJoined = true;
+        if (d.look) state.peerLook = d.look;
+        ch?.postMessage({ from: role, type: "sync", look: myLook, offer: myOffer ?? undefined, answer: myAnswer ?? undefined, ice: myIce });
+      } else if (d.type === "sync" || d.type === "sig") {
+        state.peerJoined = true;
+        if (d.look) state.peerLook = d.look;
+        if (d.offer) state.offer = d.offer;
+        if (d.answer) state.answer = d.answer;
+        if (d.ice?.length) state.ice.push(...d.ice);
+        if (d.ended) state.ended = true;
+      }
+    };
+    ch.postMessage({ from: role, type: "hello", look: myLook });
+  }
+
+  return {
+    kind: "local",
+    async create(look) {
+      const roomId = "local-" + Math.random().toString(36).slice(2, 8);
+      open(roomId, "host", look);
+      return { ok: true, roomId, peerId: "h_local00001", secret: "0".repeat(32), role: "host" };
+    },
+    async join(roomId, look) {
+      open(roomId, "guest", look);
+      await new Promise((r) => window.setTimeout(r, 120));
+      return { ok: true, roomId, peerId: "g_local00002", secret: "1".repeat(32), role: "guest", peerLook: state.peerLook, offer: state.offer, peerIce: [...state.ice] };
+    },
+    async signal(payload) {
+      if (payload.look) myLook = payload.look;
+      if (payload.offer) myOffer = payload.offer;
+      if (payload.answer) myAnswer = payload.answer;
+      if (payload.ice?.length) myIce.push(...payload.ice);
+      ch?.postMessage({ from: role, type: "sig", offer: payload.offer, answer: payload.answer, ice: payload.ice, look: payload.look, ended: payload.ended });
+      return true;
+    },
+    async poll(_roomId, _peerId, _secret, afterIce) {
+      return { ok: true, ended: state.ended, peerJoined: state.peerJoined, offer: state.offer, answer: state.answer, peerLook: state.peerLook, ice: state.ice.slice(afterIce), nextIce: state.ice.length };
+    },
+    close() { ch?.close(); ch = null; },
+  };
+}
+
+export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): CallDebug {
+  let phase: CallPhase = "idle";
+  let roomId: string | null = null;
+  let peerId: string | null = null;
+  let secret: string | null = null;
+  let role: Role | null = null;
+  let transport: SignalTransport | null = null;
+  let pc: RTCPeerConnection | null = null;
+  let dc: RTCDataChannel | null = null;
+  let micStream: MediaStream | null = null;
+  let micMuted = false;
+  let peerMuted = false;
+  let faceOn = false;
+  let viewTarget: ViewTarget = "me";
+  let uiHidden = false;
+  let drawerOpen = false;
+  let peerConnected = false;
+  let peerDuo = false;
+  let peerLook: string | null = null;
+  let myLook = serializeLook(scene, hooks.shareVisi());
+  let applyingRemote = false;
+  let pollTimer = 0;
+  let afterIce = 0;
+  let remoteDescSet = false;
+  let pendingIce: RTCIceCandidateInit[] = [];
+  let pendingOutIce: string[] = [];
+  let iceFlushTimer = 0;
+  let sentPoses = 0;
+  let recvPoses = 0;
+  let lastPoseSent = 0;
+  let lastLocalFaceTs = 0;
+
+  // Optional second WebGL2 scene for side-by-side Split view (your own live avatar next to Friend).
+  const selfWrap = $("call-self");
+  const selfCanvas = $<HTMLCanvasElement>("call-self-view");
+  let selfScene: BroskiScene | null = null;
+
+  // Remote + local audio loudness samplers for live voice lip sync.
+  const remoteAudio = document.createElement("audio");
+  remoteAudio.autoplay = true;
+  remoteAudio.setAttribute("playsinline", "");
+  (remoteAudio as unknown as { playsInline: boolean }).playsInline = true;
+  let audioCtx: AudioContext | null = null;
+  let remoteAnalyser: AnalyserNode | null = null;
+  let remoteData: Uint8Array<ArrayBuffer> | null = null;
+  let localAnalyser: AnalyserNode | null = null;
+  let localData: Uint8Array<ArrayBuffer> | null = null;
+  let remoteLevel = 0;
+  let localLevel = 0;
+  let levelRaf = 0;
+
+  // Local Copy face tracker dedicated to the call (keeps working even while viewing Friend's avatar).
+  const mimic = new Mimic();
+
+  // ---- DOM references ----
+  const callBar = $("callbar");
+  const callRestore = $<HTMLButtonElement>("call-restore");
+  const callRestoreDot = $("call-restore-dot");
+  const callDrawer = $("call-drawer");
+  const callDrawerBtn = $<HTMLButtonElement>("call-drawer-btn");
+  const callDrawerClose = $<HTMLButtonElement>("call-drawer-close");
+  const callHideBtn = $<HTMLButtonElement>("call-hide");
+  const callDot = $("call-dot");
+  const callStatus = $("call-status");
+  const callCode = $("call-code");
+  const callCopyIco = $<HTMLButtonElement>("call-copy-ico");
+  const callViewPeer = $<HTMLButtonElement>("call-view-peer");
+  const callViewSplit = $<HTMLButtonElement>("call-view-split");
+  const callViewMe = $<HTMLButtonElement>("call-view-me");
+  const callModeDuo = $<HTMLButtonElement>("call-mode-duo");
+  const callMyStyle = $<HTMLSelectElement>("call-my-style");
+  const callEditMe = $<HTMLButtonElement>("call-edit-me");
+  const callMicBtn = $<HTMLButtonElement>("call-mic");
+  const callSpkBtn = $<HTMLButtonElement>("call-spk");
+  const callFaceBtn = $<HTMLButtonElement>("call-face");
+  const callCopyBtn = $<HTMLButtonElement>("call-copy");
+  const callCopyDuoBtn = $<HTMLButtonElement>("call-copy-duo");
+  const callEndBtn = $<HTMLButtonElement>("call-end");
+
+  const joinCard = $("calljoin");
+  const joinCodeEl = $("calljoin-code");
+  const joinCopyBtn = $<HTMLButtonElement>("calljoin-copy");
+  const joinStyleSel = $<HTMLSelectElement>("calljoin-style");
+  const joinModeStd = $<HTMLButtonElement>("calljoin-mode-std");
+  const joinModeDuo = $<HTMLButtonElement>("calljoin-mode-duo");
+  const joinGoBtn = $<HTMLButtonElement>("calljoin-go");
+  const joinCancelBtn = $<HTMLButtonElement>("calljoin-cancel");
+  const joinNote = $("calljoin-note");
+
+  const startBtn = $<HTMLButtonElement>("call-start");
+  const startDuoBtn = $<HTMLButtonElement>("call-start-duo");
+  const joinInput = $<HTMLInputElement>("call-code-in");
+  const joinBtn = $<HTMLButtonElement>("call-join-btn");
+  const settingsNote = $("call-settings-note");
+
+  // Populate style pickers with all 9 Avatar styles.
+  for (const sel of [callMyStyle, joinStyleSel]) {
+    sel.replaceChildren();
+    for (const id of hooks.styles) {
+      const label = id === "person" ? "People" : STYLES.find((s) => s.id === id)!.name;
+      sel.add(new Option(label, id));
+    }
+    sel.value = scene.styleId;
+  }
+
+  function unlockAudio(): void {
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AC && !audioCtx) audioCtx = new AC();
+      if (audioCtx?.state === "suspended") void audioCtx.resume();
+    } catch { /* ignore */ }
+    setAudioSession("play-and-record");
+  }
+
+  function measureRms(an: AnalyserNode, buf: Uint8Array<ArrayBuffer>): number {
+    an.getByteTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const v = (buf[i] - 128) / 128;
+      sum += v * v;
+    }
+    const rms = Math.sqrt(sum / buf.length);
+    return Math.min(1, Math.max(0, (rms - 0.015) / 0.16));
+  }
+
+  function ensureLevelLoop(): void {
+    if (levelRaf) return;
+    const tick = (): void => {
+      if (phase === "idle" || (!remoteAnalyser && !localAnalyser)) {
+        remoteLevel = 0; localLevel = 0; levelRaf = 0; return;
+      }
+      if (remoteAnalyser && remoteData) remoteLevel += (measureRms(remoteAnalyser, remoteData) - remoteLevel) * 0.35;
+      else remoteLevel = 0;
+      if (localAnalyser && localData && !micMuted) localLevel += (measureRms(localAnalyser, localData) - localLevel) * 0.35;
+      else localLevel = 0;
+      levelRaf = requestAnimationFrame(tick);
+    };
+    levelRaf = requestAnimationFrame(tick);
+  }
+
+  function startRemoteAudio(stream: MediaStream): void {
+    remoteAudio.srcObject = stream;
+    void remoteAudio.play().catch(() => { /* user gesture already handled on join */ });
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") void audioCtx.resume();
+      const src = audioCtx.createMediaStreamSource(stream);
+      remoteAnalyser = audioCtx.createAnalyser();
+      remoteAnalyser.fftSize = 256;
+      remoteData = new Uint8Array(remoteAnalyser.fftSize);
+      src.connect(remoteAnalyser);
+      ensureLevelLoop();
+    } catch { /* audio analysis optional */ }
+    applyVoiceBinding();
+  }
+
+  function startLocalAudioMeter(stream: MediaStream): void {
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") void audioCtx.resume();
+      const src = audioCtx.createMediaStreamSource(stream);
+      localAnalyser = audioCtx.createAnalyser();
+      localAnalyser.fftSize = 256;
+      localData = new Uint8Array(localAnalyser.fftSize);
+      src.connect(localAnalyser);
+      ensureLevelLoop();
+    } catch { /* optional */ }
+  }
+
+  function applyVoiceBinding(): void {
+    if (phase === "idle") {
+      scene.setVoiceSource(null);
+      selfScene?.setVoiceSource(null);
+      return;
+    }
+    if (viewTarget === "peer" || viewTarget === "split") {
+      scene.setVoiceSource(() => remoteLevel);
+    } else {
+      scene.setVoiceSource(() => localLevel);
+    }
+    if (selfScene) {
+      selfScene.setVoiceSource(() => localLevel);
+    }
+  }
+
+  function ensureSelfScene(on: boolean): void {
+    if (!on) {
+      if (selfScene) { selfScene.dispose(); selfScene = null; }
+      selfWrap.hidden = true;
+      document.body.classList.remove("call-split");
+      dispatchEvent(new Event("resize"));
+      return;
+    }
+    selfWrap.hidden = false;
+    document.body.classList.add("call-split");
+    if (!selfScene) {
+      try {
+        selfScene = new BroskiScene(selfCanvas);
+      } catch {
+        selfWrap.hidden = true;
+        document.body.classList.remove("call-split");
+        toast("Side-by-side preview needs a second WebGL context.");
+        return;
+      }
+    }
+    applyLookSnapshot(selfScene, myLook);
+    applyVoiceBinding();
+    dispatchEvent(new Event("resize"));
+  }
+
+  function sendData(msg: DataMsg): void {
+    if (dc && dc.readyState === "open") {
+      try { dc.send(JSON.stringify(msg)); } catch { /* channel closing */ }
+    }
+  }
+
+  function applyStageLook(look: string): void {
+    applyingRemote = true;
+    try {
+      applyLookSnapshot(scene, look);
+      hooks.sync();
+    } finally {
+      applyingRemote = false;
+    }
+  }
+
+  function setViewTarget(target: ViewTarget): void {
+    if (target === "peer" && !peerLook && !peerConnected) return;
+    if (viewTarget === "me") myLook = serializeLook(scene, hooks.shareVisi());
+    viewTarget = target;
+    scene.setTracking(null);
+    scene.setRawFace(null);
+    scene.setFeelingMix(null);
+    if (target === "split") {
+      if (peerLook) applyStageLook(peerLook);
+      else applyStageLook(myLook);
+      ensureSelfScene(true);
+    } else {
+      ensureSelfScene(false);
+      if (target === "peer" && peerLook) applyStageLook(peerLook);
+      else applyStageLook(myLook);
+    }
+    applyVoiceBinding();
+    syncUi();
+  }
+
+  function setUiHidden(hidden: boolean): void {
+    uiHidden = hidden;
+    if (hidden) drawerOpen = false;
+    syncUi();
+  }
+
+  function setDrawerOpen(open: boolean): void {
+    drawerOpen = open;
+    if (open) uiHidden = false;
+    syncUi();
+  }
+
+  function setCallMode(duo: boolean): void {
+    hooks.duo.setActive(duo);
+    if (duo && faceOn) hooks.duo.setEye("camera");
+    sendData({ t: "mode", duo });
+    syncUrl();
+    syncUi();
+    dispatchEvent(new Event("resize"));
+  }
+
+  function setMyStyle(id: StyleId): void {
+    if (viewTarget === "me") {
+      scene.clearPreview();
+      scene.setStyle(id);
+      myLook = serializeLook(scene, hooks.shareVisi());
+    } else {
+      const [qs, hash = ""] = myLook.split("#");
+      const params = new URLSearchParams(qs);
+      const def = STYLES.find((s) => s.id === id)!;
+      params.set("style", id === "person" ? "people" : def.name.toLowerCase());
+      myLook = id === "person" && hash ? params.toString() + "#" + hash : params.toString();
+      if (selfScene) applyLookSnapshot(selfScene, myLook);
+    }
+    broadcastLook();
+    syncUi();
+  }
+
+  function broadcastLook(): void {
+    sendData({ t: "look", v: myLook });
+    if (transport && roomId && peerId && secret) {
+      void transport.signal({ roomId, peerId, secret, look: myLook });
+    }
+  }
+
+  function sendGesture(g: GestureId): void {
+    if (viewTarget === "me") scene.perform(g);
+    if (selfScene) selfScene.perform(g);
+    sendData({ t: "gesture", g });
+  }
+
+  // Watch local edits while in "Me" view and stream them live to the friend.
+  let lookDebounce = 0;
+  const prevOnChange = scene.onChange;
+  scene.onChange = () => {
+    prevOnChange?.();
+    if (phase === "idle" || applyingRemote) return;
+    if (viewTarget === "me") {
+      clearTimeout(lookDebounce);
+      lookDebounce = window.setTimeout(() => {
+        const next = serializeLook(scene, hooks.shareVisi());
+        if (next !== myLook) {
+          myLook = next;
+          broadcastLook();
+          syncUi();
+        }
+      }, 120);
+    }
+  };
+
+  // ---- Local face tracking for the call ----
+  function onFace(res: FLResult | null, now: number): void {
+    if (!faceOn || phase === "idle") return;
+    if (!res) {
+      if (viewTarget === "me") { scene.setTracking(null); scene.setRawFace(null); }
+      if (selfScene) { selfScene.setTracking(null); selfScene.setRawFace(null); }
+      return;
+    }
+    const v = hub.video;
+    const got = sampleFromResult(res, v.videoWidth || 640, v.videoHeight || 480);
+    if (!got) return;
+    const out = mimic.step(got.sample, now, got.raw);
+    const dt = lastLocalFaceTs ? Math.min(100, now - lastLocalFaceTs) : 33;
+    lastLocalFaceTs = now;
+    if (viewTarget === "me") {
+      scene.setTracking(out.track);
+      scene.setRawFace(out.face, dt);
+      if (out.mix) scene.setFeelingMix(out.mix);
+    }
+    if (selfScene) {
+      selfScene.setTracking(out.track);
+      selfScene.setRawFace(out.face, dt);
+      if (out.mix) selfScene.setFeelingMix(out.mix);
+    }
+    if (dc && dc.readyState === "open" && now - lastPoseSent >= 33) {
+      lastPoseSent = now;
+      const k = [out.track.yaw, out.track.pitch, out.track.roll, out.track.blinkL, out.track.blinkR, out.track.jaw].map(ROUND);
+      const f = out.face ? RAW_KEYS.map((key) => ROUND(out.face![key] ?? 0)) : undefined;
+      sendData({ t: "pose", k, f, m: out.mix });
+      sentPoses++;
+    }
+  }
+
+  async function setFaceTracking(on: boolean): Promise<void> {
+    if (on === faceOn) return;
+    if (!on) {
+      faceOn = false;
+      hub.release(USER);
+      mimic.reset();
+      if (viewTarget === "me") { scene.setTracking(null); scene.setRawFace(null); }
+      if (selfScene) { selfScene.setTracking(null); selfScene.setRawFace(null); }
+      syncUi();
+      return;
+    }
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
+      await hub.acquire(USER);
+      await hub.loadLandmarker();
+      mimic.reset();
+      mimic.startCalibration();
+      faceOn = true;
+      hub.subscribe(USER, onFace);
+      if (hooks.duo.view.active) hooks.duo.setEye("camera");
+      syncUi();
+    } catch {
+      faceOn = false;
+      hub.release(USER);
+      toast("Camera unavailable. Your voice and chosen avatar still work.");
+      syncUi();
+    }
+  }
+
+  async function acquireMic(): Promise<void> {
+    if (micStream) return;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) return;
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      });
+      micMuted = false;
+      startLocalAudioMeter(micStream);
+    } catch {
+      micStream = null;
+      toast("Mic unavailable. You can still listen and control your avatar.");
+    }
+  }
+
+  function setMicMuted(muted: boolean): void {
+    micMuted = muted;
+    if (micStream) {
+      for (const track of micStream.getAudioTracks()) track.enabled = !muted;
+    }
+    syncUi();
+  }
+
+  function setPeerMuted(muted: boolean): void {
+    peerMuted = muted;
+    remoteAudio.muted = muted;
+    syncUi();
+  }
+
+  // ---- Incoming DataChannel handler ----
+  function handleData(raw: string): void {
+    let msg: DataMsg;
+    try { msg = JSON.parse(raw) as DataMsg; } catch { return; }
+    if (msg.t === "look" && typeof msg.v === "string") {
+      peerLook = msg.v;
+      if (viewTarget === "peer" || viewTarget === "split") applyStageLook(peerLook);
+      else if (peerConnected && !recvPoses) setViewTarget("peer");
+      syncUi();
+    } else if (msg.t === "pose" && Array.isArray(msg.k) && msg.k.length === 6) {
+      recvPoses++;
+      if (viewTarget === "peer" || viewTarget === "split") {
+        const [yaw, pitch, roll, blinkL, blinkR, jaw] = msg.k;
+        scene.setTracking({ yaw, pitch, roll, blinkL, blinkR, jaw });
+        if (Array.isArray(msg.f) && msg.f.length === RAW_KEYS.length) {
+          const face: Record<string, number> = {};
+          for (let i = 0; i < RAW_KEYS.length; i++) face[RAW_KEYS[i]] = msg.f[i];
+          scene.setRawFace(face, 33);
+        }
+        if (msg.m && typeof msg.m === "object") scene.setFeelingMix(msg.m as Partial<Record<FeelingId, number>>);
+      }
+    } else if (msg.t === "gesture" && typeof msg.g === "string") {
+      if (viewTarget === "peer" || viewTarget === "split") scene.perform(msg.g);
+    } else if (msg.t === "mood") {
+      if (viewTarget === "peer" || viewTarget === "split") scene.setFeeling(msg.m ?? null);
+    } else if (msg.t === "mode") {
+      peerDuo = !!msg.duo;
+      syncUi();
+    } else if (msg.t === "bye") {
+      toast("Your friend left the call.");
+      endCall(false);
+    }
+  }
+
+  function wireChannel(channel: RTCDataChannel): void {
+    dc = channel;
+    channel.onopen = () => {
+      peerConnected = true;
+      phase = "live";
+      sendData({ t: "look", v: myLook });
+      sendData({ t: "mode", duo: hooks.duo.view.active });
+      if (viewTarget === "me") {
+        if (peerLook) setViewTarget("peer");
+        else { viewTarget = "peer"; applyVoiceBinding(); }
+      } else if (viewTarget === "split" && peerLook) {
+        applyStageLook(peerLook);
+      }
+      syncUi();
+    };
+    channel.onmessage = (e) => {
+      if (typeof e.data === "string") handleData(e.data);
+    };
+    channel.onclose = () => {
+      if (phase === "live") {
+        peerConnected = false;
+        phase = "waiting";
+        syncUi();
+      }
+    };
+  }
+
+  function queueOutIce(candidate: RTCIceCandidate): void {
+    pendingOutIce.push(JSON.stringify(candidate.toJSON()));
+    if (iceFlushTimer) return;
+    iceFlushTimer = window.setTimeout(() => {
+      iceFlushTimer = 0;
+      if (!transport || !roomId || !peerId || !secret || !pendingOutIce.length) return;
+      const batch = pendingOutIce.splice(0, 16);
+      void transport.signal({ roomId, peerId, secret, ice: batch });
+    }, 120);
+  }
+
+  async function addRemoteIce(list: string[]): Promise<void> {
+    for (const raw of list) {
+      try {
+        const init = JSON.parse(raw) as RTCIceCandidateInit;
+        if (remoteDescSet && pc) await pc.addIceCandidate(init);
+        else pendingIce.push(init);
+      } catch { /* ignore stale candidate */ }
+    }
+  }
+
+  async function flushPendingIce(): Promise<void> {
+    if (!pc || !remoteDescSet) return;
+    const list = pendingIce.splice(0);
+    for (const init of list) {
+      try { await pc.addIceCandidate(init); } catch { /* ignore */ }
+    }
+  }
+
+  function setupPeerConnection(): RTCPeerConnection {
+    pc?.close();
+    remoteDescSet = false;
+    pendingIce = [];
+    const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc = conn;
+
+    if (micStream) {
+      for (const track of micStream.getAudioTracks()) conn.addTrack(track, micStream);
+    } else {
+      conn.addTransceiver("audio", { direction: "recvonly" });
+    }
+
+    conn.onicecandidate = (e) => {
+      if (e.candidate) queueOutIce(e.candidate);
+    };
+    conn.ontrack = (e) => {
+      const stream = e.streams[0] ?? new MediaStream([e.track]);
+      startRemoteAudio(stream);
+    };
+    conn.ondatachannel = (e) => wireChannel(e.channel);
+    conn.onconnectionstatechange = () => {
+      const s = conn.connectionState;
+      if (s === "connected") {
+        peerConnected = true;
+        phase = "live";
+        syncUi();
+      } else if (s === "failed" || s === "disconnected") {
+        peerConnected = false;
+        if (phase === "live") { phase = "connecting"; syncUi(); }
+      }
+    };
+    return conn;
+  }
+
+  function startPolling(): void {
+    clearInterval(pollTimer);
+    const step = async (): Promise<void> => {
+      if (!transport || !roomId || !peerId || !secret || phase === "idle" || phase === "ended") return;
+      const res = await transport.poll(roomId, peerId, secret, afterIce);
+      if (!res.ok) return;
+      if (res.ended) {
+        toast("Call ended.");
+        endCall(false);
+        return;
+      }
+      if (res.peerLook && res.peerLook !== peerLook) {
+        peerLook = res.peerLook;
+        if (viewTarget === "peer" || viewTarget === "split") applyStageLook(peerLook);
+      }
+      if (res.ice.length) {
+        afterIce = res.nextIce;
+        await addRemoteIce(res.ice);
+      }
+      if (role === "host" && res.answer && pc && !remoteDescSet) {
+        try {
+          await pc.setRemoteDescription(JSON.parse(res.answer) as RTCSessionDescriptionInit);
+          remoteDescSet = true;
+          await flushPendingIce();
+          if (phase === "waiting") { phase = "connecting"; syncUi(); }
+        } catch { /* ignore duplicate */ }
+      } else if (role === "guest" && res.offer && pc && !remoteDescSet) {
+        try {
+          await pc.setRemoteDescription(JSON.parse(res.offer) as RTCSessionDescriptionInit);
+          remoteDescSet = true;
+          await flushPendingIce();
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await transport.signal({ roomId, peerId, secret, answer: JSON.stringify(answer) });
+          phase = "connecting";
+          syncUi();
+        } catch { /* ignore duplicate */ }
+      }
+      if (phase === "live") {
+        clearInterval(pollTimer);
+        pollTimer = window.setInterval(() => void step(), 4000);
+      }
+    };
+    pollTimer = window.setInterval(() => void step(), 650);
+    void step();
+  }
+
+  function callLink(duo: boolean, explicitId?: string): string {
+    const url = new URL("/", location.origin);
+    const id = explicitId ?? roomId;
+    if (id) url.searchParams.set("call", id);
+    if (duo) url.searchParams.set("duo", "1");
+    return url.href;
+  }
+
+  function syncUrl(): void {
+    const url = new URL(location.href);
+    if (roomId && phase !== "idle") url.searchParams.set("call", roomId);
+    else url.searchParams.delete("call");
+    try { history.replaceState(history.state, "", url); } catch { /* restricted frame */ }
+  }
+
+  async function startRoom(opts?: { duo?: boolean; local?: boolean }): Promise<string | null> {
+    claimMode("call");
+    hooks.closePanel();
+    unlockAudio();
+    joinCard.hidden = true;
+    myLook = serializeLook(scene, hooks.shareVisi());
+    viewTarget = "me";
+    uiHidden = false;
+    drawerOpen = false;
+    peerMuted = false;
+    remoteAudio.muted = false;
+    peerLook = null;
+    peerConnected = false;
+    peerDuo = false;
+    afterIce = 0;
+    sentPoses = 0;
+    recvPoses = 0;
+    phase = "creating";
+    if (opts?.duo !== undefined) hooks.duo.setActive(opts.duo);
+    syncUi();
+
+    await acquireMic();
+    let tr: SignalTransport = opts?.local ? localTransport() : convexTransport();
+    let created = await tr.create(myLook);
+    if (!created.ok && tr.kind === "convex" && (created.error.startsWith("http_404") || created.error.startsWith("http_502"))) {
+      tr = localTransport();
+      created = await tr.create(myLook);
+    }
+    if (!created.ok) {
+      phase = "idle";
+      toast("Could not start a call room. Try again.");
+      syncUi();
+      return null;
+    }
+
+    transport = tr;
+    roomId = created.roomId;
+    peerId = created.peerId;
+    secret = created.secret;
+    role = "host";
+    phase = "waiting";
+    syncUrl();
+
+    const conn = setupPeerConnection();
+    wireChannel(conn.createDataChannel("avatar", { ordered: true }));
+    const offer = await conn.createOffer();
+    await conn.setLocalDescription(offer);
+    await transport.signal({ roomId, peerId, secret, offer: JSON.stringify(offer), look: myLook });
+    startPolling();
+    applyVoiceBinding();
+    syncUi();
+    toast(tr.kind === "local" ? "Local test room ready. Tap Copy to share." : "Call room ready. Tap the Copy icon to share the link.");
+    return roomId;
+  }
+
+  async function joinRoom(id: string, opts?: { duo?: boolean }): Promise<boolean> {
+    const cleanId = id.trim().toLowerCase();
+    if (!ROOM_RE.test(cleanId)) {
+      toast("Enter a valid call code.");
+      return false;
+    }
+    claimMode("call");
+    hooks.closePanel();
+    unlockAudio();
+    joinCard.hidden = true;
+    myLook = serializeLook(scene, hooks.shareVisi());
+    viewTarget = "me";
+    uiHidden = false;
+    drawerOpen = false;
+    peerMuted = false;
+    remoteAudio.muted = false;
+    peerLook = null;
+    peerConnected = false;
+    peerDuo = false;
+    afterIce = 0;
+    sentPoses = 0;
+    recvPoses = 0;
+    phase = "joining";
+    if (opts?.duo !== undefined) hooks.duo.setActive(opts.duo);
+    syncUi();
+
+    await acquireMic();
+    const tr: SignalTransport = cleanId.startsWith("local-") ? localTransport() : convexTransport();
+    const joined = await tr.join(cleanId, myLook);
+    if (!joined.ok) {
+      phase = "idle";
+      const msg = joined.error === "room_full" ? "That call room already has two people."
+        : joined.error === "ended" ? "That call has already ended."
+        : "Call room not found or expired.";
+      toast(msg);
+      syncUi();
+      return false;
+    }
+
+    transport = tr;
+    roomId = joined.roomId;
+    peerId = joined.peerId;
+    secret = joined.secret;
+    role = joined.role;
+    peerLook = joined.peerLook;
+    afterIce = joined.peerIce.length;
+    phase = "connecting";
+    syncUrl();
+
+    const conn = setupPeerConnection();
+    await addRemoteIce(joined.peerIce);
+    if (joined.offer) {
+      await conn.setRemoteDescription(JSON.parse(joined.offer) as RTCSessionDescriptionInit);
+      remoteDescSet = true;
+      await flushPendingIce();
+      const answer = await conn.createAnswer();
+      await conn.setLocalDescription(answer);
+      await transport.signal({ roomId, peerId, secret, answer: JSON.stringify(answer), look: myLook });
+    }
+    startPolling();
+    applyVoiceBinding();
+    syncUi();
+    return true;
+  }
+
+  function endCall(notify = true): void {
+    if (phase === "idle") return;
+    if (notify) {
+      sendData({ t: "bye" });
+      if (transport && roomId && peerId && secret) {
+        void transport.signal({ roomId, peerId, secret, ended: true });
+      }
+    }
+    clearInterval(pollTimer); pollTimer = 0;
+    clearTimeout(iceFlushTimer); iceFlushTimer = 0;
+    clearTimeout(lookDebounce); lookDebounce = 0;
+    cancelAnimationFrame(levelRaf); levelRaf = 0;
+    remoteLevel = 0; localLevel = 0;
+    remoteAnalyser = null; remoteData = null;
+    localAnalyser = null; localData = null;
+    ensureSelfScene(false);
+    if (faceOn) { faceOn = false; hub.release(USER); mimic.reset(); }
+    if (micStream) { for (const t of micStream.getTracks()) t.stop(); micStream = null; }
+    try { dc?.close(); } catch { /* ignore */ } dc = null;
+    try { pc?.close(); } catch { /* ignore */ } pc = null;
+    transport?.close(); transport = null;
+    remoteAudio.srcObject = null;
+    scene.setVoiceSource(null);
+    scene.setTracking(null);
+    scene.setRawFace(null);
+    scene.setFeelingMix(null);
+    setAudioSession("auto");
+
+    const wasNotMe = viewTarget !== "me";
+    phase = "idle";
+    roomId = null; peerId = null; secret = null; role = null;
+    peerConnected = false; peerLook = null; peerDuo = false;
+    peerMuted = false; remoteAudio.muted = false;
+    viewTarget = "me"; uiHidden = false; drawerOpen = false;
+    syncUrl();
+    if (wasNotMe) applyStageLook(myLook);
+    syncUi();
+  }
+
+  function syncUi(): void {
+    const active = phase !== "idle";
+    document.body.classList.toggle("call-on", active);
+    document.body.classList.toggle("call-minimal", active && uiHidden);
+    callBar.hidden = !active || uiHidden;
+    callRestore.hidden = !active || !uiHidden;
+    callDrawer.hidden = !active || !drawerOpen || uiHidden;
+    callDrawerBtn.setAttribute("aria-expanded", String(drawerOpen));
+    const duoOn = hooks.duo.view.active;
+
+    if (active) {
+      callCode.textContent = roomId ?? "";
+      const label = phase === "live"
+        ? (peerDuo ? "Live · Friend in Duo" : "Live")
+        : phase === "waiting" ? "Waiting for friend…"
+        : phase === "creating" ? "Creating room…"
+        : "Connecting…";
+      callStatus.textContent = label;
+      const dotState = phase === "live" ? "live" : "wait";
+      callDot.dataset.state = dotState;
+      callRestoreDot.dataset.state = dotState;
+      callViewPeer.disabled = !peerConnected && !peerLook;
+      callViewPeer.setAttribute("aria-pressed", String(viewTarget === "peer"));
+      callViewSplit.setAttribute("aria-pressed", String(viewTarget === "split"));
+      callViewMe.setAttribute("aria-pressed", String(viewTarget === "me"));
+      callModeDuo.setAttribute("aria-pressed", String(duoOn));
+      const micOff = micMuted || !micStream;
+      callMicBtn.setAttribute("aria-pressed", String(!micOff));
+      callMicBtn.dataset.muted = String(micOff);
+      callMicBtn.setAttribute("aria-label", !micStream ? "No microphone" : micMuted ? "Unmute me" : "Mute me");
+      callSpkBtn.setAttribute("aria-pressed", String(!peerMuted));
+      callSpkBtn.dataset.muted = String(peerMuted);
+      callSpkBtn.setAttribute("aria-label", peerMuted ? "Unmute friend" : "Mute friend");
+      callFaceBtn.setAttribute("aria-pressed", String(faceOn));
+      callFaceBtn.setAttribute("aria-label", faceOn ? "Turn off face tracking" : "Turn on face tracking");
+      const myStyle = new URLSearchParams(myLook.split("#")[0]).get("style");
+      const match = STYLES.find((s) => (s.id === "person" ? "people" : s.name.toLowerCase()) === myStyle)?.id ?? scene.styleId;
+      if (document.activeElement !== callMyStyle) callMyStyle.value = match;
+    }
+
+    settingsNote.textContent = active
+      ? `In call room ${roomId}. Copy the link so a friend can join in Call or Duo mode.`
+      : "Start a live browser call. Both people pick any avatar and can switch between Call mode and Duo hologram mode.";
+    startBtn.disabled = active;
+    startDuoBtn.disabled = active;
+    joinBtn.disabled = active;
+  }
+
+  async function copyLink(duo: boolean, explicitId?: string): Promise<void> {
+    const href = callLink(duo, explicitId);
+    try {
+      await navigator.clipboard.writeText(href);
+      toast(duo ? "Duo call link copied." : "Call link copied.");
+    } catch {
+      toast("Copy this link: " + href);
+    }
+  }
+
+  // ---- Wire DOM controls ----
+  startBtn.onclick = () => void startRoom({ duo: false });
+  startDuoBtn.onclick = () => void startRoom({ duo: true });
+  joinBtn.onclick = () => void joinRoom(joinInput.value, { duo: hooks.duo.view.active });
+  joinInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); void joinRoom(joinInput.value, { duo: hooks.duo.view.active }); }
+  });
+
+  callViewPeer.onclick = () => setViewTarget("peer");
+  callViewSplit.onclick = () => setViewTarget("split");
+  callViewMe.onclick = () => setViewTarget("me");
+  callModeDuo.onclick = () => setCallMode(!hooks.duo.view.active);
+  callDrawerBtn.onclick = () => setDrawerOpen(!drawerOpen);
+  callDrawerClose.onclick = () => setDrawerOpen(false);
+  callHideBtn.onclick = () => setUiHidden(true);
+  callRestore.onclick = () => setUiHidden(false);
+  callCopyIco.onclick = () => void copyLink(hooks.duo.view.active);
+  callCopyBtn.onclick = () => void copyLink(false);
+  callCopyDuoBtn.onclick = () => void copyLink(true);
+  callMyStyle.onchange = () => setMyStyle(callMyStyle.value as StyleId);
+  callEditMe.onclick = () => {
+    setDrawerOpen(false);
+    if (viewTarget !== "me") setViewTarget("me");
+    hooks.openLookEditor();
+  };
+  callMicBtn.onclick = () => {
+    if (!micStream) { void acquireMic().then(() => { if (micStream && pc) { for (const t of micStream.getAudioTracks()) pc.addTrack(t, micStream); } syncUi(); }); return; }
+    setMicMuted(!micMuted);
+  };
+  callSpkBtn.onclick = () => setPeerMuted(!peerMuted);
+  callFaceBtn.onclick = () => void setFaceTracking(!faceOn);
+  callEndBtn.onclick = () => endCall(true);
+
+  for (const btn of callBar.querySelectorAll<HTMLButtonElement>("[data-call-gesture]")) {
+    btn.onclick = () => sendGesture(btn.dataset.callGesture as GestureId);
+  }
+
+  // Join invite card (when someone opens ?call=<roomId>).
+  let inviteRoom = "";
+  let inviteDuo = false;
+  function openInvite(code: string, duo: boolean): void {
+    hooks.closePanel();
+    inviteRoom = code;
+    inviteDuo = duo;
+    joinCodeEl.textContent = code;
+    joinStyleSel.value = scene.styleId;
+    joinModeStd.setAttribute("aria-pressed", String(!duo));
+    joinModeDuo.setAttribute("aria-pressed", String(duo));
+    joinNote.textContent = duo
+      ? "Duo mode opens the folded hologram view. Switch avatars, split view, or hide controls any time."
+      : "Pick any avatar to appear as. Switch to side-by-side or Duo mode any time.";
+    joinCard.hidden = false;
+  }
+  joinCopyBtn.onclick = () => void copyLink(inviteDuo, inviteRoom);
+  joinStyleSel.onchange = () => {
+    scene.clearPreview();
+    scene.setStyle(joinStyleSel.value as StyleId);
+    myLook = serializeLook(scene, hooks.shareVisi());
+    hooks.sync();
+  };
+  joinModeStd.onclick = () => { inviteDuo = false; joinModeStd.setAttribute("aria-pressed", "true"); joinModeDuo.setAttribute("aria-pressed", "false"); };
+  joinModeDuo.onclick = () => { inviteDuo = true; joinModeStd.setAttribute("aria-pressed", "false"); joinModeDuo.setAttribute("aria-pressed", "true"); };
+  joinGoBtn.onclick = () => {
+    void joinRoom(inviteRoom, { duo: inviteDuo }).then((ok) => {
+      if (ok && inviteDuo) void setFaceTracking(true);
+    });
+  };
+  joinCancelBtn.onclick = () => {
+    joinCard.hidden = true;
+    const url = new URL(location.href);
+    url.searchParams.delete("call");
+    try { history.replaceState(history.state, "", url); } catch { /* ignore */ }
+  };
+
+  registerMode("call", { label: "Call room", isOn: () => phase !== "idle", off: () => endCall(true) });
+  addEventListener("pagehide", () => { if (phase !== "idle") endCall(true); });
+
+  const params = new URLSearchParams(location.search);
+  const invited = params.get("call")?.trim().toLowerCase() ?? "";
+  if (invited && ROOM_RE.test(invited)) {
+    openInvite(invited, params.get("duo") === "1");
+  }
+
+  syncUi();
+
+  return {
+    state: () => ({
+      phase, roomId, role, viewTarget, duo: hooks.duo.view.active, uiHidden, drawerOpen, micMuted, peerMuted, faceOn,
+      peerConnected, peerLook, myLook, transport: transport?.kind ?? null, sentPoses, recvPoses, remoteLevel,
+    }),
+    startRoom,
+    joinRoom,
+    endCall: () => endCall(true),
+    setViewTarget,
+    setCallMode,
+    setUiHidden,
+    setDrawerOpen,
+    setMyStyle,
+    sendGesture,
+  };
+}

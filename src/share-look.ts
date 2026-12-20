@@ -1,6 +1,6 @@
 import { COLOR_KEYS, FEELINGS, STYLES, SWATCHES, type AvatarScene, type StyleId } from "./engine";
 import { readLumi } from "./lumi";
-import { encodePerson } from "./person-params";
+import { decodePerson, encodePerson } from "./person-params";
 import type { BgLayer } from "./backgrounds";
 import { openAbout } from "./about";
 
@@ -94,6 +94,53 @@ function embedCode(url: URL): string {
   frame.allow = "camera 'none'; microphone 'none'";
   frame.style.cssText = "border:0;width:100%;height:400px";
   return frame.outerHTML;
+}
+
+export function serializeLook(scene: AvatarScene, shareVisi?: ShareVisi): string {
+  const def = scene.styleDef;
+  const params = new URLSearchParams();
+  params.set("style", scene.orbOn ? "orb" : scene.styleId === "person" ? "people" : def.name.toLowerCase());
+  params.set("mood", scene.selectedMood ?? "none");
+  if (!scene.fixedMouth) params.set("mouth", scene.mouthOn ? "on" : "off");
+  if (scene.showingBody) params.set("view", "full");
+  if (scene.styleId === "visi") shareVisi?.(params);
+  if (scene.styleId === "lumi") {
+    const { shape, colour, glow } = scene.lumiOptions;
+    params.set("shape", shape); params.set("colour", colour); params.set("edge", glow ? "on" : "off");
+  }
+  const colors = scene.getColors();
+  const defaults = { ...def.colors, headStart: def.colors.s0, headMid: def.colors.s2, headEnd: def.colors.s4 };
+  const custom = scene.styleId === "feelings" && !scene.moodColoursOn && !scene.orbOn;
+  const changed = custom || COLOR_KEYS.some(({ key }) => colors[key] !== defaults[key]);
+  const swatch = changed && SWATCHES.find(s => COLOR_KEYS.every(({ key }) => s.colors[key] === colors[key]));
+  if (swatch && !scene.moodColoursOn && !scene.orbOn) {
+    params.set("swatch", swatch.name);
+  } else {
+    for (const { key } of COLOR_KEYS) {
+      if (scene.orbOn && key !== "bg") continue;
+      if (scene.moodColoursOn && key.startsWith("head")) continue;
+      if (custom || colors[key] !== defaults[key]) params.set("c_" + key, colors[key].slice(1));
+    }
+  }
+  for (const key of surface) {
+    const value = scene.getNum(key);
+    if (scene.orbOn || value !== (def.nums[key] ?? 0)) params.set(key, String(value));
+  }
+  const person = scene.styleId === "person" ? encodePerson(scene.getPerson()) : "";
+  return person ? params.toString() + "#p=" + person : params.toString();
+}
+
+export function applyLookSnapshot(scene: AvatarScene, raw: string): void {
+  const [qs, hash = ""] = raw.split("#");
+  const params = new URLSearchParams(qs);
+  const style = sharedStyle(params.get("style"));
+  if (style && scene.savedStyle !== style) scene.setStyle(style);
+  if (style === "person") {
+    const m = hash.match(/(?:^|&)p=([A-Za-z0-9_-]+)/);
+    const person = m && m[1].length <= 128 ? decodePerson(m[1]) : null;
+    if (person) scene.setPerson(person);
+  }
+  applyLook(scene, params);
 }
 
 export function initShareLook(scene: AvatarScene, bg: BgLayer, shareVisi: ShareVisi): void {

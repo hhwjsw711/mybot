@@ -34,8 +34,13 @@ async function verify() {
   for (let i = 0; i < picker.length; i++) {
     await wait(490);
     expect(w.broski.styleId === picker.value, "Wrong preview style");
-    const pixels = preview.getContext("2d").getImageData(0, 0, 224, 224).data;
-    expect(new Set(new Uint32Array(pixels.buffer)).size > 40, "Blank " + picker.value);
+    // Portrait assets can take longer to arrive on a cold connection.
+    const hasPortrait = () => {
+      const pixels = preview.getContext("2d").getImageData(0, 0, preview.width, preview.height).data;
+      return new Set(new Uint32Array(pixels.buffer)).size > 40;
+    };
+    for (let retry = 0; retry < 80 && !hasPortrait(); retry++) await wait(100);
+    expect(hasPortrait(), "Blank " + picker.value);
     images.add(preview.toDataURL());
     q("calljoin-next").click();
   }
@@ -65,7 +70,18 @@ async function verify() {
   return "9 distinct previews, 4 layouts, arrows, Duo, cancel, code entry, privacy and Lumi join payload passed";
 }
 try {
-  console.log(bear("eval", tab, "(" + verify + ")()"));
+  // Keep each BrowserBear call below its timeout even on a cold cache.
+  bear("eval", tab, `window.previewResult = null; (${verify})().then(
+    value => window.previewResult = { value },
+    error => window.previewResult = { error: String(error) }
+  ); true`);
+  let result;
+  for (let i = 0; i < 120 && !result; i++) {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    result = JSON.parse(bear("eval", tab, "JSON.stringify(window.previewResult)"));
+  }
+  if (!result?.value) throw Error(result?.error ?? "Preview verification timed out");
+  console.log(result.value);
 } finally {
   bear("close", tab);
 }

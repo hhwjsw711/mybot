@@ -1,5 +1,6 @@
+import { aboutDocs, aboutHtml } from "./scripts/about-docs";
 import { defineConfig, loadEnv } from "vite";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 
 // Match the pinned model, worklet and runtime. Only load them after mic consent.
 mkdirSync("public/vad", { recursive: true });
@@ -8,15 +9,16 @@ for (const file of ["silero_vad_v5.onnx", "vad.worklet.bundle.min.js", "ort-wasm
   copyFileSync("node_modules/" + pkg + "/dist/" + file, "public/vad/" + file);
 }
 
+const cloud = process.env.VITE_CONVEX_URL;
+const origin = cloud && /^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(cloud)
+  ? cloud.replace(/\.cloud\/?$/, ".site") : "https://secret-bass-765.convex.site";
+
 // The About modal (<!--ABOUT-->) carries the one list of credits and sources (<!--SOURCES-->).
 const sources = () => ({
   name: "inject-sources",
   transformIndexHtml: (html: string) => {
-    const page = html.replace("<!--ABOUT-->", () => readFileSync("src/about.html", "utf8")).replace("<!--SOURCES-->", () => readFileSync("src/sources.html", "utf8"));
-    // Static Hosting sets the target deployment before building a fork.
-    const cloud = process.env.VITE_CONVEX_URL;
-    if (!cloud || !/^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(cloud)) return page;
-    return page.replaceAll("https://secret-bass-765.convex.site", cloud.replace(/\.cloud\/?$/, ".site"));
+    const page = html.replace("<!--ABOUT-->", aboutHtml);
+    return page.replaceAll("https://secret-bass-765.convex.site", origin);
   },
 });
 
@@ -25,7 +27,7 @@ const site = loadEnv("development", process.cwd()).VITE_CONVEX_SITE_URL;
 
 export default defineConfig({
   base: "./",
-  plugins: [sources()],
+  plugins: [sources(), aboutDocs(origin)],
   build: {
     outDir: "dist",
     target: "es2020",

@@ -2,7 +2,6 @@ import { COLOR_KEYS, FEELINGS, STYLES, SWATCHES, type AvatarScene, type StyleId 
 import { readLumi } from "./lumi";
 import { decodePerson, encodePerson } from "./person-params";
 import type { BgLayer } from "./backgrounds";
-import { openAbout } from "./about";
 
 // Keep existing links and saved style IDs working alongside the public names.
 export function sharedStyle(name: string | null): StyleId | undefined {
@@ -147,9 +146,6 @@ export function applyLookSnapshot(scene: AvatarScene, raw: string): void {
 }
 
 export function initShareLook(scene: AvatarScene, bg: BgLayer, shareVisi: ShareVisi): void {
-  if (location.hash === "#share" || location.hash === "#costs") {
-    openAbout(location.hash.slice(1));
-  }
   const status = document.getElementById("share-status")!;
   const output = document.querySelector<HTMLTextAreaElement>("#share-output")!;
   async function copy(embed: boolean) {

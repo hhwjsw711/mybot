@@ -115,12 +115,11 @@ try {
     p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   }
 
-  // 1. Host opens Avatar as Baymax and starts a call room from Settings.
+  // 1. Host opens Avatar as Baymax and starts a call room in one tap from the main dock Call button.
   await host.goto(`${base}/?style=baymax`, { waitUntil: "domcontentloaded" });
   await host.waitForFunction(() => Boolean(window.broskiCall && window.broski));
-  await host.click("#gear");
-  await host.click("#tab-settings");
-  await host.click("#call-start");
+  assert(await host.isVisible("#callbtn"), "One-tap Call button is visible in the main dock");
+  await host.click("#callbtn");
   await host.waitForFunction(() => window.broskiCall.state().phase === "waiting" && Boolean(window.broskiCall.state().roomId));
   const hostInit = await host.evaluate(() => ({
     call: window.broskiCall.state(),

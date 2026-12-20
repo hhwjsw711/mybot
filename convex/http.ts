@@ -242,6 +242,33 @@ http.route({
 const ROOM_ID_RE = /^[a-z0-9]{6,16}$/;
 const PEER_ID_RE = /^[hg]_[a-f0-9]{10}$/;
 const SECRET_RE = /^[a-f0-9]{32}$/;
+const DEFAULT_ICE_SERVERS = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+];
+
+// Optional Cloudflare Realtime TURN relay for strict cellular NATs.
+// Set TURN_KEY_ID and TURN_API_TOKEN in Convex env vars; falls back to STUN when unset.
+async function fetchIceServers(): Promise<unknown[]> {
+  const keyId = env.TURN_KEY_ID?.trim();
+  const token = env.TURN_API_TOKEN?.trim();
+  if (!keyId || !token) return DEFAULT_ICE_SERVERS;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 3000);
+  try {
+    const up = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
+      method: "POST",
+      signal: ctl.signal,
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ ttl: 3600 }),
+    });
+    if (!up.ok) return DEFAULT_ICE_SERVERS;
+    const data = (await up.json()) as { iceServers?: unknown };
+    if (Array.isArray(data.iceServers) && data.iceServers.length) return data.iceServers;
+    if (data.iceServers && typeof data.iceServers === "object") return [data.iceServers];
+  } catch { /* fall back to STUN */ }
+  finally { clearTimeout(timer); }
+  return DEFAULT_ICE_SERVERS;
+}
 
 function checkCallOrigin(request: Request): Response | null {
   const origin = request.headers.get("origin");
@@ -262,9 +289,12 @@ http.route({
     const look = typeof rec.look === "string" ? rec.look.slice(0, CALL_LIMITS.maxLookChars) : undefined;
     const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
     const client = (fwd.split(",")[0] ?? "").trim() || "unknown";
-    const res = await ctx.runMutation(internal.calls.createRoom, { client, now: Date.now(), look });
+    const [res, iceServers] = await Promise.all([
+      ctx.runMutation(internal.calls.createRoom, { client, now: Date.now(), look }),
+      fetchIceServers(),
+    ]);
     if (!res.ok) return json(429, { error: res.error });
-    return json(200, res);
+    return json(200, { ...res, iceServers });
   }),
 });
 
@@ -282,9 +312,12 @@ http.route({
     const look = typeof rec.look === "string" ? rec.look.slice(0, CALL_LIMITS.maxLookChars) : undefined;
     const peerId = typeof rec.peerId === "string" && PEER_ID_RE.test(rec.peerId) ? rec.peerId : undefined;
     const secret = typeof rec.secret === "string" && SECRET_RE.test(rec.secret) ? rec.secret : undefined;
-    const res = await ctx.runMutation(internal.calls.joinRoom, { roomId, now: Date.now(), look, peerId, secret });
+    const [res, iceServers] = await Promise.all([
+      ctx.runMutation(internal.calls.joinRoom, { roomId, now: Date.now(), look, peerId, secret }),
+      fetchIceServers(),
+    ]);
     if (!res.ok) return json(res.error === "not_found" ? 404 : 409, { error: res.error });
-    return json(200, res);
+    return json(200, { ...res, iceServers });
   }),
 });
 

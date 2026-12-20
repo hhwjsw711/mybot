@@ -3,6 +3,7 @@
 // Escape hides it. Touch: a long press shows it without firing the button, and the tap still works as usual.
 
 const TIPS: Record<string, string> = {
+  callbtn: "Start a live browser call with your avatar. Works in Call mode or Duo mode.",
   emotebtn: "Type a line and Avatar acts it out. Turns off Copy face, Chat and Scope.",
   recordbtn: "Create a voiced video of your character with optional captions.",
   resetbtn: "Reset your character and the view.",

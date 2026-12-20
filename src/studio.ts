@@ -13,6 +13,7 @@ const paths: Record<string, string> = {
   movebtn: "M12 16V9m3-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 13H5l-3 5v2h20v-2l-3-5h-2",
   wheelbtn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8.5 10v.3m7-.3v.3M8 14q4 5 8 0",
   actbtn: "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5ZM19 2v4m-2-2h4",
+  callbtn: "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92Z",
   emotebtn: "M4 7V4h16v3m-8-3v16m-4 0h8",
   scopebtn: "M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m0-4h5l2-4 4 8 2-4h5",
   cambtn: "M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m12-6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 17q5-6 10 0",
@@ -315,7 +316,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     hidePop();
     if (open) panelState(false);
   };
-  for (const id of ["emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","reportsopen","earbtn","livemic"]) {
+  for (const id of ["callbtn","emotebtn","cambtn","scopebtn","recordbtn","cleanbtn","pipbtn","demobtn","resetbtn","reportsopen","earbtn","livemic"]) {
     byId(id).addEventListener("click",closeTools,true);
   }
   addEventListener("broski:reports-open", closeTools, true);

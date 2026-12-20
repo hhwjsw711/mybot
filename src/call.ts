@@ -71,8 +71,8 @@ type DataMsg =
 
 interface SignalTransport {
   kind: "convex" | "local";
-  create(look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role } | { ok: false; error: string }>;
-  join(roomId: string, look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role; peerLook: string | null; offer: string | null; peerIce: string[] } | { ok: false; error: string }>;
+  create(look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role; iceServers?: RTCIceServer[] } | { ok: false; error: string }>;
+  join(roomId: string, look: string): Promise<{ ok: true; roomId: string; peerId: string; secret: string; role: Role; peerLook: string | null; offer: string | null; peerIce: string[]; iceServers?: RTCIceServer[] } | { ok: false; error: string }>;
   signal(payload: { roomId: string; peerId: string; secret: string; offer?: string; answer?: string; ice?: string[]; look?: string; ended?: boolean }): Promise<boolean>;
   poll(roomId: string, peerId: string, secret: string, afterIce: number): Promise<{ ok: true; ended: boolean; peerJoined: boolean; offer: string | null; answer: string | null; peerLook: string | null; ice: string[]; nextIce: number } | { ok: false; error: string }>;
   close(): void;
@@ -129,16 +129,16 @@ function convexTransport(): SignalTransport {
   return {
     kind: "convex",
     async create(look) {
-      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; error?: string }>("create", { look });
+      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; iceServers?: RTCIceServer[]; error?: string }>("create", { look });
       if (status === 200 && data?.ok && data.roomId && data.peerId && data.secret) {
-        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: "host" };
+        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: "host", iceServers: Array.isArray(data.iceServers) && data.iceServers.length ? data.iceServers : undefined };
       }
       return { ok: false, error: data?.error ?? "http_" + status };
     },
     async join(roomId, look) {
-      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; peerLook?: string | null; offer?: string | null; peerIce?: string[]; error?: string }>("join", { roomId, look });
+      const { status, data } = await post<{ ok: boolean; roomId?: string; peerId?: string; secret?: string; role?: Role; peerLook?: string | null; offer?: string | null; peerIce?: string[]; iceServers?: RTCIceServer[]; error?: string }>("join", { roomId, look });
       if (status === 200 && data?.ok && data.roomId && data.peerId && data.secret) {
-        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: data.role ?? "guest", peerLook: data.peerLook ?? null, offer: data.offer ?? null, peerIce: data.peerIce ?? [] };
+        return { ok: true, roomId: data.roomId, peerId: data.peerId, secret: data.secret, role: data.role ?? "guest", peerLook: data.peerLook ?? null, offer: data.offer ?? null, peerIce: data.peerIce ?? [], iceServers: Array.isArray(data.iceServers) && data.iceServers.length ? data.iceServers : undefined };
       }
       return { ok: false, error: data?.error ?? "http_" + status };
     },
@@ -309,6 +309,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   const startBtn = $<HTMLButtonElement>("call-start");
   const startDuoBtn = $<HTMLButtonElement>("call-start-duo");
+  const dockCallBtn = document.getElementById("callbtn") as HTMLButtonElement | null;
   const joinInput = $<HTMLInputElement>("call-code-in");
   const joinBtn = $<HTMLButtonElement>("call-join-btn");
   const settingsNote = $("call-settings-note");
@@ -720,11 +721,11 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     }
   }
 
-  function setupPeerConnection(): RTCPeerConnection {
+  function setupPeerConnection(servers?: RTCIceServer[]): RTCPeerConnection {
     pc?.close();
     remoteDescSet = false;
     pendingIce = [];
-    const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const conn = new RTCPeerConnection({ iceServers: servers?.length ? servers : ICE_SERVERS });
     pc = conn;
 
     if (micStream) {
@@ -860,7 +861,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     phase = "waiting";
     syncUrl();
 
-    const conn = setupPeerConnection();
+    const conn = setupPeerConnection(created.iceServers);
     wireChannel(conn.createDataChannel("avatar", { ordered: true }));
     const offer = await conn.createOffer();
     await conn.setLocalDescription(offer);
@@ -921,7 +922,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     phase = "connecting";
     syncUrl();
 
-    const conn = setupPeerConnection();
+    const conn = setupPeerConnection(joined.iceServers);
     await addRemoteIce(joined.peerIce);
     if (joined.offer) {
       await conn.setRemoteDescription(JSON.parse(joined.offer) as RTCSessionDescriptionInit);
@@ -1022,6 +1023,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     startBtn.disabled = active;
     startDuoBtn.disabled = active;
     joinBtn.disabled = active;
+    dockCallBtn?.setAttribute("aria-pressed", String(active));
   }
 
   async function copyLink(duo: boolean, explicitId?: string): Promise<void> {
@@ -1037,6 +1039,10 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   // ---- Wire DOM controls ----
   startBtn.onclick = () => void startRoom({ duo: false });
   startDuoBtn.onclick = () => void startRoom({ duo: true });
+  if (dockCallBtn) dockCallBtn.onclick = () => {
+    if (phase === "idle") void startRoom({ duo: hooks.duo.view.active });
+    else setUiHidden(false);
+  };
   joinBtn.onclick = () => void joinRoom(joinInput.value, { duo: hooks.duo.view.active });
   joinInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); void joinRoom(joinInput.value, { duo: hooks.duo.view.active }); }

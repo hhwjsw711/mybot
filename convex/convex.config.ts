@@ -5,7 +5,11 @@ import staticHosting from "@convex-dev/static-hosting/convex.config";
 // The static site owns "/". App HTTP routes (convex/http.ts) are served under /api.
 const app = defineApp({
   httpPrefix: "/api",
-  env: { WEB_SEARCH_DAILY_CENTS: v.optional(v.string()) },
+  env: {
+    WEB_SEARCH_DAILY_CENTS: v.optional(v.string()),
+    TURN_KEY_ID: v.optional(v.string()),
+    TURN_API_TOKEN: v.optional(v.string()),
+  },
 });
 app.use(staticHosting, { httpPrefix: "/" });
 

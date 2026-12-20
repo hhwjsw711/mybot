@@ -53,5 +53,9 @@ Turning Duo on sets `?duo=1`. Preview uses `?duo=preview`. Closing it restores t
 ## Checks
 
 - `node scripts/duo-math-test.mjs` checks 405 fold and eye positions, the sight lines and the fold join.
-- `node scripts/duo-test.mjs http://127.0.0.1:4173/` runs six parts at once in Chrome covering styles, input, sharing, preview, sizes and reduced motion. It replaces the camera and tracker, so it never opens a real one.
+- `node scripts/duo-test.mjs http://127.0.0.1:4173/` runs seven parts in Chrome covering styles, input, placement, sharing, preview, sizes and reduced motion. It replaces the camera and tracker, so it never opens a real one.
 - Not yet checked on a real iPhone Duo, in Safari or with a real camera.
+
+## Avatar placement · 2026-12-20 02:34 UTC
+
+In [Wayne’s recording](https://x.com/waynesutton/status/2134476009340874977), the fold crosses the shoulders. Let users adjust vertical position and size independently of eye tracking in Settings and Preview. Keep the two projections joined, correct the estimated fold locally and offer a one-tap reset. Share the avatar framing without copying browser-specific fold calibration. Check rendered movement, link round trips, tracking and the original geometry.

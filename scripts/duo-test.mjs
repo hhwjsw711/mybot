@@ -1,6 +1,6 @@
 // Duo view in a real browser, through BrowserBear's agent profile. Never opens a real camera: getUserMedia and the
 // face tracker are replaced inside a disposable frame.
-// node scripts/duo-test.mjs [url] [part ...]   parts: styles input links preview sizes reduced (each runs in its own tab, all at once)
+// node scripts/duo-test.mjs [url] [part ...]   parts: styles input placement links preview sizes reduced (each runs in its own tab, all at once)
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -108,6 +108,7 @@ const parts = {
     // Camera: one stream, shared with Copy face.
     t.face = [.5, .5, .1]; q("[data-duo-eye=camera]").click();
     await until(() => s().camera === "on", "Camera did not start"); expect(t.cams === 1, "Expected one camera request");
+    q("#duo-above").click();
     await wait(700); t.face = [.4, .5, .1];
     await until(() => s().aim.x > .1, "Eyes moving right did not move the view right");
     t.face = [.5, .5, .13]; await until(() => s().aim.z < .9, "Leaning in did not bring the eye closer");
@@ -116,6 +117,8 @@ const parts = {
     w.broskiLive.setMimic(false); await wait(100); expect(t.stopped === 0 && s().camera === "on", "Copy face closed Duo's camera");
     t.face = null; await until(() => s().lost && s().aim.x === 0 && s().aim.z === 1, "A lost face did not recenter");
     q("[data-duo-eye=drag]").click(); expect(t.stopped > 0 && !w.broskiLive.hub.active, "Camera stayed on");
+    expect(d.view.rise === 13 && d.view.size === 80, "Tracking changed placement");
+    q("#duo-reset-frame").click();
     // Leaving puts the original stage back, pixel for pixel.
     const shot = async () => { b.debugPose = { yaw: .1, pitch: 0, roll: 0 }; b.debugFreeze = true; b.debugScale = 1; await wait(1600); return (await b.capture()).px; };
     q("#duotoggle").click(); expect(!s().active && !w.document.body.className.includes("duo-"), "Duo view did not turn off");
@@ -127,6 +130,42 @@ const parts = {
     no.q("[data-duo-eye=camera]").click(); await no.until(() => no.d.state().eyeMode === "drag" && no.d.state().camera === "off", "A blocked camera did not fall back to drag");
     no.finish();
     return "mouse, drag, keys, wheel, reset, stubbed camera, shared stream, lost face, blocked camera, exact exit restore";
+  },
+
+  placement: async () => {
+    const { w, q, d, b, wait, expect, finish } = await kit("/?duo=preview&style=broski", 390, 844);
+    const slide = (id, value) => {
+      const slider = q(id); slider.value = String(value);
+      for (const type of ["input", "change"]) slider.dispatchEvent(new w.Event(type, { bubbles: true }));
+    };
+    // Measure the coloured silhouette, excluding the dim reflection.
+    const centre = async () => {
+      await wait(150);
+      const { px, w: width, h } = await b.capture();
+      let sum = 0, count = 0;
+      for (let y = 0; y < h; y += 3) for (let x = 0; x < width; x += 3) {
+        const i = (y * width + x) * 4;
+        if (Math.max(px[i], px[i+1], px[i+2]) > 135) { sum += y; count++; }
+      }
+      return sum / count / h;
+    };
+    const normal = await centre();
+    slide("#dp-rise", -25); const low = await centre();
+    slide("#dp-rise", 15); const high = await centre();
+    expect(high > normal + .05 && low < normal - .05, "No vertical travel " + [low, normal, high]);
+    slide("#dp-trim", 5);
+    expect(Math.abs(d.state().fold - 496.1) < 1, "Fold adjustment");
+    q("#dp-above").click();
+    expect(q("#duo-rise").value === "13" && q("#duo-size").value === "80", "Preset did not sync");
+    const link = w.location.search;
+    expect(link.includes("duoY=13") && link.includes("duoSize=80") && !link.includes("trim"), "Bad framing URL");
+    q("#dp-reset-frame").click();
+    expect(d.state().fold === 451 && !w.location.search.includes("duoY") && d.view.size === 100, "Reset failed");
+    finish();
+    const next = await kit("/" + link, 669, 902);
+    expect(next.d.view.rise === 13 && next.d.view.size === 80 && next.d.state().fold === 451, "Placement link did not reopen");
+    next.finish();
+    return "rendered centre from bottom " + [low, normal, high].map(n => Math.round(n * 100)) + "%, fold, preset, reset and reopen";
   },
 
   links: async () => {
@@ -142,7 +181,7 @@ const parts = {
     let copied = "";
     Object.defineProperty(w.navigator, "clipboard", { value: { writeText: async text => { copied = text; } } });
     q("#duotoggle").click(); check("1");
-    q("#copy-look").click();
+    q("#duo-above").click(); q("#copy-look").click();
     const link = new URL(copied);
     expect(link.searchParams.get("duo") === "1" && link.searchParams.get("style") === "lumi", "Missing Duo look");
     q("#copy-embed").click(); expect(!copied.includes("duo="), "Embed inherited Duo");
@@ -154,7 +193,7 @@ const parts = {
     w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); check(null);
     expect(!t.cams, "Sharing opened a camera"); finish();
     const opened = await kit(link.pathname + link.search + link.hash, 390, 664);
-    expect(opened.d.state().active && opened.b.styleId === "lumi" && !opened.t.cams, "Shared look did not reopen");
+    expect(opened.d.state().active && opened.d.view.rise === 13 && opened.d.view.size === 80 && opened.b.styleId === "lumi" && !opened.t.cams, "Shared look did not reopen");
     opened.finish();
     return "toggle, preview, Done, Escape, history, portrait, copied Lumi link, embed and reopen";
   },

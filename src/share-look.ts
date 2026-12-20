@@ -49,7 +49,10 @@ function lookUrl(scene: AvatarScene, bg: BgLayer, embed: boolean, shareVisi: Sha
   const def = scene.styleDef;
   const params = url.searchParams;
   params.set("style", scene.orbOn ? "orb" : scene.styleId === "person" ? "people" : def.name.toLowerCase());
-  if (!embed && scene.duo?.active) params.set("duo", document.body.classList.contains("duo-preview") ? "preview" : "1");
+  if (!embed && scene.duo?.active) {
+    params.set("duo", document.body.classList.contains("duo-preview") ? "preview" : "1");
+    scene.duo.sharePlacement(params);
+  }
   params.set("mood", scene.selectedMood ?? "none");
   params.set("bg", bg.on ? bg.def.id : "off");
   if (bg.on) bg.shareOptions(params);

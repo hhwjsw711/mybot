@@ -184,7 +184,10 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
   }
   function place(): void {
     if (!view.active) return;
-    const { layout, fold } = findFold(), changed = layout !== view.layout;
+    const { layout, fold: detected } = findFold(), changed = layout !== view.layout;
+    const height = scene.canvas.clientHeight;
+    const fold = layout === "laptop" ? clamp(detected + trim * height / 100, height * .3, height * .7) : detected;
+    for (const id of ["duo-trim", "dp-trim"]) el<HTMLInputElement>(id).disabled = layout !== "laptop";
     view.layout = layout; view.fold = fold; view.angle = preview.open ? preview.angle : saved.angle;
     view.hologram = saved.hologram; view.still = reduced.matches;
     const laptop = layout === "laptop" && !preview.open;
@@ -280,9 +283,11 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
   function syncLink(): void {
     const url = new URL(location.href);
     const mode = preview.open ? "preview" : view.active ? "1" : null;
-    if (url.searchParams.get("duo") === mode) return;
+    if (mode) view.sharePlacement(url.searchParams);
+    else { url.searchParams.delete("duoY"); url.searchParams.delete("duoSize"); }
     if (mode) url.searchParams.set("duo", mode);
     else url.searchParams.delete("duo");
+    if (url.href === location.href) return;
     try { history.replaceState(history.state, "", url); }
     catch { /* A restricted frame can still render Duo. */ }
   }
@@ -409,8 +414,56 @@ export function initDuo(scene: BroskiScene, hub: CamHub, hooks: Hooks) {
   pad.onpointermove = e => { if (e.buttons) steer(e); };
   addEventListener("resize", fit);
 
+  // The physical crease depends on browser chrome. Only avatar framing travels with a link.
+  const params = new URLSearchParams(location.search);
+  const readPercent = (key: string, fallback: number, low: number, high: number): number => {
+    const raw = params.get(key);
+    return raw && /^-?\d+$/.test(raw) ? clamp(Number(raw), low, high) : fallback;
+  };
+  view.rise = readPercent("duoY", 0, -40, 40);
+  view.size = readPercent("duoSize", 100, 45, 150);
+  let trim = 0;
+  try { trim = clamp(Number(localStorage.getItem("duo-fold-offset")) || 0, -12, 12); } catch { /* private storage */ }
+  const panels = ["duo", "dp"];
+  const keys = ["rise", "size", "trim"] as const;
+  function showPlacement(): void {
+    for (const panel of panels) for (const key of keys) {
+      const id = panel + "-" + key, value = key === "trim" ? trim : view[key];
+      const text = (key !== "size" && value > 0 ? "+" : "") + value + "%";
+      const input = el<HTMLInputElement>(id);
+      input.value = String(value);
+      input.setAttribute("aria-valuetext", text);
+      el(id + "-value").textContent = text;
+    }
+  }
+  function commitPlacement(): void {
+    syncLink();
+    try { localStorage.setItem("duo-fold-offset", String(trim)); } catch { /* private storage */ }
+  }
+  for (const panel of panels) {
+    for (const key of keys) {
+      const slider = el<HTMLInputElement>(panel + "-" + key);
+      slider.oninput = () => {
+        if (key === "trim") { trim = slider.valueAsNumber; place(); }
+        else view[key] = slider.valueAsNumber;
+        showPlacement();
+      };
+      // Avoid Safari's history rate limit during a long drag.
+      slider.onchange = commitPlacement;
+    }
+    el(panel + "-above").onclick = () => {
+      view.rise = 13; view.size = 80;
+      showPlacement(); commitPlacement();
+    };
+    el(panel + "-reset-frame").onclick = () => {
+      view.rise = trim = 0; view.size = 100;
+      showPlacement(); place(); commitPlacement();
+    };
+  }
+  showPlacement();
+
   // ----- links -----
-  const asked = new URLSearchParams(location.search).get("duo");
+  const asked = params.get("duo");
   if (asked === "preview") openPreview(); else if (asked === "1") setActive(true); else sync();
 
   return {

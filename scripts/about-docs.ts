@@ -52,9 +52,9 @@ function page(index: number, body: string, origin: string): string {
 <meta property="og:url" content="${origin}/${current.file}">
 <meta property="og:image" content="${origin}/og.png">
 <link rel="alternate" type="text/markdown" href="/about.md">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.svg?v=0db9d20" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico?v=0db9d20" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=0db9d20">
 <style>${readFileSync("src/docs.css", "utf8")}</style>
 </head>
 <body>

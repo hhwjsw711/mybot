@@ -20,6 +20,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Fixed
 
+- Editing a synced fact removes its previous Supermemory document. The room countdown starts within the chosen duration.
 - Stopped replies stay silent during audio decoding. New turns cancel pending chat and voice requests. Device speech skips the animation delay.
 
 - Long drags in Visi stop at the head’s turning limit. About and the README explain how to reposition the portrait while zoomed in.

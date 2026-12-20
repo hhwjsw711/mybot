@@ -112,7 +112,8 @@ function show(r: Stage) {
   const scriptedEnd = demoDone(r);
   const full = scriptedEnd && !r.audience;
   const viewer = !r.host;
-  deadline = Math.min(deadline, performance.now() + r.expires - r.serverNow);
+  // Subtract epoch timestamps before mixing them with the high-resolution clock.
+  deadline = Math.min(deadline, Math.floor(performance.now()) + (r.expires - r.serverNow));
   if (!prev) {
     countdown = window.setInterval(tick, 250);
     tick();

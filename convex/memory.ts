@@ -74,7 +74,10 @@ export const update = internalMutation({
       if (c.op === "edit") {
         const text = c.text.trim();
         if (!text || text.length > 180) return { error: "text" };
-        data.facts.unshift({ ...f, text, updated: now });
+        // The provider can append to an existing document ID. A correction must
+        // remove the previous document and enqueue a separate replacement.
+        const id = g.space && text !== f.text ? nextId : f.id;
+        data.facts.unshift({ ...f, id, text, updated: now });
       }
     }
     const space = data.semantic ? g.space ?? "avatar_" + nextId : undefined;

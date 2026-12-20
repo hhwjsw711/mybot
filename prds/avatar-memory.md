@@ -22,7 +22,9 @@ Reuse the current Convex AI Gateway route for short replies. Default to google/g
 Run isolated guest tests, cross-profile and stale-turn tests, checks for private facts in public context, local browser checks and both type checks. Verify pairing and remote deletion when credentials and packages are available. Keep public rollout separate from local testing. See [room design](agent-rooms.md).
 
 
-## Verification and operations · 2026-12-20 08:14 UTC
+## Verification and operations · 2026-12-20 08:36 UTC
+
+- Synced edits give the correction a fresh document ID. Reusing the old ID can append to the original text. Remove the old document and check that it disappears from provider lookup. Resolve search hits against current owned facts only.
 
 - Use the anonymous guest cookie only over a secure first-party origin. No login is required. Memory changes renew the 30-day lifetime. A guest can save up to 30 facts and six profiles. Profile deletion also removes its scoped facts. Erasing a guest closes its stage. Convex checks expiry before reads and schedules cleanup every five minutes.
 - For private search ranking, set SUPERMEMORY_API_KEY in the corresponding Convex deployment. Keep this off unless the host wants to enable it. Each opt-in uses a separate random namespace. The component retries remote deletion. Check failed namespace deletes and pending remote deletes before claiming erasure at the provider. [Provider retention](https://supermemory.ai/security/) allows 30 days for production deletion and 90 days for backup rotation.

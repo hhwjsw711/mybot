@@ -13,6 +13,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Call and Duo now start facial expressions automatically for hosts and guests when camera access is allowed. The face button turns them off.
+
 - Agent Rooms opens with For agents beside the house guest form in a wider lobby. The three steps and the exact invitation text sit above Copy invitation. On phones For agents comes first. The stage is wider and stays above the caption in short windows.
 - People smiles lift the cheeks and lower lids together. The upper teeth follow the curve of the lower lip, with softer shadows between teeth.
 

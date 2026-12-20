@@ -230,7 +230,9 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   let micStream: MediaStream | null = null;
   let micMuted = false;
   let peerMuted = false;
-  let faceOn = false;
+  let faceOn = false, faceRequested = false, faceRequest = 0;
+  let startedDuoCamera = false;
+  let callSession = 0;
   let viewTarget: ViewTarget = "me";
   let uiHidden = false;
   let drawerOpen = false;
@@ -483,7 +485,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   function setCallMode(duo: boolean): void {
     hooks.duo.setActive(duo);
-    if (duo && faceOn) hooks.duo.setEye("camera");
+    if (duo && faceOn) followCallEyes();
     sendData({ t: "mode", duo });
     syncUrl();
     syncUi();
@@ -572,10 +574,20 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     }
   }
 
+  function followCallEyes(): void {
+    if (hooks.duo.state().eyeMode === "camera") return;
+    startedDuoCamera = true;
+    hooks.duo.setEye("camera");
+  }
+
   async function setFaceTracking(on: boolean): Promise<void> {
-    if (on === faceOn) return;
+    if (on === faceRequested || (on && !roomId)) return;
+    const request = ++faceRequest;
+    faceRequested = on;
     if (!on) {
       faceOn = false;
+      if (startedDuoCamera) hooks.duo.setEye("drag");
+      startedDuoCamera = false;
       hub.release(USER);
       mimic.reset();
       if (viewTarget === "me") { scene.setTracking(null); scene.setRawFace(null); }
@@ -583,18 +595,26 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
       syncUi();
       return;
     }
+    syncUi();
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
       await hub.acquire(USER);
+      // Permission can arrive after the caller turns tracking off or hangs up.
+      if (request !== faceRequest) {
+        if (!faceRequested) hub.release(USER);
+        return;
+      }
       await hub.loadLandmarker();
+      if (request !== faceRequest) return;
       mimic.reset();
       mimic.startCalibration();
       faceOn = true;
       hub.subscribe(USER, onFace);
-      if (hooks.duo.view.active) hooks.duo.setEye("camera");
+      if (hooks.duo.view.active) followCallEyes();
       syncUi();
     } catch {
-      faceOn = false;
+      if (request !== faceRequest) return;
+      faceRequested = faceOn = false;
       hub.release(USER);
       toast("Camera unavailable. Your voice and chosen avatar still work.");
       syncUi();
@@ -603,15 +623,22 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   async function acquireMic(): Promise<void> {
     if (micStream) return;
+    const session = callSession;
     try {
       if (!navigator.mediaDevices?.getUserMedia) return;
-      micStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,
       });
+      if (session !== callSession) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      micStream = stream;
       micMuted = false;
       startLocalAudioMeter(micStream);
     } catch {
+      if (session !== callSession) return;
       micStream = null;
       toast("Mic unavailable. You can still listen and control your avatar.");
     }
@@ -820,6 +847,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   async function startRoom(opts?: { duo?: boolean; local?: boolean }): Promise<string | null> {
     claimMode("call");
+    const session = ++callSession;
     hooks.closePanel();
     unlockAudio();
     hideInvite();
@@ -840,12 +868,14 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     syncUi();
 
     await acquireMic();
+    if (session !== callSession) return null;
     let tr: SignalTransport = opts?.local ? localTransport() : convexTransport();
     let created = await tr.create(myLook);
     if (!created.ok && tr.kind === "convex" && (created.error.startsWith("http_404") || created.error.startsWith("http_502"))) {
       tr = localTransport();
       created = await tr.create(myLook);
     }
+    if (session !== callSession) { tr.close(); return null; }
     if (!created.ok) {
       phase = "idle";
       toast("Could not start a call room. Try again.");
@@ -860,6 +890,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     role = "host";
     phase = "waiting";
     syncUrl();
+    void setFaceTracking(true);
 
     const conn = setupPeerConnection(created.iceServers);
     wireChannel(conn.createDataChannel("avatar", { ordered: true }));
@@ -880,6 +911,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
       return false;
     }
     claimMode("call");
+    const session = ++callSession;
     hooks.closePanel();
     unlockAudio();
     hideInvite();
@@ -900,8 +932,10 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     syncUi();
 
     await acquireMic();
+    if (session !== callSession) return false;
     const tr: SignalTransport = cleanId.startsWith("local-") ? localTransport() : convexTransport();
     const joined = await tr.join(cleanId, myLook);
+    if (session !== callSession) { tr.close(); return false; }
     if (!joined.ok) {
       phase = "idle";
       const msg = joined.error === "room_full" ? "That call room already has two people."
@@ -921,6 +955,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     afterIce = joined.peerIce.length;
     phase = "connecting";
     syncUrl();
+    void setFaceTracking(true);
 
     const conn = setupPeerConnection(joined.iceServers);
     await addRemoteIce(joined.peerIce);
@@ -940,6 +975,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   function endCall(notify = true): void {
     if (phase === "idle") return;
+    callSession++;
     if (notify) {
       sendData({ t: "bye" });
       if (transport && roomId && peerId && secret) {
@@ -954,7 +990,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     remoteAnalyser = null; remoteData = null;
     localAnalyser = null; localData = null;
     ensureSelfScene(false);
-    if (faceOn) { faceOn = false; hub.release(USER); mimic.reset(); }
+    void setFaceTracking(false);
     if (micStream) { for (const t of micStream.getTracks()) t.stop(); micStream = null; }
     try { dc?.close(); } catch { /* ignore */ } dc = null;
     try { pc?.close(); } catch { /* ignore */ } pc = null;
@@ -1010,8 +1046,9 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
       callSpkBtn.setAttribute("aria-pressed", String(!peerMuted));
       callSpkBtn.dataset.muted = String(peerMuted);
       callSpkBtn.setAttribute("aria-label", peerMuted ? "Unmute friend" : "Mute friend");
-      callFaceBtn.setAttribute("aria-pressed", String(faceOn));
-      callFaceBtn.setAttribute("aria-label", faceOn ? "Turn off face tracking" : "Turn on face tracking");
+      callFaceBtn.disabled = !roomId;
+      callFaceBtn.setAttribute("aria-pressed", String(faceRequested));
+      callFaceBtn.setAttribute("aria-label", faceRequested ? "Turn off face tracking" : "Turn on face tracking");
       const myStyle = new URLSearchParams(myLook.split("#")[0]).get("style");
       const match = STYLES.find((s) => (s.id === "person" ? "people" : s.name.toLowerCase()) === myStyle)?.id ?? scene.styleId;
       if (document.activeElement !== callMyStyle) callMyStyle.value = match;
@@ -1075,7 +1112,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     setMicMuted(!micMuted);
   };
   callSpkBtn.onclick = () => setPeerMuted(!peerMuted);
-  callFaceBtn.onclick = () => void setFaceTracking(!faceOn);
+  callFaceBtn.onclick = () => void setFaceTracking(!faceRequested);
   callEndBtn.onclick = () => endCall(true);
 
   for (const btn of callBar.querySelectorAll<HTMLButtonElement>("[data-call-gesture]")) {
@@ -1120,7 +1157,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     joinModeDuo.setAttribute("aria-pressed", String(duo));
     joinNote.textContent = duo
       ? "Duo shows your avatar as a hologram. Face tracking starts after you join."
-      : "Only you can see this preview. You can change avatars during the call.";
+      : "Only you can see this preview. Face tracking starts after you join.";
   }
   function openInvite(code: string, duo: boolean): void {
     hooks.closePanel();
@@ -1154,9 +1191,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   joinModeStd.onclick = () => previewMode(false);
   joinModeDuo.onclick = () => previewMode(true);
   joinGoBtn.onclick = () => {
-    void joinRoom(inviteRoom, { duo: inviteDuo }).then((ok) => {
-      if (ok && inviteDuo) void setFaceTracking(true);
-    });
+    void joinRoom(inviteRoom, { duo: inviteDuo });
   };
   joinCancelBtn.onclick = () => {
     hideInvite();

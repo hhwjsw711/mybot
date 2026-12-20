@@ -27,6 +27,7 @@
 
 ## Call preview
 
+- [Call expressions](prds/call-expression-default.md) describes automatic tracking in src/call.ts. scripts/call-expressions-test.mjs checks host and guest defaults, camera denial and cleanup.
 - [Call avatar preview](prds/call-avatar-preview.md) covers invite links and room codes. The card in index.html and src/studio.css uses src/call.ts to copy live frames from src/engine.ts. Run scripts/call-preview-test.mjs against a local preview to check the picker and join request.
 
 ## About and credits

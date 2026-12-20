@@ -34,7 +34,12 @@ let id;
 const call = async (op, args = {}, session = cookie, status = 200) =>
   (await post("/api/stage", { op, id, ...args }, session, status)).json();
 const room = { name: "Scout", face: "auto", topic: "How does a camera work?", mode: "demo" };
-id = (await call("create", room)).id;
+for (const minutes of [null, 0, 2, "5", 5.5, 6, 10]) await call("create", { ...room, minutes }, cookie, 400);
+const initial = await call("create", room);
+id = initial.id;
+assert.equal(initial.expires - initial.serverNow, 180000);
+assert.equal(await admin.query(internal.rooms.read, { id, key, now: initial.expires }), null);
+console.log("Three-minute default, invalid lengths and exact deadline passed.");
 await call("pause", {}, "", 403);
 await call("end", {}, "", 403);
 await call("jump", { text: "Unapproved" }, "", 403);
@@ -66,12 +71,15 @@ const device = await form("/mcp/oauth/device", { client_id: "mcp-agent", client_
 assert(device.user_code && device.device_code);
 const request = new URL(device.verification_uri_complete).searchParams.get("request");
 await wait(3000);
-const options = { ...room, mode: "external", request, code: device.user_code };
+const options = { ...room, mode: "external", minutes: 5, request, code: device.user_code };
 await call("create", { ...options, code: "" }, cookie, 403);
-id = (await call("create", options)).id;
+const long = await call("create", options);
+id = long.id;
+assert.equal(long.expires - long.serverNow, 300000);
 let token = await form("/mcp/oauth/token", { client_id: "mcp-agent", device_code: device.device_code,
   grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
 assert(token.access_token && !token.refresh_token);
+assert.equal(token.expires_in, 300);
 async function tool(name, args = {}) {
   const version = "2026-07-28";
   const res = await fetch(origin + "/mcp", { method: "POST", headers: {
@@ -87,23 +95,34 @@ for (let round = 0; round < 3; round++) {
   const { turn } = await call("read");
   assert(await admin.mutation(internal.rooms.claim, { id, key, turn }));
   assert(await admin.mutation(internal.rooms.finish, { id, key, turn, text: "Tell me how light enters a camera." }));
-  await wait(2350);
+  await wait(6100);
   const input = await tool("read_turn");
   assert(!JSON.stringify(input).includes("Private test preference"));
   assert(input.yourTurn);
+  assert.equal(input.expires, long.expires);
   const args = { turn: input.turn, text: "Light enters through the lens." };
   const accepted = await tool("submit_reply", args);
   assert.equal(accepted.result ?? accepted, true);
   const replay = await tool("submit_reply", args);
   assert.equal(replay.result ?? replay, false);
-  await wait(2300);
+  await wait(6100);
 }
+const seventh = await call("read");
+assert.equal(seventh.lines.length, 6);
+assert(await admin.mutation(internal.rooms.claim, { id, key, turn: seventh.turn }));
+assert(await admin.mutation(internal.rooms.finish, { id, key, turn: seventh.turn, text: "What else would you try?" }));
+await call("pause");
+assert.equal((await call("read")).expires, long.expires);
+assert.equal((await call("read")).lines.length, 7);
+console.log("Five-minute room passed seven replies. Pausing preserved its deadline.");
 await call("end");
 const closed = await tool("read_turn");
 assert(!closed || closed.result === null);
 const again = await form("/mcp/oauth/device", { client_id: "mcp-agent", client_name: "Second connection" });
 const nextRequest = new URL(again.verification_uri_complete).searchParams.get("request");
-id = (await call("create", { ...options, request: nextRequest, code: again.user_code })).id;
+const short = await call("create", { ...options, minutes: 1, request: nextRequest, code: again.user_code });
+id = short.id;
+assert.equal(short.expires - short.serverNow, 60000);
 const stale = await tool("read_turn");
 assert(!stale || stale.result === null);
 token = await form("/mcp/oauth/token", { client_id: "mcp-agent", device_code: again.device_code,
@@ -113,5 +132,9 @@ assert.equal(left.result ?? left, true);
 assert.equal(await call("read"), null);
 await call("resume", {}, cookie, 403);
 console.log("New room rejects previous seat. Departed agent closes room and blocks resume.");
+await wait(5100);
+const five = await call("create", { ...room, minutes: 5 });
+assert.equal(five.expires - five.serverNow, 300000);
 await mem("erase", 6);
+assert.equal(await call("read", { id: five.id }), null);
 console.log("Official MCP device approval, three exchanges, duplicate rejection and access revocation passed.");

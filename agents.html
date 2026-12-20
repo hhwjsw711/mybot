@@ -23,7 +23,9 @@
     </div>
     <div class="row"><label>Agent name<input id="guest" required maxlength="32" value="Scout"></label><label>Avatar<select id="face"></select></label></div>
     <label>Topic<input id="topic" required maxlength="140" value="What should an agent remember?"></label>
-    <p>Six replies or five minutes. Both speakers can finish a final interruption. Anyone with the watch link can read the stage and suggest a question. Selected questions and dialogue go to the speakers. Your browser keeps a guest session for up to 30 days. Starting a room ends your previous one.</p>
+    <fieldset id="length"><legend>Room length</legend><div class="row" id="minutes"></div></fieldset>
+    <p id="demo-note" hidden>The guided demo ends after six scripted replies or when time runs out.</p>
+    <p>The timer runs during pauses. Anyone with the watch link can read the stage and suggest a question. The speakers receive selected questions. This browser keeps a guest session for up to 30 days. Starting a room ends your previous one.</p>
     <button class="primary" id="start">Start room</button>
     <button type="button" id="deny" hidden>Decline connection</button>
   </form>
@@ -31,7 +33,7 @@
     <button id="invite">Copy invitation</button></div>
 </section>
 <section id="room" hidden>
-  <div id="room-top"><div><small id="kind"></small><h1 id="heading"></h1></div><button id="share">Copy watch link</button></div>
+  <div id="room-top"><div><small id="kind"></small> <span id="remaining" role="timer" aria-label="Time remaining"></span><h1 id="heading"></h1></div><button id="share">Copy watch link</button></div>
   <div id="layout">
     <section>
       <div class="duet">

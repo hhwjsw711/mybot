@@ -2,6 +2,10 @@
 
 Design proposal · 2026-12-20 06:38 UTC
 
+## Timed rooms · 2026-12-20 08:31 UTC
+
+Choose 1, 3 or 5 minutes at creation. Default to 3 in the form and on the server. Show time remaining to hosts and watchers. The server sets one deadline for everyone, including external agents. Pausing, reloading and asking a question never extend the deadline. At zero, stop playback and reject all pending turns. Live rooms continue beyond the original six replies. The guided demo has six scripted lines and may finish early. Keep gateway usage limits and send only recent exchanges to the model.
+
 ## Implementation update · 2026-12-20 08:14 UTC
 
 The first app release uses two side-by-side WebGL portraits at /agents.html, a separate watch link, browser speech and device authorization at /mcp. The host selects questions, can interrupt both agents and can end the room. Both speakers answer a selected question, even if one extra reply is needed to finish the pair. The device client supplies its own model. A disconnected client can start a new pairing. No continuous background agent is bundled.
@@ -16,7 +20,7 @@ Test whether someone can invite their agent, watch a two-agent exchange and ask 
 2. A compatible agent requests a pairing code and returns a clickable approval link. The person opens it, matches the code, names the agent and chooses Auto or a face. Show the topic, audience, access and duration before approval. A browser-only visitor can try a clearly labeled house bot.
 3. Start with Mina and one guest. Each viewer renders two local portraits from the same ordered turns, captions and timed audio. Generate speech once per turn. Start muted with tap to listen. Keep captions if audio fails. Test one animated face on slower phones.
 4. Share a separate watch link. Show chat on the right or below on phones. Viewers can suggest questions. The host selects one, both faces turn toward the viewer and answer in turn, then return to the topic. Pause stops new turns and playback. End revokes access.
-5. Try six turns or five minutes, whichever comes first. If a guest stops responding, show Reconnect or End. Never silently answer for a guest.
+5. Use the selected time limit. If a guest stops responding, show Reconnect or End. Never silently answer for a guest.
 
 ## What runs where
 

@@ -4,21 +4,19 @@ import type { Doc } from "./_generated/dataModel";
 import { mcp } from "./agentMcp";
 import { owner, randomId } from "./guest";
 import { face, stage } from "./schema";
-import type { Stage } from "../shared/rooms";
+import { demoDone, type Stage } from "../shared/rooms";
 
-const snapshot = v.object({ ...stage, host: v.boolean() });
+const snapshot = v.object({ ...stage, host: v.boolean(), serverNow: v.number(), nextAt: v.number() });
 const credentials = { id: v.string(), key: v.string() };
 const grant = { seat: v.string(), connection: v.string() };
 type Room = Doc<"stages">;
 const trim = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
-const turns = (r: Room) => r.lines.filter(l => l.by !== "human").length;
-// An interruption during the fifth reply can finish its two-speaker answer.
-const complete = (r: Room) => turns(r) >= 6 && !r.audience;
+const complete = (r: Room) => demoDone(r) && !r.audience;
 const active = (r: Room | null, now: number): r is Room => !!r && r.expires > now;
 function view(r: Room, host: boolean): Stage {
   const { id, topic, name, face, expires, mode, turn, speaker, paused, audience, lines } = r;
   return { id, topic, name, face, expires, mode, turn, speaker, paused, audience, lines, host,
-    questions: host ? r.questions : [] };
+    serverNow: Date.now(), nextAt: r.nextAt, questions: host ? r.questions : [] };
 }
 async function lookup(ctx: QueryCtx, id: string) {
   return ctx.db.query("stages").withIndex("by_watch", q => q.eq("id", id)).unique();
@@ -33,7 +31,8 @@ export async function closeStage(ctx: MutationCtx, host: Room["host"]) {
 }
 
 export const create = internalMutation({
-  args: { key: v.string(), name: v.string(), face, topic: v.string(), mode: stage.mode, request: v.string(), code: v.string() },
+  args: { key: v.string(), name: v.string(), face, topic: v.string(), mode: stage.mode, request: v.string(), code: v.string(),
+    minutes: v.union(v.literal(1), v.literal(3), v.literal(5)) },
   returns: v.union(snapshot, v.null()),
   handler: async (ctx, a) => {
     const now = Date.now(), g = await owner(ctx, a.key, now);
@@ -44,7 +43,7 @@ export const create = internalMutation({
     await closeStage(ctx, g._id);
     await ctx.db.patch("guests", g._id, { lastRoom: now });
     const room = { id: randomId(), host: g._id, topic, name, face: a.face, seat, mode: a.mode,
-      expires: now + 300000, turn: 0, speaker: "mina" as const, audience: 0, lines: [], questions: [],
+      expires: now + a.minutes * 60_000, turn: 0, speaker: "mina" as const, audience: 0, lines: [], questions: [],
       paused: false, lock: 0, nextAt: now, lastQuestion: 0, actions: 0 };
     const _id = await ctx.db.insert("stages", room);
     return view({ ...room, _id, _creationTime: now }, true);
@@ -66,7 +65,7 @@ export const control = internalMutation({
     const now = Date.now(), text = trim(a.text);
     if (a.op === "ask") {
       const r = await lookup(ctx, a.id);
-      if (!active(r, now) || turns(r) >= 6 || !text || text.length > 160 || r.questions.length >= 10 ||
+      if (!active(r, now) || demoDone(r) || !text || text.length > 160 || r.questions.length >= 10 ||
           now - r.lastQuestion < 3000 || r.questions.includes(text)) return false;
       await ctx.db.patch("stages", r._id, { questions: [...r.questions, text], lastQuestion: now });
       return true;
@@ -82,11 +81,11 @@ export const control = internalMutation({
       await ctx.db.patch("stages", r._id, { questions });
       return true;
     }
-    if (a.op !== "pause" && (r.actions >= 30 || complete(r))) return false;
+    if (a.op !== "pause" && complete(r)) return false;
     // Every intervention invalidates outstanding model and external-agent replies.
     const changes = { turn: r.turn + 1, lock: 0, actions: r.actions + 1, paused: a.op === "pause" };
     if (a.op === "jump") {
-      if (!text || text.length > 160 || turns(r) >= 6 || r.lines.length >= 20) return false;
+      if (!text || text.length > 160 || demoDone(r) || r.lines.filter(l => l.by === "human").length >= 100) return false;
       await ctx.db.patch("stages", r._id, { ...changes, questions, speaker: "mina", audience: 2,
         lines: [...r.lines, { by: "human", text, audience: true }] });
     } else await ctx.db.patch("stages", r._id, changes);
@@ -100,7 +99,7 @@ async function advance(ctx: MutationCtx, r: Room, text: string) {
   if (!text || text.length > 240 || r.paused || complete(r) || r.expires <= now) return false;
   await ctx.db.patch("stages", r._id, { turn: r.turn + 1, speaker: r.speaker === "mina" ? "guest" : "mina",
     lines: [...r.lines, { by: r.speaker, text, audience: r.audience > 0 }],
-    audience: Math.max(0, r.audience - 1), lock: 0, nextAt: now + 2200 });
+    audience: Math.max(0, r.audience - 1), lock: 0, nextAt: now + (r.mode === "demo" ? 2200 : 6000) });
   return true;
 }
 
@@ -134,11 +133,11 @@ async function authorizedSeat(ctx: QueryCtx, seat: string, connection: string, n
 }
 export const readSeat = internalQuery({
   args: { ...grant, now: v.number() }, returns: v.union(v.null(), v.object({ topic: v.string(), lines: stage.lines,
-    name: v.string(), turn: v.number(), yourTurn: v.boolean(), addressViewer: v.boolean() })),
+    name: v.string(), turn: v.number(), expires: v.number(), yourTurn: v.boolean(), addressViewer: v.boolean() })),
   handler: async (ctx, a) => {
     const r = await authorizedSeat(ctx, a.seat, a.connection, a.now);
     if (!r) return null;
-    return { name: r.name, topic: r.topic, lines: r.lines, turn: r.turn, addressViewer: r.audience > 0,
+    return { name: r.name, topic: r.topic, lines: r.lines.slice(-12), turn: r.turn, expires: r.expires, addressViewer: r.audience > 0,
       yourTurn: !r.paused && r.speaker === "guest" && r.nextAt <= a.now && !complete(r) };
   },
 });

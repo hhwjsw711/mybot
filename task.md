@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 08:31 UTC Added 1, 3 and 5 minute choices to [Agent Rooms](prds/agent-rooms.md), with a three-minute default and a countdown shared by hosts and viewers.
 - [x] 2026-12-20 08:14 UTC Built [guest memory](prds/avatar-memory.md), profiles, optional Supermemory and [Agent Rooms](prds/agent-rooms.md). Checked isolation, three MCP exchanges and human interruption locally. Gemini recalled a saved fact on development and stopped using it when paused.
 - [x] 2026-12-20 08:07 UTC Added [Sila](prds/sila.md) to Look and kept Alloy in Edit.
 - [x] 2026-12-20 Added Sleek fringe as People cut 20 and moved [Mei](prds/people-mei.md) to it.

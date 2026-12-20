@@ -1080,6 +1080,12 @@ export class BroskiScene {
     const entering = id === "baymax" && this.styleId !== id;
     if (id !== this.styleId) {
       this.clips = this.clips.filter(c => c.g !== "spin");
+      // Keep the same visible gaze when entering Visi after a full orbit.
+      if (id === "visi") {
+        this.cam.yaw = Math.asin(Math.sin(this.cam.yaw));
+        this.cam.tYaw = Math.asin(Math.sin(this.cam.tYaw));
+        this.syncView();
+      }
       if (id === "lumi") this.lumiMotion.entrance(this.reducedMotion.matches || this.debugStill);
     }
     if (this.styleId === "baymax" && id !== this.styleId) {
@@ -1363,6 +1369,8 @@ export class BroskiScene {
   orbit(dx: number, dy: number): void {
     if (this.duoOn) { this.lastInput = performance.now(); this.duo!.onDrag?.(dx, dy); return; }
     this.lastInput = performance.now(); this.cam.tYaw -= dx * 0.008;
+    // Visi uses sin(yaw) for gaze. Beyond a quarter turn the head reverses.
+    if (this.styleId === "visi") this.cam.tYaw = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, this.cam.tYaw));
     this.cam.tPitch = Math.min(1.2, Math.max(-1.0, this.cam.tPitch + dy * 0.006));
     this.syncView();
   }

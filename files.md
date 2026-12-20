@@ -18,7 +18,7 @@
 
 - `index.html` defines the Edit controls and dock. `studio.ts` manages the phone sheet, dock and stage framing. `studio.css` and `portrait-light.css` style the inspector and lighting controls.
 - `inspector.ts` keeps the selected item visible in the compact mood and portrait lists in `main.ts` and `person-ui.ts`.
-- `about.html` holds the guide. `about.ts` keeps desktop links and the phone section menu in sync with the article. `public/styles/` holds the style previews shown in Edit and About.
+- `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `about.ts` keeps desktop links and the phone section menu in sync with the article. `public/styles/` holds the style previews shown in Edit and About.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
 
 - `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.

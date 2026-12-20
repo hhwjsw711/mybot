@@ -20,6 +20,12 @@ Lumi is a glowing head with no body. Choose **Lumi** in **Look**, then tap the h
 
 Open **Edit look** to switch between a circle and a square, choose Blue, Violet, Coral or Mood, or turn off **Edge glow**. Mood follows the expression you pick. This browser remembers your choices, and **Copy embed code** includes them.
 
+## Move Visi
+
+[Visi](https://mybot.wtf/?style=visi) keeps the camera in front of the character. Drag to turn or tilt the head. When the head reaches its limit, drag back toward the center. You can’t rotate behind Visi.
+
+To reposition the portrait on a touchscreen, pinch to zoom in, then move both fingers in the same direction. With a mouse, point at the area you want to enlarge and scroll to zoom. Double-tap or double-click the avatar to reset the view and resume pointer following if **Follow pointer** is on.
+
 ## Try Baymax
 
 Choose **Baymax** in **Look**. Open **Act** and try **Wave**, **Fist bump** or **Hug**. Tap **Full body** and drag to turn the figure. Tap **Reset view** to return to the portrait.

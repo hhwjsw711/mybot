@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+
+- Long drags in Visi stop at the head’s turning limit. About and the README explain how to reposition the portrait while zoomed in.
+
 ### Added
 
 - Link to About, docs and credits with `#about`, `#docs` and `#credits`. Open the full guide at `/about.md` or find it through `/llms.txt`.

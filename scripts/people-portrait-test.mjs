@@ -175,7 +175,8 @@ try {
   const results = JSON.parse(browser("eval", tab, `(${measure})(${JSON.stringify(look)},${SKIN.length})`));
   console.log("Dark seam pixels for each left/right pair", results);
   assert.ok(results.length === SKIN.length*2 && results.every(n => n < 3));
-  const names = Object.keys(portraits);
+  // Two older looks still have saved links but no gallery buttons.
+  const names = Object.keys(portraits).filter(name => name !== "Inez" && name !== "Cora");
   const {links, smileLinks} = JSON.parse(browser("eval", tab, `(${controls})(${JSON.stringify(names)})`));
   assert.deepEqual(smileLinks.map(url => decodePerson(new URLSearchParams(new URL(url).hash.slice(1)).get("p")).smile), [0,1,2]);
   for (const [i,name] of names.entries()) {

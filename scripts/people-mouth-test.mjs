@@ -74,7 +74,7 @@ async function checkSmile(look) {
   scene.setFeeling(null);
   scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
   const strip = document.createElement("canvas");
-  strip.width = 80;
+  strip.width = 160;
   strip.height = 200;
   const ctx = strip.getContext("2d", { willReadFrequently: true });
   const result = [];
@@ -95,27 +95,38 @@ async function checkSmile(look) {
       scene.onClipFrame = () => {
         scene.onClipFrame = null;
         const c = scene.canvas, width = 350 * c.width / c.height;
-        ctx.drawImage(c, 40 - width / 2, 0, width, 350);
+        ctx.drawImage(c, 80 - width / 2, 0, width, 350);
         resolve();
       };
     });
-    const data = ctx.getImageData(0, 0, 80, 200).data;
-    const edges = [];
-    for (const x of [20, 24, 28, 32, 48, 52, 56, 60]) {
-      let dark = 0, enamel = 0;
+    const data = ctx.getImageData(0, 0, strip.width, strip.height).data;
+    const edgeAt = x => {
+      let dark = 0, enamel = 0, top = 0, bottom = 0, peak = 0;
       for (let y = 60; y < 200; y++) {
-        const i = 4 * (y * 80 + x);
+        const i = 4 * (y * strip.width + 80 + x);
         // Isolated white glints on the skin or lip aren't enamel.
         if (data[i+1] > 92 && Math.abs(data[i] - data[i+1]) < 22) {
-          if (++enamel === 6) { edges.push(dark); break; }
+          if (++enamel === 6) top = dark;
+          peak = Math.max(peak, data[i+1]);
+          bottom = y;
         } else {
+          if (enamel >= 6) break;
           if (enamel) dark = 0;
           enamel = 0;
+          peak = 0;
           dark = data[i] < 85 ? dark + 1 : 0;
         }
       }
-    }
-    result.push(edges);
+      return enamel >= 6 ? {top, bottom, peak} : null;
+    };
+    const edges = [-20,-16,-12,-8,8,12,16,20].map(edgeAt).filter(Boolean).map(e => e.top);
+    // Average the left and right tips to cancel the roll of the head.
+    const tips = [-48,-16,16,48].map(edgeAt);
+    const arc = tips.every(Boolean)
+      ? (tips[1].bottom + tips[2].bottom - tips[0].bottom - tips[3].bottom) / 2 : 0;
+    const peaks = Array.from({length:41}, (_, i) => edgeAt(i-20)?.peak ?? 0);
+    const seam = Math.min(...peaks) / Math.max(1, ...peaks);
+    result.push({edges, arc, seam, squint:window.__realExpr[5]});
   }
   return result;
 }
@@ -129,8 +140,9 @@ try {
   assert.deepEqual(counts, SKIN.map(() => 1), "Expected one connected mouth interior per skin tone");
   console.log(`People mouth passed on all ${counts.length} skin tones`);
   const nola = { ...defaultPerson(), ...portraits.Nola };
-  const [closed, natural, broad] = JSON.parse(browser("eval", tab, `(${checkSmile})(${JSON.stringify(nola)})`));
-  console.log("Upper lip to tooth transition in pixels", { closed, natural, broad });
+  const results = JSON.parse(browser("eval", tab, `(${checkSmile})(${JSON.stringify(nola)})`));
+  const [closed, natural, broad] = results.map(r => r.edges);
+  console.log("Closed, Natural and Broad smiles", results);
   assert.equal(closed.length, 0, "Closed smile exposed teeth");
   for (const edges of [natural, broad]) {
     assert.equal(edges.length, 8, "Front teeth missing");
@@ -138,6 +150,11 @@ try {
     // The protruding inner rim extended that shadow to 9–11px.
     assert.ok(edges.every(n => n <= 5), "Dark band across the front teeth");
   }
+  for (const {seam, squint} of results.slice(1)) {
+    assert.ok(seam > .72, "Dark vertical stripe between the central incisors");
+    assert.ok(squint > .26 && squint < .5, "Expected a gentle lid squeeze");
+  }
+  assert.ok(results[2].arc >= 5, "Broad smile has a flat row of teeth");
 } finally {
   browser("close", tab);
 }

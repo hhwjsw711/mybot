@@ -46,7 +46,7 @@ layout(location=10) in vec3 aQ; layout(location=11) in vec3 aWL; layout(location
 uniform vec4 uAng; uniform vec4 uFeat;   // 1.25.12 anger: x brow pulled down and in, y lips pressed; feat: eye x, eye y, mouth y
 uniform vec4 uExpr2; uniform vec2 uExpr3; uniform vec4 uSide1; uniform vec4 uSide2; uniform float uLX;   // 1.25.13 one-sided smile, frown, brow down and squint (factors per side, 1 = symmetric)   // 1.25.10: squint, wide+outer brow L/R, brow down; frown, pucker
 uniform mat4 uVP; uniform mat4 uM; uniform mat4 uMb; uniform vec4 uExpr; uniform float uBrowUp; uniform float uSize;
-uniform float uAlloy; uniform vec3 uMouth; uniform vec3 uCam;
+uniform float uAlloy; uniform vec4 uMouth; uniform vec3 uCam;
 uniform vec4 uSpeech;
 uniform vec2 uRound;
 uniform vec3 uMouthMove;
@@ -130,14 +130,25 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
  // alone leaves the unpigmented edge hanging in front of the incisors.
  float upperRim=muscle*(1.-smoothstep(.003,.010,lipDist.y))*(1.-smoothstep(.012,.023,lipDist.x));
  p.y+=grin*(.00175*upperRim*(1.-lower)+.0024*cornerSeal*(lower-.5));
+ // Sweep both lip rims up the cheek. Lift the red border with the upper
+ // rim so the bow keeps its volume as the corners stretch outwards.
+ float openSmile=grin*(1.-uAlloy)*(1.-min(1.,roundness));
+ float roll=openSmile*muscle*(1.-smoothstep(.008,.021,lipDist.y));
+ float sweep=smoothstep(.009,.026,lipDist.x);
+ float bow=smoothstep(.001,.007,aP.y-uMouth.x);
+ float upperPad=.00165+.00115*cornerSeal+.00125*bow;
+ float lowerPad=.0006*centre-.00045*sweep;
+ p.y+=roll*(.0022*sweep+mix(upperPad,lowerPad,lower));
+ p.z+=roll*(1.-sweep)*(.0009+.0011*(1.-lower));
+ p.x-=sign(aP.x)*.00165*roll*sweep;
  float sneer=mix(uFeat.w,uAng.w,sd);
  float forward=smoothstep(0.035,0.08,aP.z);
  vec2 cheekDelta=(vec2(abs(aP.x),aP.y)-vec2(0.041,0.001))/vec2(0.023,0.019);
  float pad=exp(-dot(cheekDelta,cheekDelta))*forward;
  // The cheek engages before the corners reach their widest position.
  float cheekSmile=smile+.28*smile*(1.-smile)*(1.-uAlloy);
- float lift=cheekSmile*0.005+squeeze*0.0018;
- float swell=cheekSmile*0.0035+squeeze*0.0014;
+ float lift=cheekSmile*(.005+.0012*(1.-uAlloy))+squeeze*.0018;
+ float swell=cheekSmile*(.0035+.0009*(1.-uAlloy))+squeeze*.0014;
  p.y+=pad*lift;
  p.z+=pad*swell;
  // A smile shortens the distance between the mouth corner and cheek.
@@ -283,7 +294,7 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
 
 export const SKIN_FS = /* glsl */ `#version 300 es
 precision highp float;
-uniform float uAlloy; uniform vec3 uMouth;
+uniform float uAlloy; uniform vec4 uMouth;
 uniform sampler2D uPortrait; uniform float uComplexion; in vec2 vLipUV; in vec3 vAction; in vec3 vRest; in vec3 vP; in vec3 vN; in vec4 vZ0; in vec4 vZ1; in vec4 vZ2;
 in vec2 vBeard;
 uniform vec3 uCam; uniform vec3 uSkin; uniform vec3 uBrow; uniform vec3 uShirt; uniform float uAge; uniform vec3 uEye; uniform float uEyeR; uniform float uCry;
@@ -307,11 +318,12 @@ vec3 mouthColour(){
   // stay centred while the premolars recede in a three-quarter view.
   vec2 ray=view.xy/max(view.z,.08);
   vec2 plane=local.xy-ray*local.z;
-  float radius=31.;
+  float radius=31.*uMouth.w;
   float a=1.+ray.x*ray.x, b=radius+ray.x*plane.x;
   float disc=b*b-a*plane.x*plane.x;
   float z=-plane.x*plane.x/max(.1,b+sqrt(max(0.,disc)));
   vec2 p=plane+ray*max(-18.,z);
+  p.x/=uMouth.w;
   float side=abs(p.x);
   float arch=p.y-.003*p.x*p.x;
   float light=(1.-smoothstep(6.,30.,side))*smoothstep(0.,210.,disc)*smoothstep(.07,.47,view.z);
@@ -331,32 +343,35 @@ vec3 mouthColour(){
   vec3 shadeScale=mix(vec3(.62,.55,.49),vec3(1.34,1.40,1.45),uSpeech.x);
   vec3 dentin=shadeScale*vec3(.50,.45,.41)*(.63+.37*smoothstep(0.,.46,lower));
   colour=mix(colour,mix(vec3(.34,.125,.14),dentin,smoothstep(-5.,-1.2,bottom)),lowerM);
-  // Wider central incisors with rounded corners and a softer translucent edge.
-  float tooth=side/8.35+max(0.0,side-8.35)*.040;
-  float slot=abs(fract(tooth+0.5)-0.5)*2.0;
-  // The upper arch is fixed to the skull. Only the lower row rotates down.
-  float edge=-3.28+.72*pow(1.-slot,3.)+.65*smoothstep(6.,11.,side);
-  edge+=.14*sin(floor(tooth)*2.3+sign(p.x))-.51*exp(-pow(abs(side-17.)*.52,2.));
-  float enamel=smoothstep(edge-.20,edge+.20,arch)*(1.-smoothstep(6.,10.,arch));
-  // Soft shadow from the moving upper lip. A rounded vowel hides most
-  // of the enamel behind the lip, even when the teeth are backlit.
+  // The upper row stays fixed to the skull. The broad centre pair sits
+  // just below the lateral incisors, then the arch turns past the canines.
+  float x=abs(p.x+.18+.035*arch)*(1.+.009*clamp(arch,-4.,7.));
+  float tooth=min(x/7.7,1.)+clamp((x-7.7)/6.15,0.,1.)+max(0.,x-13.85)/5.45;
+  float across=fract(tooth);
+  float slot=1.-abs(2.*across-1.);
+  float canine=exp(-pow(abs(x-16.5)*.54,2.));
+  float edge=-3.55+.0068*x*x+.47*smoothstep(7.2,8.2,x)-.32*canine;
+  edge+=(.77+.30*smoothstep(6.,14.,x))*pow(1.-slot,2.6)+.13*sin(.78*p.x);
+  float height=arch-edge;
+  float enamel=smoothstep(-.18,.18,height)*(1.-smoothstep(7.,10.,arch-.005*x*x));
+  // Separate the tips with short, soft contacts. A continuous dark
+  // groove up the whole crown makes adjacent teeth look far apart.
   float raised=smoothstep(.27,.87,vAction.x);
-  float shadow=smoothstep(-3.5,1.3+3.5*raised,arch);
-  // Retain the rounded silhouette of each tooth even in a small smile.
-  float shade=(.78+.22*light)*(.78+.22*smoothstep(.0,.39,slot));
-  shade*=1.-.12*(1.-smoothstep(.0,.11,slot))*(1.-smoothstep(.5,3.,arch-edge));
-  shade*=(.93+.07*smoothstep(0.,.9,arch-edge))*(1.-.38*shadow);
-  // Round the enamel at the sides and let light fall off toward the molars.
-  shade*=1.-.16*smoothstep(9.,22.,side)-.075*pow(1.-slot,2.);
-  float glint=fract(tooth)-.42-.19*sign(p.x)*view.x;
-  shade+=.065*exp(-46.*glint*glint-.55*(arch+1.45)*(arch+1.45))*light;
-  shade*=.986+.028*vn(vec3(p*vec2(2.6,.32),0.));
-  float gum=smoothstep(4.2,6.5,arch+1.5*(1.0-slot));
-  vec3 ivory=mix(vec3(.65,.66,.65),vec3(.78,.75,.706),smoothstep(0.,1.35,arch-edge));
-  ivory*=1.-.056*smoothstep(7.,16.,side)*vec3(.35,.67,1.);
+  float shadow=smoothstep(-2.+raised*2.,2.+raised*3.,arch-.004*x*x);
+  float shade=1.-.15*shadow-.144*pow(1.-slot,2.4)-.048*smoothstep(8.,22.,side);
+  shade-=.085*(1.-smoothstep(0.,.16,slot))*(1.-smoothstep(.0,2.2,height));
+  // A broken highlight rolls across the crowns as the head turns.
+  float glint=across-.39-.23*sign(p.x)*view.x+.08*sin(floor(tooth)+p.x);
+  float gleam=height-3.6+.48*sin(.56*p.x);
+  shade+=.062*exp(-70.*glint*glint-.72*gleam*gleam)*light*uStudio.z;
+  shade*=.985+.03*vn(vec3(p*vec2(2.6,.32),0.));
+  float gum=smoothstep(6.1,8.8,arch+.86*(1.-slot)-.005*x*x);
+  vec3 ivory=mix(vec3(.77,.78,.78),vec3(.91,.895,.853),smoothstep(0.,1.35,height));
+  ivory*=mix(vec3(.66,.61,.56),vec3(1.05,1.06,1.10),uSpeech.x*(2.-uSpeech.x));
+  ivory*=1.-.066*smoothstep(9.,17.,side)*vec3(.35,.67,1.);
   float cover=smoothstep(.2,.91,uRound.y)*(1.-smoothstep(.38,.72,uJaw));
-  enamel*=1.-.96*cover;
-  colour=mix(colour,mix(ivory*shadeScale,vec3(.48,.19,.18),gum)*shade,enamel);
+  enamel*=(1.-.96*cover)*(1.-smoothstep(20.,25.,side));
+  colour=mix(colour,mix(ivory,vec3(.48,.19,.18),gum)*shade,enamel);
   // Shade both corners as lip contact at rest. The deep cavity is visible only as the jaw opens.
   vec3 contact=mix(vec3(.19,.073,.061),vec3(.36,.153,.128),smoothstep(.035,.52,uSkin.r));
   // Match the recessed line between the lips to the chosen pigment.
@@ -364,11 +379,16 @@ vec3 mouthColour(){
   // The tongue catches diffuse light from the lip. Keep that bounce on
   // either side of the lower teeth instead of darkening it a second time.
   float recess=mix(.75,1.,max(tongue,smoothstep(0.,.20,vZ2.w)));
-  vec3 inside=mix(contact*.59,colour*recess,light);
+  float bounce=raised*enamel;
+  float fill=mix(light,1.-pow(1.-light,3.4),bounce);
+  float fold=raised*smoothstep(15.,25.,abs(local.x)/uMouth.w);
+  vec3 inside=mix(contact*(.59+.42*fold),colour*mix(recess,1.,.68*bounce),fill);
   // The corners touch first during "oo". Keep the small crease there
   // the colour of a closed lip even while the centre is open.
   float corner=cover*smoothstep(6.,12.,abs(local.x));
-  return mix(contact,inside,smoothstep(.035,.115,uJaw)*(1.-corner));
+  // Expose the enamel as the smiling lip lifts, before the jaw drops.
+  float reveal=smoothstep(.035-.026*raised,.115-.055*raised,uJaw);
+  return mix(contact,inside,reveal*(1.-corner));
 }
 vec4 tri(vec3 p, vec3 w, float s){ return texture(uDetail,p.zy*s)*w.x+texture(uDetail,p.xz*s)*w.y+texture(uDetail,p.xy*s)*w.z; }
 float browMask(vec3 p){
@@ -454,7 +474,8 @@ void main(){
   float cornerFold=smoothstep(.7,1.,u)*(1.-smoothstep(24.,26.,side));
   float lowerLip=1.-smoothstep(-.45,.45,vLipUV.y);
   float dome=1.-u*u*(.36+.64*u);
-  float upper=8.96*dome-2.03*exp(-.054*side*side);
+  float parted=smoothstep(.025,.14,uMouth.z)*vAction.x;
+  float upper=(8.96+1.45*parted)*dome-(2.03+.62*parted)*exp(-.054*side*side);
   upper-=.72*smoothstep(.39,.74,u)*(1.-smoothstep(.74,.99,u));
   float bottom=11.92*dome;
   float edge=min(24.6-side,min(upper-vLipUV.y,bottom+vLipUV.y)+.67*cornerFold);
@@ -532,7 +553,7 @@ void main(){
   alb*=1.-vec3(.19,.26,.23)*underRoll;
   alb=mix(alb,lipC,lips);
   float creaseLip=cornerFold*(1.-smoothstep(.0,2.1,abs(vLipUV.y)))*frontF;
-  alb*=1.-max(.52*seamLip,.68*creaseLip);
+  alb*=1.-max(.52*seamLip,.68*creaseLip)*(1.-.58*parted);
   vec3 eR=vec3(-uEye.x,uEye.y,uEye.z); vec3 ec=vP.x>0.0?uEye:eR;
   float isUp=smoothstep(-.002,.003,vRest.y-ec.y);
   // Soft socket shadow, with the fold and the wet rim on the moving lid.
@@ -540,9 +561,12 @@ void main(){
   float socket=exp(-dot(orbit*vec2(0.69,1.02),orbit*vec2(0.69,1.02)))*frontF;
   float foldY=orbit.y-0.54+0.24*orbit.x*orbit.x;
   float lidFold=exp(-foldY*foldY*150.0)*socket;
-  float trough=orbit.y+0.65-0.23*orbit.x*orbit.x+vAction.x*0.08;
+  float trough=orbit.y+0.65-0.23*orbit.x*orbit.x+vAction.x*0.035;
   float underEye=exp(-trough*trough*51.)*socket;
   alb*=1.-vec3(.43,.50,.49)*socket*(1.-.27*darkS)-.38*lidFold-(.24+.18*uAge)*underEye;
+  // The raised cheek catches light just below the crease of the lower lid.
+  float cushion=exp(-pow(abs(trough-.18)*6.5,2.))*socket*vAction.x;
+  alb*=1.+vec3(.17,.12,.09)*cushion;
   float lashRoot=lid*isUp*smoothstep(0.32,0.88,lid);
   alb*=1.-(0.68+0.23*uGroom.y)*lashRoot;
   alb*=1.-vec3(.18,.27,.24)*socket*isUp*(1.-lid);
@@ -601,7 +625,7 @@ void main(){
   float rays=pow(0.5+0.5*cos(21.*atan(corner.y,max(corner.x,0.01))+0.14*corner.x),6.);
   rays*=smoothstep(1.,6.,corner.x)*(1.-smoothstep(7.,17.,length(corner)));
   float wrinkle=pow(0.5+0.5*sin(1.4*pt.y+0.028*pt.x*pt.x),5.)*exp(-dot((pt-vec2(8.,16.))/9.,(pt-vec2(8.,16.))/9.));
-  float activity=smileLine*(0.04+0.21*vAction.x+.08*uAge)+rays*(0.18*vAction.y+0.12*vAction.x)+wrinkle*0.19*vAction.z;
+  float activity=smileLine*(0.04+0.11*vAction.x+.08*uAge)+rays*(0.18*vAction.y+0.12*vAction.x)+wrinkle*0.19*vAction.z;
   alb*=1.-activity*frontF*(0.68+0.55*uAge);
   // Subtle planes of the philtrum and the hollow beneath the lower lip.
   float bow=exp(-pow(abs(pt.y+24.)*0.17,2.))*exp(-pt.x*pt.x*0.055)*frontF;
@@ -656,7 +680,7 @@ void main(){
     float roll=exp(-pow(abs(lipHeight-.33)*6.4,2.));
     alb*=1.-.21*cleft*roll;
     roll*=(.17+1.32*(1.-smoothstep(2.,10.,side)))*(1.-.88*cleft);
-    coat=lips*centre*roll*mix(.16,1.,lowerLip)*(.99-.39*groove*detail+.38*grain);
+    coat=lips*centre*roll*mix(.16+.14*parted,1.+.22*parted,lowerLip)*(.99-.39*groove*detail+.38*grain);
   }
   // roughness by zone
   float fore=smoothstep(uEye.y+0.02,uEye.y+0.04,vP.y);
@@ -688,7 +712,7 @@ void main(){
     alb*=1.-.19*strain;
   }
   float rough=.56-.095*nose-.045*cheek-.04*fore+.14*beard+relief-.04*capillary;
-  rough-=.024*nose*smoothstep(.68,.98,N.z);
+  rough-=.024*nose*smoothstep(.68,.98,N.z)+.062*cheek*vAction.x;
   rough=mix(rough,.58-.25*uSpeech.y-.115*coat*uSpeech.y+relief,lips);
   rough=mix(rough,0.32,smoothstep(0.5,1.0,margin)*(1.0-isUp)); // lower wet line
   rough=mix(rough,0.3,inner);

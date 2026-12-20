@@ -712,7 +712,7 @@ function dance(d: Delta, action: PartyAction, seconds: number, reduced: boolean)
   }
 }
 
-function gestureDelta(g: GestureId, time: number): Delta {
+function gestureDelta(g: GestureId, time: number, people = false): Delta {
   const d = newDelta(); const dur = GESTURES.find((x) => x.id === g)!.duration; const t = time / dur; const deg = Math.PI / 180;
   switch (g) {
     case "wave": {
@@ -738,7 +738,14 @@ function gestureDelta(g: GestureId, time: number): Delta {
       if (g === "winkLeft") d.blinkL = e; else d.blinkR = e;
       d.roll = (g === "winkLeft" ? 1 : -1) * 7 * deg * e; d.smile = 0.25 * e; d.lift = 0.01 * e; break;
     }
-    case "smile": { const e = envelope(t, 0.15, 0.25); d.smile = e; d.pitch = 5 * deg * e; d.roll = 4 * deg * Math.sin(time * 3) * e; d.lift = 0.015 * e; d.glow = 0.15 * e; break; }
+    case "smile": {
+      const e = envelope(t, 0.15, 0.25);
+      // Keep the chin near level so looking back at the camera doesn't
+      // close the upper lids over a smiling portrait's raised cheeks.
+      d.smile = e; d.pitch = (people ? 1 : 5) * deg * e;
+      d.roll = 4 * deg * Math.sin(time * 3) * e; d.lift = 0.015 * e; d.glow = 0.15 * e;
+      break;
+    }
     case "tilt": { const e = envelope(t, 0.25, 0.3); d.roll = 17 * deg * e; d.yaw = -6 * deg * e; d.pitch = 3 * deg * e; d.eyeScale = 0.06 * e; break; }
     case "nod": { const e = envelope(t, 0.1, 0.25); d.pitch = -11 * deg * Math.sin(time * 2 * Math.PI * 2) * e; d.blinkL = 0.15 * e; d.blinkR = 0.15 * e; break; }
     case "shake": { const e = envelope(t, 0.1, 0.3); d.yaw = 16 * deg * Math.sin(time * 2 * Math.PI * 2.2) * e; d.squint = 0.3 * e; break; }
@@ -1599,13 +1606,17 @@ export class BroskiScene {
       const part = peak * peak * (3 - 2 * peak);
       this.fw.mouthSmileRight *= .97 - .055 * (1 - peak);
       if (!this.isTalking() && this.voiceLevel === null && !lips) {
-        const jaw = this.portrait.smile === 0 ? 0 : this.portrait.smile === 2 ? .21 : .122;
+        const broad = this.styleId === "person" ? .182 : .21;
+        const jaw = this.portrait.smile === 0 ? 0 : this.portrait.smile === 2 ? broad : .122;
         this.fw.jawOpen = Math.max(this.fw.jawOpen, part * jaw);
         if (fc.round > .001) this.fw.mouthFunnel = fc.round;
         if (this.portrait.smile === 2) this.fw.mouthStretch = .16 * part;
         if (fc.snarl > .001) this.fw.mouthStretch = .49 * fc.snarl;
-        this.fw.eyeSquintLeft = Math.max(this.fw.eyeSquintLeft, .14 * part);
-        this.fw.eyeSquintRight = Math.max(this.fw.eyeSquintRight, .13 * part);
+        // Let the cheeks narrow the eyes as the smile builds. Release the
+        // extra lid motion for a blink, wink or raised eye on that side.
+        const lift = this.styleId === "person" ? (this.portrait.eyeShape === 0 ? .18 : .08) * p.smile * p.smile : 0;
+        this.fw.eyeSquintLeft = Math.max(this.fw.eyeSquintLeft, .14 * part + lift * (1 - this.fw.eyeBlinkLeft) * (1 - wideL));
+        this.fw.eyeSquintRight = Math.max(this.fw.eyeSquintRight, .13 * part + lift * (1 - this.fw.eyeBlinkRight) * (1 - wideR));
       }
       // Keep the raised brow unilateral and ease it through blends and release.
       this.fw.browRaise *= 1 - fc.doubt;
@@ -1767,7 +1778,7 @@ export class BroskiScene {
       if (party) {
         dancing = true;
         shift = dance(d, party, time - c.start, this.reducedMotion.matches);
-      } else addDelta(d, gestureDelta(c.g, time - c.start));
+      } else addDelta(d, gestureDelta(c.g, time - c.start, this.styleId === "person"));
     }
     if (this.styleId === "baymax") {
       // Interruptions reverse the arm from its current bend without snapping it down.

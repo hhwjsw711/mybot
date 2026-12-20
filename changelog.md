@@ -13,6 +13,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- People smiles lift the cheeks and lower lids together. The upper teeth follow the curve of the lower lip, with softer shadows between teeth.
+
 - New People portraits start with Mei. Choose Blunt fringe in Hair to use the cut on any portrait.
 - Sleek fringe is a new People cut with straight lengths, a heavy fringe at the lashes and a squared step at each temple. Mei wears it now. Blunt fringe stays in Hair, and links saved with it open unchanged.
 

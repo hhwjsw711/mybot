@@ -876,7 +876,9 @@ function buildCards(hat: number) {
     gl.uniform3fv(pSkin.u("uEye"), [eyes.L[0], eyes.L[1], eyes.L[2]]); gl.uniform1f(pSkin.u("uEyeR"), eyes.L[3]); gl.uniform1i(pSkin.u("uDebug"), 0);
     // Anchor the dental surface 7 mm behind the lip seam on this face.
     const mouthZ = Math.min(fpos[493 * 3 + 2], fpos[474 * 3 + 2]);
-    gl.uniform3f(pSkin.u("uMouth"), fpos[493 * 3 + 1], mouthZ - 0.007, expr[0]);
+    // Fit the dental arch to the saved width. A grin stretches the lips,
+    // but must never stretch or slide the teeth with them.
+    gl.uniform4f(pSkin.u("uMouth"), fpos[493 * 3 + 1], mouthZ - 0.007, expr[0], 1 + .14 * sgn(p.mouthWidth));
     gl.uniform2f(pSkin.u("uFur"), 0, 0);
     gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, skinIdx.length, gl.UNSIGNED_SHORT, 0);
     if (target === 1 || from === 1) {

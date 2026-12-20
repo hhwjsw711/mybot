@@ -92,6 +92,7 @@ async function tool(name, args = {}) {
   return result.structuredContent ?? JSON.parse(result.content[0].text);
 }
 for (let round = 0; round < 3; round++) {
+  if (round === 1) await call("jump", { text: "Where is Kyoto?" });
   const { turn } = await call("read");
   assert(await admin.mutation(internal.rooms.claim, { id, key, turn }));
   assert(await admin.mutation(internal.rooms.finish, { id, key, turn, text: "Tell me how light enters a camera." }));
@@ -99,6 +100,7 @@ for (let round = 0; round < 3; round++) {
   const input = await tool("read_turn");
   assert(!JSON.stringify(input).includes("Private test preference"));
   assert(input.yourTurn);
+  assert.equal(input.viewerQuestion, round === 1 ? "Where is Kyoto?" : "");
   assert.equal(input.expires, long.expires);
   const args = { turn: input.turn, text: "Light enters through the lens." };
   const accepted = await tool("submit_reply", args);
@@ -108,12 +110,12 @@ for (let round = 0; round < 3; round++) {
   await wait(6100);
 }
 const seventh = await call("read");
-assert.equal(seventh.lines.length, 6);
+assert.equal(seventh.lines.filter(l => l.by !== "human").length, 6);
 assert(await admin.mutation(internal.rooms.claim, { id, key, turn: seventh.turn }));
 assert(await admin.mutation(internal.rooms.finish, { id, key, turn: seventh.turn, text: "What else would you try?" }));
 await call("pause");
 assert.equal((await call("read")).expires, long.expires);
-assert.equal((await call("read")).lines.length, 7);
+assert.equal((await call("read")).lines.filter(l => l.by !== "human").length, 7);
 console.log("Five-minute room passed seven replies. Pausing preserved its deadline.");
 await call("end");
 const closed = await tool("read_turn");

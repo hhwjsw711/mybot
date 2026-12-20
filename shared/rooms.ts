@@ -5,6 +5,9 @@ export const defaultMinutes = 3;
 export function demoDone(r: Pick<Stage, "mode" | "lines">) {
   return r.mode === "demo" && r.lines.filter(l => l.by !== "human").length >= 6;
 }
+export function viewerQuestion(r: Pick<Stage, "audience" | "lines">) {
+  return r.audience ? r.lines.filter(line => line.by === "human").at(-1)?.text ?? "" : "";
+}
 
 export type Stage = {
   id: string; topic: string; name: string; face: Face;

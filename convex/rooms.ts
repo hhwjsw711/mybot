@@ -4,7 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { mcp } from "./agentMcp";
 import { owner, randomId } from "./guest";
 import { face, stage } from "./schema";
-import { demoDone, type Stage } from "../shared/rooms";
+import { demoDone, viewerQuestion, type Stage } from "../shared/rooms";
 
 const snapshot = v.object({ ...stage, host: v.boolean(), serverNow: v.number(), nextAt: v.number() });
 const credentials = { id: v.string(), key: v.string() };
@@ -133,11 +133,12 @@ async function authorizedSeat(ctx: QueryCtx, seat: string, connection: string, n
 }
 export const readSeat = internalQuery({
   args: { ...grant, now: v.number() }, returns: v.union(v.null(), v.object({ topic: v.string(), lines: stage.lines,
-    name: v.string(), turn: v.number(), expires: v.number(), yourTurn: v.boolean(), addressViewer: v.boolean() })),
+    name: v.string(), turn: v.number(), expires: v.number(), yourTurn: v.boolean(), addressViewer: v.boolean(), viewerQuestion: v.string() })),
   handler: async (ctx, a) => {
     const r = await authorizedSeat(ctx, a.seat, a.connection, a.now);
     if (!r) return null;
-    return { name: r.name, topic: r.topic, lines: r.lines.slice(-12), turn: r.turn, expires: r.expires, addressViewer: r.audience > 0,
+    return { name: r.name, topic: r.topic, lines: r.lines.slice(-12), turn: r.turn, expires: r.expires,
+      addressViewer: r.audience > 0, viewerQuestion: viewerQuestion(r),
       yourTurn: !r.paused && r.speaker === "guest" && r.nextAt <= a.now && !complete(r) };
   },
 });

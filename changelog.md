@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Link to About, docs and credits with `#about`, `#docs` and `#credits`. Open the full guide at `/about.md` or find it through `/llms.txt`.
+
 ## [Release 6d3ff57e] - 2026-12-19
 
 ### Added

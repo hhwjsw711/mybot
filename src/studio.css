@@ -864,6 +864,8 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
 #about[open] {display:grid;grid-template:76px minmax(0,1fr) / 228px minmax(0,1fr)}
 #about::backdrop {background:rgb(16 21 31 / .42)}
 .ab-head {border:0;grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 20px 0 28px}
+.ab-markdown {display:flex;align-items:center;min-height:44px;color:var(--ink);font-size:14px;text-underline-offset:3px}
+@media(max-width:360px){.ab-head .avatar-mark {display:none}.ab-head {column-gap:6px}}
 #about-close {all:unset;box-sizing:border-box;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;cursor:pointer}
 #about-close svg {width:20px;height:20px}
 #about-close:hover,.ab-nav a:hover {background:var(--fill)}

@@ -1,5 +1,9 @@
 # files.md
 
+## About and credits
+
+- [About links](prds/about-links.md) covers section URLs. Keep [the guide](src/about.html) current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change. [The Vite plugin](scripts/about-docs.ts) generates only the About guide as Markdown and lists it in `llms.txt` and `llmst.txt`.
+
 ## Design
 
 - [DESIGN.md](DESIGN.md) defines the Portrait inspector colors, Figtree styles and control states. [Portrait inspector](prds/portrait-inspector.md) records responsive sizing, app integration and acceptance checks.

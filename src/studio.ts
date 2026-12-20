@@ -36,6 +36,104 @@ function pressed(el: HTMLElement, on: boolean) {
 export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   const { body } = document;
   const panel = byId("panel"), dock = byId("dock"), more = byId("moremenu"), handle = byId("handle");
+  const head = panel.querySelector<HTMLElement>(".panel-head")!;
+  const move = byId("move-editor");
+  let left = false;
+  let slide: { id: number; x: number; origin: number; moved: boolean } | undefined;
+  const edge = byId("editor-width");
+  let preferredWidth: number | undefined;
+  let resizing: { id: number; x: number; width: number } | undefined;
+  function editorWidth(request?: number) {
+    const small = mobile.matches;
+    const min = small ? 288 : 336;
+    // Leave room for the dock, including its compact layout on short screens.
+    const max = small ? Math.max(310, Math.min(440, innerWidth - 360)) : Math.min(640, innerWidth - 508);
+    const width = Math.round(Math.max(min, Math.min(max, request ?? preferredWidth ?? (small ? 310 : 392))));
+    if (request !== undefined) preferredWidth = width;
+    body.style.setProperty("--editor-width", width + "px");
+    body.classList.toggle("compact-dock", !small && innerWidth - width < 708);
+    body.classList.toggle("tight-dock", !small && innerWidth - width < 564);
+    edge.setAttribute("aria-valuemin", String(min));
+    edge.setAttribute("aria-valuemax", String(max));
+    edge.setAttribute("aria-valuenow", String(width));
+    edge.setAttribute("aria-valuetext", width + " pixels");
+  }
+  function resetWidth() {
+    preferredWidth = undefined;
+    editorWidth();
+  }
+  edge.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary || slide || resizing) return;
+    resizing = { id:e.pointerId, x:e.clientX, width:panel.offsetWidth };
+    if (e.isTrusted) edge.setPointerCapture(e.pointerId);
+    body.classList.add("resizing-editor");
+  };
+  edge.onpointermove = e => {
+    if (resizing?.id === e.pointerId) editorWidth(resizing.width + (left ? 1 : -1) * (e.clientX - resizing.x));
+  };
+  function stopResize() {
+    resizing = undefined;
+    body.classList.remove("resizing-editor");
+  }
+  edge.onpointerup = edge.onpointercancel = edge.onlostpointercapture = e => {
+    if (resizing?.id === e.pointerId) stopResize();
+  };
+  edge.ondblclick = resetWidth;
+  edge.onkeydown = e => {
+    const direction = left ? 1 : -1;
+    const step = e.shiftKey ? 32 : 8;
+    const widths: Record<string, number> = {
+      ArrowLeft: panel.offsetWidth - direction * step, ArrowRight: panel.offsetWidth + direction * step,
+      Home: 0, End: innerWidth,
+    };
+    if (e.key !== "Enter" && widths[e.key] === undefined) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Enter") resetWidth();
+    else editorWidth(widths[e.key]);
+  };
+  editorWidth();
+  function placeEditor(onLeft: boolean) {
+    // Keep the release position when switching from a right to a left anchor.
+    const releaseX = slide?.moved ? panel.getBoundingClientRect().left : undefined;
+    left = onLeft;
+    body.classList.toggle("editor-left", left && !sheet());
+    move.setAttribute("aria-label", left ? "Move editor right" : "Move editor left");
+    if (releaseX !== undefined && !sheet()) {
+      panel.style.transform = `translateX(${releaseX - panel.offsetLeft}px)`;
+      void panel.offsetWidth;
+    }
+    panel.classList.remove("sliding");
+    panel.style.removeProperty("transform");
+    slide = undefined;
+  }
+  head.onpointerdown = e => {
+    const button = (e.target as Element).closest("button");
+    if (sheet() || slide || resizing || e.button !== 0 || !e.isPrimary || (button && button !== move)) return;
+    slide = { id:e.pointerId, x:e.clientX, origin:panel.getBoundingClientRect().left, moved:false };
+    if (e.isTrusted) head.setPointerCapture(e.pointerId);
+  };
+  head.onpointermove = e => {
+    if (slide?.id !== e.pointerId) return;
+    const dx = e.clientX - slide.x;
+    if (!slide.moved && Math.abs(dx) < 5) return;
+    slide.moved = true;
+    panel.classList.add("sliding");
+    const x = Math.max(0, Math.min(innerWidth - panel.offsetWidth, slide.origin + dx));
+    panel.style.transform = `translateX(${x - panel.offsetLeft}px)`;
+  };
+  head.onpointerup = e => {
+    if (slide?.id !== e.pointerId) return;
+    const center = panel.getBoundingClientRect().left + panel.offsetWidth / 2;
+    placeEditor(slide.moved ? center < innerWidth / 2 : !left);
+  };
+  head.onlostpointercapture = head.onpointercancel = e => {
+    if (slide?.id === e.pointerId) placeEditor(left);
+  };
+  move.onclick = e => { if (!e.detail) placeEditor(!left); };
+  move.onkeydown = e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault(); e.stopPropagation(); placeEditor(e.key === "ArrowLeft");
+  };
   const minimize = byId("dockhide"), restore = byId("dockshow");
   const styles = byId("styles"), look = byId("lookbtn");
   const scroll = panel.querySelector<HTMLElement>(".panel-scroll")!;
@@ -230,7 +328,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   tabs.forEach((b,i) => {
     b.onclick = () => select(b);
     b.onkeydown = e => {
-      const to = ({ ArrowRight: (i+1)%4, ArrowLeft: (i+3)%4, Home: 0, End: 3 } as Record<string, number>)[e.key];
+      const to = ({ ArrowRight: (i+1)%tabs.length, ArrowLeft: (i+tabs.length-1)%tabs.length, Home: 0, End: tabs.length-1 } as Record<string, number>)[e.key];
       if (to === undefined) return;
       e.stopPropagation(); e.preventDefault(); select(tabs[to]); tabs[to].focus();
     };
@@ -303,6 +401,9 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     }
   };
   addEventListener("resize", () => {
+    stopResize();
+    editorWidth();
+    placeEditor(left);
     if (drag) {
       panel.classList.remove("dragging");
       drag = undefined;
@@ -414,10 +515,11 @@ function frameStage(scene: BroskiScene) {
     const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideEmotes.matches);
     const baymax = scene.styleId === "baymax";
     const sideAct = baymax && body.dataset.pop === "acttray" && sideEmotes.matches;
-    const inset = body.matches(".panel-open:not(.clean)") && !sheet() ? (mobile.matches ? 334 : 424) :
+    const inset = body.matches(".panel-open:not(.clean)") && !sheet() ? panel.offsetWidth + (mobile.matches ? 24 : 32) :
       sideAct ? stage.clientWidth - actions.offsetLeft :
       sideTray ? (mobile.matches ? stage.clientWidth - emotes.offsetLeft : Math.max(0, 1240 - innerWidth)) : 0;
-    scene.setSideInset(inset, matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const onLeft = body.matches(".panel-open.editor-left:not(.clean)");
+    scene.setSideInset(onLeft ? -inset : inset, matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (body.matches(".typing,.emote-on")) { ownsFrame = false; return; }
     const sheetOpen = sheet() && body.classList.contains("panel-open");
     const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el === emotes || sideAct && el === actions) && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));

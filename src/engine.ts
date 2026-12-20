@@ -917,9 +917,12 @@ export class BroskiScene {
   private frameRegion: { top: number; bottom: number } | null = null;
   private frameMaxScale = 1;
   private sideInset = 0;
+  private sideTarget = 0;
   private sideShift = 0;
   setSideInset(width: number, immediate: boolean): void {
-    this.sideInset = width;
+    // Negative offsets reserve space on the left. Both sides reduce the available width.
+    this.sideInset = Math.abs(width);
+    this.sideTarget = width;
     if (immediate) this.sideShift = width;
   }
   private faceId: Axis = "neutral";
@@ -2091,7 +2094,7 @@ export class BroskiScene {
     this.fr.s += (tS - this.fr.s) * fit; this.fr.y += (tY - this.fr.y) * fit;
     const F = ident(); F[0] = this.fr.s; F[5] = this.fr.s; F[13] = this.fr.y;
     // Shift the projection, keeping the backdrop and input canvas full width.
-    this.sideShift += (this.sideInset - this.sideShift) * (1 - Math.exp(-dt * 19));
+    this.sideShift += (this.sideTarget - this.sideShift) * (1 - Math.exp(-dt * 19));
     F[12] = this.framePan = pan - this.sideShift / cw;
     {
       const z = this.magnify;

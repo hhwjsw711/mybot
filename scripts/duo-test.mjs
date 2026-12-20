@@ -201,7 +201,7 @@ const parts = {
   preview: async () => {
     const { w, q, b, d, t, wait, until, expect, finish } = await kit("/", 1280, 813);
     const s = () => d.state(), size = () => b.canvas.clientWidth + "x" + b.canvas.clientHeight;
-    q("#gear").click(); q("#tab-settings").click(); q("#duo-preview-open").click();
+    q("#gear").click(); q("#tab-interact").click(); q("#duo-preview-open").click();
     await wait(200);
     expect(s().preview && s().layout === "laptop" && size() === "669x902", "Preview did not open half-folded at 669x902, got " + size());
     expect(s().source === "segments" && s().fold === 451, "Fake segments were not used");
@@ -233,7 +233,7 @@ const parts = {
       const fold = d.state().fold; expect(d.state().layout === "laptop", name + ": saved posture was ignored");
       expect(Math.abs(fold - b.canvas.clientHeight / 2) <= height * .2, name + ": fold is off");
       // Touch height estimates depend on the real screen, so check the sheet against whatever fold it chose.
-      q("#gear").click(); q("#tab-settings").click(); await wait(650);
+      q("#gear").click(); q("#tab-interact").click(); await wait(650);
       const panel = q("#panel").getBoundingClientRect(), sheet = width < 900 && !(height <= 500 && width >= 710);
       if (sheet) expect(panel.top >= fold + 19, `${name}: the sheet is ${Math.round(panel.top - fold)} px from the fold`);
       q("#duo").scrollIntoView({ block: "start", behavior: "instant" });

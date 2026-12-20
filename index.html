@@ -200,12 +200,14 @@
   <p id="em-status" role="status" aria-live="polite"></p>
 </section>
 <aside id="panel" aria-labelledby="edit-title" aria-hidden="true" inert>
+  <div id="editor-width" role="separator" tabindex="0" aria-label="Editor width" aria-orientation="vertical" aria-controls="panel" title="Drag to resize. Double-click to reset."></div>
   <div class="panel-head">
     <h2 id="edit-title"><span class="avatar-mark" aria-hidden="true"></span>Avatar<span class="sr-only"> editor</span></h2>
+    <button type="button" id="move-editor" aria-label="Move editor left" title="Drag or click to switch sides"><svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M7 6l-4 4 4 4m10-8 4 4-4 4"/></svg></button>
     <button type="button" id="handle" aria-label="Resize editor"></button>
     <button type="button" id="edit-guide" aria-label="About Avatar" aria-haspopup="dialog" aria-controls="about"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"/></svg></button>
     <button id="panelclose" type="button" aria-label="Close editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-  <div id="tabs" role="tablist" aria-label="Edit sections"><button type="button" role="tab" id="tab-look" aria-controls="pane-look">Look</button><button type="button" role="tab" id="tab-act" aria-controls="pane-act">Act</button><button type="button" role="tab" id="tab-state" aria-controls="pane-state">State</button><button type="button" role="tab" id="tab-settings" aria-controls="pane-settings">Settings</button></div>
+  <div id="tabs" role="tablist" aria-label="Edit sections"><button type="button" role="tab" id="tab-look" aria-controls="pane-look">Look</button><button type="button" role="tab" id="tab-act" aria-controls="pane-act">Act</button><button type="button" role="tab" id="tab-state" aria-controls="pane-state">State</button><button type="button" role="tab" id="tab-interact" aria-controls="pane-interact">Interact</button><button type="button" role="tab" id="tab-settings" aria-controls="pane-settings">Settings</button></div>
   <button id="peek" type="button"><b></b><span>Drag up for more</span></button>
   <div class="panel-scroll">
   <section role="tabpanel" id="pane-look" aria-labelledby="tab-look" hidden>
@@ -364,16 +366,7 @@
   <h2>More states</h2><div id="morestates" role="group" aria-label="More states"></div>
   <h2>Caption now</h2><p id="captionnow">Idle</p>
 </section>
-  <section role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
-  <div id="guest-tools"><button type="button" id="open-memory" aria-haspopup="dialog">Memory</button><button type="button" id="open-agents">For agents</button></div>
-  <h2>Stage</h2>
-  <button type="button" id="tiltbtn" aria-pressed="false" title="Turn the avatar by tilting your phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g transform="rotate(24 12 12)"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></g><path d="M3 10a9 9 0 0 1 5-7M21 14a9 9 0 0 1-5 7"/></svg>Tilt</button>
-  <button id="mouthtoggle" type="button" aria-pressed="true" aria-label="Mouth" title="Show or hide the mouth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 11.5c1.6 2.6 3.4 3.7 5.5 3.7s3.9-1.1 5.5-3.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mt-l">Mouth</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
-  <p id="mouthnote" class="note" hidden>People always shows the mouth.</p>
-  <div id="bgrow" class="off" role="group" aria-label="Background">
-      <div id="bghead"><button id="bgswitch" type="button" aria-pressed="false" aria-label="Background on or off" title="Turn the background on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 15l4.5-4.5 4 4 3-3 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="mt-l">Background</span><span class="mt-sw" aria-hidden="true"><span></span></span></button><span id="bgname" aria-live="polite">Off</span><button id="bgopt" type="button" aria-controls="bgopts" aria-expanded="false" aria-label="Background options" title="Background options" disabled></button></div>
-      <h2>Choose a background</h2><div id="bgpick" role="radiogroup" aria-label="Background style"></div>
-    </div>
+  <section role="tabpanel" id="pane-interact" aria-labelledby="tab-interact" hidden>
   <section id="call-settings" aria-labelledby="call-title">
     <h2 id="call-title">Call room</h2>
     <p id="call-settings-note" class="note">Call and Duo use your camera to animate your avatar. Video stays on your device. Tap the face button to turn expressions off.</p>
@@ -407,6 +400,17 @@
     </div>
     <button id="duo-preview-open" type="button" class="recal">Preview iPhone Duo</button>
   </section>
+  </section>
+  <section role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
+  <div id="guest-tools"><button type="button" id="open-memory" aria-haspopup="dialog">Memory</button><button type="button" id="open-agents">For agents</button></div>
+  <h2>Stage</h2>
+  <button type="button" id="tiltbtn" aria-pressed="false" title="Turn the avatar by tilting your phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g transform="rotate(24 12 12)"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></g><path d="M3 10a9 9 0 0 1 5-7M21 14a9 9 0 0 1-5 7"/></svg>Tilt</button>
+  <button id="mouthtoggle" type="button" aria-pressed="true" aria-label="Mouth" title="Show or hide the mouth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 11.5c1.6 2.6 3.4 3.7 5.5 3.7s3.9-1.1 5.5-3.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mt-l">Mouth</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
+  <p id="mouthnote" class="note" hidden>People always shows the mouth.</p>
+  <div id="bgrow" class="off" role="group" aria-label="Background">
+      <div id="bghead"><button id="bgswitch" type="button" aria-pressed="false" aria-label="Background on or off" title="Turn the background on or off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 15l4.5-4.5 4 4 3-3 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="mt-l">Background</span><span class="mt-sw" aria-hidden="true"><span></span></span></button><span id="bgname" aria-live="polite">Off</span><button id="bgopt" type="button" aria-controls="bgopts" aria-expanded="false" aria-label="Background options" title="Background options" disabled></button></div>
+      <h2>Choose a background</h2><div id="bgpick" role="radiogroup" aria-label="Background style"></div>
+    </div>
   <h2>Stage tools</h2>
   <div class="utility"><button id="emotebtn" aria-pressed="false" aria-controls="emote" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3m-8-3v16m-4 0h8"/></svg><span class="tb-l">Type</span></button><button id="resetbtn" aria-label="Reset" title="Reset view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/></svg><span class="tb-l">Reset</span></button><button id="demobtn" class="livebtn" aria-pressed="false" aria-controls="demobar" aria-label="Demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4Zm-2.2 5.6v7.2l6-3.6-6-3.6Z"/></svg><span class="tb-l">Demo</span></button><button id="info" aria-label="About"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7.6" r="1.4"/><rect x="10.9" y="10.4" width="2.2" height="7" rx="1.1"/></svg><span class="tb-l">About</span></button></div>
   <div class="utility"><button id="recordbtn" aria-label="Record" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg><span class="tb-l">Record</span></button><button id="cleanbtn" type="button" aria-pressed="false" aria-label="Clean view: hide all controls" title="Clean view: hide all controls. Everything keeps running."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>Clean view</button><button id="pipbtn" type="button" aria-pressed="false" aria-label="Picture in picture" title="Picture in picture (P)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11.5" y="11" width="7" height="5" rx="1.4" fill="currentColor"/></svg>Picture in picture</button></div>

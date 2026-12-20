@@ -85,7 +85,7 @@ export function stage(s: SceneIn): SceneOut {
   const { stand, width: w } = s, base = stand.base;
   if (s.layout === "laptop") {
     const top = clamp(s.fold, 1, s.height - 1), low = s.height - top;
-    const u = Math.max(stand.height / (.8 * top), stand.width / (.84 * Math.max(80, w - s.region.right))) / (s.scale ?? 1);
+    const u = Math.max(stand.height / (.8 * top), stand.width / (.84 * Math.max(80, w - Math.abs(s.region.right)))) / (s.scale ?? 1);
     const a = s.angle * Math.PI / 180, up: V3 = [0, Math.sin(a), Math.cos(a)], x = w * u / 2, side = s.region.right * u / 2;
     const panes: Pane[] = [
       { id: "wall", x: 0, y: 0, w, h: top, pa: [side - x, base, 0], pb: [side + x, base, 0], pc: [side - x, base + top * u * up[1], top * u * up[2]] },
@@ -102,7 +102,7 @@ export function stage(s: SceneIn): SceneOut {
     if (front < least) { eye[1] += normal[1] * (least - front); eye[2] += normal[2] * (least - front); }
     return { panes, eye, spot: [0, base, FOLD_GAP], unitPerPx: u, distance: D, wall: up };
   }
-  const open = Math.max(80, s.region.bottom - s.region.top), wide = Math.max(80, w - s.region.right);
+  const open = Math.max(80, s.region.bottom - s.region.top), wide = Math.max(80, w - Math.abs(s.region.right));
   // Things behind the glass look smaller, so size the avatar for where it stands.
   let u = Math.max(stand.height / (.84 * open), stand.width / (.84 * wide)) / (s.scale ?? 1);
   u = Math.max(u * .5, u - GLASS_GAP / REST_PX);

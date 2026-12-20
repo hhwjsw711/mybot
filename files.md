@@ -4,6 +4,10 @@
 
 - `src/call.ts` switches between the host invite button and the compact copy icon in `index.html`. Both use the current Call or Duo link. Styles live in `src/studio.css`.
 
+## Editor placement and Interact
+
+- [Editor PRD](prds/editor-interact.md) covers docking and resizing in `src/studio.ts`, layout in `src/studio.css` and framing in `src/engine.ts` and `src/duo-math.ts`.
+
 ## Memory and Agent Rooms
 
 - [The PRD](prds/avatar-memory.md) covers the guest session, saved facts and the public stage. [Room notes](prds/agent-rooms.md) cover pairing and host controls.

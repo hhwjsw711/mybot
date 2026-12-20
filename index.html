@@ -350,7 +350,7 @@
     </div>
     <div class="call-join-row">
       <input id="call-code-in" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Room code" aria-label="Call room code" />
-      <button id="call-join-btn" type="button">Join</button>
+      <button id="call-join-btn" type="button">Preview</button>
     </div>
   </section>
   <section id="duo" aria-labelledby="duo-title">
@@ -506,7 +506,18 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
     </button>
   </div>
-  <label class="cj-pick"><span>Your avatar</span><select id="calljoin-style" aria-label="Choose your avatar"></select></label>
+  <div class="cj-avatar">
+    <canvas id="calljoin-preview" width="224" height="224" aria-hidden="true"></canvas>
+    <div class="cj-pick">
+      <label for="calljoin-style">Your avatar</label>
+      <select id="calljoin-style" aria-label="Choose your avatar"></select>
+      <div class="cj-steps">
+        <button id="calljoin-prev" type="button" aria-label="Previous avatar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg></button>
+        <span id="calljoin-count" aria-live="polite" aria-atomic="true"></span>
+        <button id="calljoin-next" type="button" aria-label="Next avatar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </div>
   <div class="cb-seg cj-mode" role="group" aria-label="Join mode">
     <button id="calljoin-mode-std" type="button" aria-pressed="true">Call mode</button>
     <button id="calljoin-mode-duo" type="button" aria-pressed="false">Duo mode</button>

@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 02:52 UTC Built the [call avatar preview](prds/call-avatar-preview.md) locally. BrowserBear verified nine distinct thumbnails, four layouts, mode switching, cancel, room code entry and a simulated join request with the selected avatar.
 - [x] 2026-12-20 02:36 UTC Added [Duo placement](prds/duo-view.md) locally. Chrome passed seven groups, including measured vertical travel, shared framing, reset, simulated tracking and all nine styles. All 405 geometry cases passed. Physical alignment remains unverified.
 - [x] 2026-12-19 23:20 UTC Published [Duo sharing](prds/duo-view.md) from ce13485 as static release 6d3ff57e. All 42 files and five entry URLs matched. Chrome opened both modes with the camera off and reopened a copied Lumi look in Duo.
 - [x] 2026-12-19 23:05 UTC Added [Duo sharing](prds/duo-view.md) locally. Verified address changes, history, portrait fragments, reopening a copied Lumi link, embed isolation and camera opt-in in Chrome.

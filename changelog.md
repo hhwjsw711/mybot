@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- Preview your avatar before joining a call from an invite link or room code. Use the arrows or menu to browse all nine styles in Call or Duo mode.
 - Link to About, docs and credits with `#about`, `#docs` and `#credits`. Open the full guide at `/about.md` or find it through `/llms.txt`.
 
 ## [Duo placement] - 2026-12-20

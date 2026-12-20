@@ -822,7 +822,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     claimMode("call");
     hooks.closePanel();
     unlockAudio();
-    joinCard.hidden = true;
+    hideInvite();
     myLook = serializeLook(scene, hooks.shareVisi());
     viewTarget = "me";
     uiHidden = false;
@@ -882,7 +882,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     claimMode("call");
     hooks.closePanel();
     unlockAudio();
-    joinCard.hidden = true;
+    hideInvite();
     myLook = serializeLook(scene, hooks.shareVisi());
     viewTarget = "me";
     uiHidden = false;
@@ -1043,9 +1043,14 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     if (phase === "idle") void startRoom({ duo: hooks.duo.view.active });
     else setUiHidden(false);
   };
-  joinBtn.onclick = () => void joinRoom(joinInput.value, { duo: hooks.duo.view.active });
+  function previewCode(): void {
+    const code = joinInput.value.trim().toLowerCase();
+    if (!ROOM_RE.test(code)) { toast("Enter a valid call code."); return; }
+    if (phase === "idle") openInvite(code, hooks.duo.view.active);
+  }
+  joinBtn.onclick = previewCode;
   joinInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); void joinRoom(joinInput.value, { duo: hooks.duo.view.active }); }
+    if (e.key === "Enter") { e.preventDefault(); previewCode(); }
   });
 
   callViewPeer.onclick = () => setViewTarget("peer");
@@ -1080,35 +1085,82 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   // Join invite card (when someone opens ?call=<roomId>).
   let inviteRoom = "";
   let inviteDuo = false;
-  function openInvite(code: string, duo: boolean): void {
-    hooks.closePanel();
-    inviteRoom = code;
-    inviteDuo = duo;
-    joinCodeEl.textContent = code;
+  const preview = $<HTMLCanvasElement>("calljoin-preview");
+  const ctx = preview.getContext("2d");
+  const count = $("calljoin-count");
+  let previousDuo = false, nextFrame = 0;
+
+  // Copy before WebGL discards the frame. The picker needs no second scene or media stream.
+  function drawInvite(): void {
+    const now = performance.now(), source = scene.canvas;
+    if (!ctx || now < nextFrame || !source.width || !source.height) return;
+    nextFrame = now + 1000 / 15;
+    const side = Math.min(source.width, source.height);
+    // Tall phone stages put the eyes above centre. Leave room for hair in the square crop.
+    const headroom = inviteDuo || scene.styleId === "visi" || scene.styleId === "lumi" || scene.styleId === "baymax" ? 0 : side * .23;
+    const top = Math.max(0, (source.height - side) / 2 - headroom);
+    ctx.clearRect(0, 0, preview.width, preview.height);
+    ctx.drawImage(source, (source.width - side) / 2, top, side, side, 0, 0, preview.width, preview.height);
+    if (joinStyleSel.value !== scene.styleId) syncPicker();
+  }
+  function syncPicker(): void {
     joinStyleSel.value = scene.styleId;
+    const index = joinStyleSel.selectedIndex;
+    count.textContent = (index + 1) + " of " + joinStyleSel.length;
+    count.setAttribute("aria-label", joinStyleSel.options[index].text + ", " + count.textContent);
+  }
+  function hideInvite(): void {
+    scene.onInviteFrame = null;
+    joinCard.hidden = true;
+  }
+  function previewMode(duo: boolean): void {
+    inviteDuo = duo;
+    hooks.duo.setActive(duo);
     joinModeStd.setAttribute("aria-pressed", String(!duo));
     joinModeDuo.setAttribute("aria-pressed", String(duo));
     joinNote.textContent = duo
-      ? "Duo mode opens the folded hologram view. Switch avatars, split view, or hide controls any time."
-      : "Pick any avatar to appear as. Switch to side-by-side or Duo mode any time.";
+      ? "Duo shows your avatar as a hologram. Face tracking starts after you join."
+      : "Only you can see this preview. You can change avatars during the call.";
+  }
+  function openInvite(code: string, duo: boolean): void {
+    hooks.closePanel();
+    inviteRoom = code;
+    previousDuo = hooks.duo.view.active;
+    joinCodeEl.textContent = code;
+    syncPicker();
+    previewMode(duo);
     joinCard.hidden = false;
+    nextFrame = 0;
+    scene.onInviteFrame = drawInvite;
+    joinStyleSel.focus({ preventScroll: true });
   }
   joinCopyBtn.onclick = () => void copyLink(inviteDuo, inviteRoom);
-  joinStyleSel.onchange = () => {
+  function chooseAvatar(): void {
     scene.clearPreview();
     scene.setStyle(joinStyleSel.value as StyleId);
     myLook = serializeLook(scene, hooks.shareVisi());
     hooks.sync();
-  };
-  joinModeStd.onclick = () => { inviteDuo = false; joinModeStd.setAttribute("aria-pressed", "true"); joinModeDuo.setAttribute("aria-pressed", "false"); };
-  joinModeDuo.onclick = () => { inviteDuo = true; joinModeStd.setAttribute("aria-pressed", "false"); joinModeDuo.setAttribute("aria-pressed", "true"); };
+    syncPicker();
+    nextFrame = 0;
+  }
+  joinStyleSel.onchange = chooseAvatar;
+  function stepAvatar(delta: number): void {
+    const n = joinStyleSel.length;
+    joinStyleSel.selectedIndex = (joinStyleSel.selectedIndex + delta + n) % n;
+    chooseAvatar();
+  }
+  $("calljoin-prev").onclick = () => stepAvatar(-1);
+  $("calljoin-next").onclick = () => stepAvatar(1);
+  joinModeStd.onclick = () => previewMode(false);
+  joinModeDuo.onclick = () => previewMode(true);
   joinGoBtn.onclick = () => {
     void joinRoom(inviteRoom, { duo: inviteDuo }).then((ok) => {
       if (ok && inviteDuo) void setFaceTracking(true);
     });
   };
   joinCancelBtn.onclick = () => {
-    joinCard.hidden = true;
+    hideInvite();
+    hooks.duo.setActive(previousDuo);
     const url = new URL(location.href);
     url.searchParams.delete("call");
     try { history.replaceState(history.state, "", url); } catch { /* ignore */ }

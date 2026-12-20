@@ -865,6 +865,7 @@ export class BroskiScene {
   onChange: (() => void) | null = null;
   /** Called at the end of every rendered frame (the WebGL buffer is still readable here). */
   onFrame: (() => void) | null = null;
+  onInviteFrame: (() => void) | null = null;
   private head: Prog; private body: Prog; private flat: Prog;
   private visor?: { head: Prog; body: Prog; mesh: GpuMesh };
   private baymax?: ReturnType<typeof createBaymax>;
@@ -2186,6 +2187,7 @@ export class BroskiScene {
     }
     if (this.capReq) { const cb = this.capReq; this.capReq = null; const px = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); cb(px, W, H); }
     this.onFrame?.();
+    this.onInviteFrame?.();
     this.onDrawn?.();
     this.onClipFrame?.();
   }

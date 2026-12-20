@@ -1,5 +1,9 @@
 # files.md
 
+## Call preview
+
+- [Call avatar preview](prds/call-avatar-preview.md) covers invite links and room codes. The card in index.html and src/studio.css uses src/call.ts to copy live frames from src/engine.ts. Run scripts/call-preview-test.mjs against a local preview to check the picker and join request.
+
 ## About and credits
 
 - [About links](prds/about-links.md) covers section URLs. Keep [the guide](src/about.html) current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change. [The Vite plugin](scripts/about-docs.ts) generates only the About guide as Markdown and lists it in `llms.txt` and `llmst.txt`.

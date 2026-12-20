@@ -1113,6 +1113,13 @@ body.call-split.duo-on #call-self {
 #calljoin h2 {margin:0;font:700 19px/1.2 "Figtree",system-ui,sans-serif;letter-spacing:-0.02em}
 .cj-code {margin:4px 0 0;font-size:13px;color:var(--copy)}
 .cj-code code {padding:2px 7px;border-radius:6px;background:var(--fill);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.cj-pick {display:grid;gap:6px;font-size:13px;color:var(--copy)}
+#calljoin {max-height:calc(100dvh - max(16px,var(--safe-b)) - max(12px,env(safe-area-inset-top)));overflow-y:auto;overscroll-behavior:contain}
+.cj-avatar {display:grid;grid-template-columns:min(34%,112px) minmax(0,1fr);align-items:center;gap:16px}
+#calljoin-preview {display:block;width:100%;height:auto;border-radius:16px;background:var(--fill)}
+.cj-pick {display:grid;gap:6px;min-width:0;font-size:13px;color:var(--copy)}
+#calljoin-style {box-sizing:border-box;min-width:0}
+.cj-steps {display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
+#calljoin .cj-steps button {width:44px;min-height:40px;padding:0}
+.cj-steps svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cj-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #calljoin .note {margin:0;font-size:13px;color:var(--copy)}

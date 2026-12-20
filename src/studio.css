@@ -917,6 +917,10 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
   display:flex; width:100%; min-height:48px; align-items:center; justify-content:flex-start; gap:12px; padding:0 4px; color:var(--ink); font-size:15px; font-weight:400;
 }
 #duotoggle svg {width:20px;height:20px;flex:none}
+#panel #duo .slide input {max-width:54%}
+.duo-placement {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
+#panel #duo .duo-placement button,#duopad-panel .duo-placement button {justify-content:center;min-height:44px;padding:0 4px;font-size:13px;background:var(--fill)}
+#panel #duo .slide:has(:disabled) {color:var(--copy)}
 #duo-options {padding:0 0 4px}
 #duo output,#duopreview output {margin-left:6px;color:var(--copy);font-variant-numeric:tabular-nums}
 #panel #duo [aria-busy] {color:var(--copy)}

@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [Duo placement] - 2026-12-20
+
+### Added
+
+- Duo view and Preview let you raise, lower and resize the avatar. Above fold raises it by 13% at 80% size. Links carry both settings. Fold offset stays on the device.
+
 ## [Release 6d3ff57e] - 2026-12-19
 
 ### Added

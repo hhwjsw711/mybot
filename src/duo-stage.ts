@@ -53,6 +53,14 @@ export interface DuoReadout { layout: Layout; angle: number; fold: number; eye: 
 export class DuoView {
   /** Duo view is on and the stage is drawn through the viewer's eye. */
   active = false;
+  rise = 0;
+  size = 100;
+  private lift = 0;
+
+  sharePlacement(params: URLSearchParams): void {
+    if (this.rise) params.set("duoY", String(this.rise)); else params.delete("duoY");
+    if (this.size !== 100) params.set("duoSize", String(this.size)); else params.delete("duoSize");
+  }
   layout: Layout = "window";
   angle = 105;
   /** Fold position in CSS px from the top of the canvas. null means the middle. */
@@ -84,17 +92,21 @@ export class DuoView {
     for (const key of ["x", "y", "z"] as const) this.eye[key] += (this.aim[key] - this.eye[key]) * k;
     this.stand = STANDS[style] ?? BUST; this.width = width; this.height = height;
     this.scene = stage({
-      layout: this.layout, stand: this.stand, width, height, fold: this.fold ?? height / 2, angle: this.angle, eye: this.eye,
+      layout: this.layout, stand: this.stand, scale: this.size / 100, width, height, fold: this.fold ?? height / 2, angle: this.angle, eye: this.eye,
       region: { top: region?.top ?? Math.min(60, height * .12), bottom: region?.bottom ?? height - Math.min(110, height * .2), right },
     });
+    // Lower a folded avatar toward the viewer along the desk so it never sinks through the floor.
+    const offset = this.rise / 100 * Math.min(width, height) * this.scene.unitPerPx;
+    this.lift = this.layout === "laptop" ? Math.max(0, offset) : offset;
+    if (this.layout === "laptop" && offset < 0) this.scene.spot[2] -= offset;
     // A glance at the viewer, not a stare. Moods and gestures are added on top of this in the engine.
-    this.look = viewerLook(this.scene.eye, [this.scene.spot[0], 0, this.scene.spot[2]], this.layout === "laptop" ? .42 : .5);
+    this.look = viewerLook(this.scene.eye, [this.scene.spot[0], this.lift, this.scene.spot[2]], this.layout === "laptop" ? .42 : .5);
   }
   private planes(): [number, number] { const d = this.scene!.distance; return [d * .12, d * 6]; }
   /** A point on the avatar as a canvas position in CSS px. */
   locate(x: number, y: number, z: number): [number, number] {
     const s = this.scene!, pane = s.panes[0], [near, far] = this.planes();
-    return place(pane, project(pane, s.eye, near, far).vp, [x + s.spot[0], y, z + s.spot[2]]);
+    return place(pane, project(pane, s.eye, near, far).vp, [x + s.spot[0], y + this.lift, z + s.spot[2]]);
   }
 
   /** `size` is the buffer being drawn into. `visi` is set for the one style that is a flat picture, not a model. */
@@ -104,8 +116,8 @@ export class DuoView {
     // The avatar's own origin moves to its spot by sliding the world the other way.
     const lens = (vp: M4, eye: V3): Lens => {
       const at = new Float32Array(vp);
-      for (let i = 0; i < 4; i++) at[12 + i] += vp[i] * s.spot[0] + vp[8 + i] * s.spot[2];
-      const e: V3 = [eye[0] - s.spot[0], eye[1], eye[2] - s.spot[2]], l = Math.hypot(e[0], e[1], e[2]) || 1, f = e.map(v => v / l);
+      for (let i = 0; i < 4; i++) at[12 + i] += vp[i] * s.spot[0] + vp[4 + i] * this.lift + vp[8 + i] * s.spot[2];
+      const e: V3 = [eye[0] - s.spot[0], eye[1] - this.lift, eye[2] - s.spot[2]], l = Math.hypot(e[0], e[1], e[2]) || 1, f = e.map(v => v / l);
       const flat = Math.hypot(f[0], f[2]) || 1, right = [f[2] / flat, 0, -f[0] / flat];
       return { vp: at, eye: e, right, up: [f[1] * right[2], f[2] * right[0] - f[0] * right[2], -f[1] * right[0]] };
     };

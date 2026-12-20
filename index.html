@@ -357,6 +357,10 @@
     <h2 id="duo-title">Duo view</h2>
     <button id="duotoggle" type="button" aria-pressed="false" title="Show the avatar as a hologram that follows where you look from"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v9H6zM6 12h12l3 8H3z"/></svg><span class="mt-l">Duo view</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
     <div id="duo-options" hidden>
+      <label class="slide" for="duo-rise"><span>Up / down <output id="duo-rise-value" for="duo-rise">0%</output></span><input id="duo-rise" type="range" min="-40" max="40" value="0" /></label>
+      <label class="slide" for="duo-size"><span>Size <output id="duo-size-value" for="duo-size">100%</output></span><input id="duo-size" type="range" min="45" max="150" value="100" /></label>
+      <label class="slide" for="duo-trim"><span>Fold offset <output id="duo-trim-value" for="duo-trim">0%</output></span><input id="duo-trim" type="range" min="-12" max="12" value="0" /></label>
+      <div class="duo-placement"><button type="button" id="duo-above">Above fold</button><button type="button" id="duo-reset-frame">Reset placement</button></div>
       <section class="look-choice"><h2 id="duo-eye-title">Eye tracking</h2><div role="group" aria-labelledby="duo-eye-title"><button type="button" data-duo-eye="camera" aria-pressed="false">Camera</button><button type="button" data-duo-eye="drag" aria-pressed="true">Drag or Mouse</button></div></section>
       <p id="duo-eye-note" class="note" role="status"></p>
       <section class="look-choice"><h2 id="duo-posture-title">Posture</h2><div role="group" aria-labelledby="duo-posture-title"><button type="button" data-duo-posture="auto" aria-pressed="true">Auto</button><button type="button" data-duo-posture="flat" aria-pressed="false">Flat</button><button type="button" data-duo-posture="folded" aria-pressed="false">Half-folded</button></div></section>
@@ -519,6 +523,10 @@
     <header><h2>iPhone Duo preview</h2><button id="duo-done" type="button">Done</button></header>
     <section class="look-choice"><h2 id="dp-posture">Posture</h2><div role="group" aria-labelledby="dp-posture"><button type="button" data-dp="flat" aria-pressed="false">Flat</button><button type="button" data-dp="folded" aria-pressed="true">Half-folded</button><button type="button" data-dp="closed" aria-pressed="false">Closed</button></div></section>
     <button id="dp-turn" type="button" class="recal" hidden>Turn sideways</button>
+    <label class="slide" for="dp-rise"><span>Up / down <output id="dp-rise-value" for="dp-rise">0%</output></span><input id="dp-rise" type="range" min="-40" max="40" value="0" /></label>
+    <label class="slide" for="dp-size"><span>Size <output id="dp-size-value" for="dp-size">100%</output></span><input id="dp-size" type="range" min="45" max="150" value="100" /></label>
+    <label class="slide" for="dp-trim"><span>Fold offset <output id="dp-trim-value" for="dp-trim">0%</output></span><input id="dp-trim" type="range" min="-12" max="12" value="0" /></label>
+    <div class="duo-placement"><button type="button" id="dp-above">Above fold</button><button type="button" id="dp-reset-frame">Reset placement</button></div>
     <label class="slide" for="dp-angle"><span>Fold angle <output id="dp-angle-value" for="dp-angle">105°</output></span><input id="dp-angle" type="range" min="45" max="180" step="1" value="105" /></label>
     <svg id="dp-side" viewBox="0 0 240 132" role="img" aria-label="Side view of the fold and the viewer"><path id="dp-sight"/><path id="dp-body"/><circle id="dp-hinge" r="3.5"/><circle id="dp-eye" r="5"/><text id="dp-label" x="8" y="16"></text></svg>
     <h2 id="dp-pad-title">Eye position</h2>

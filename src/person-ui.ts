@@ -401,7 +401,19 @@ export function initPerson(scene: BroskiScene): PersonDebug {
       if (same) cell.classList.add("on");
       sv.addEventListener("click", () => { const a = slots(); a[i] = P.encodePerson(cur); ls.set(K_SLOTS, JSON.stringify(a)); toast("Saved to look " + (i + 1)); renderSlots(); });
       ld.addEventListener("click", () => { const c = slots()[i]; const d = c ? P.decodePerson(c) : null; if (d) { apply(d, null, false); syncAll(); toast("Look " + (i + 1) + " loaded"); } });
-      cell.append(sv, ld); g.appendChild(cell);
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Copy link";
+      copy.disabled = !code;
+      copy.dataset.slot = String(i);
+      copy.dataset.op = "copy";
+      copy.setAttribute("aria-label", "Copy link for saved look " + (i + 1));
+      copy.addEventListener("click", () => {
+        const stored = slots()[i];
+        if (stored) void share(stored);
+        else renderSlots();
+      });
+      cell.append(sv, ld, copy); g.appendChild(cell);
     });
     slotsEl.appendChild(g);
   }
@@ -420,11 +432,11 @@ export function initPerson(scene: BroskiScene): PersonDebug {
     else if (act === "share") share();
     else if (act === "done") close();
   });
-  function link(): string { return location.origin + location.pathname + "?style=person#p=" + P.encodePerson(cur) + "&l=r"; }
-  async function share(): Promise<void> {
-    const url = link(); linkEl.value = url;
+  function link(code = P.encodePerson(cur)): string { return location.origin + location.pathname + "?style=person#p=" + code + "&l=r"; }
+  async function share(code?: string): Promise<void> {
+    const url = link(code);
     try { await navigator.clipboard.writeText(url); linkEl.hidden = true; toast("Link copied. It opens this exact person."); }
-    catch { linkEl.hidden = false; linkEl.focus(); linkEl.select(); toast("Copy the link below to share this person."); }
+    catch { linkEl.value = url; linkEl.hidden = false; linkEl.focus(); linkEl.select(); toast("Copy the link below to share this person."); }
   }
 
   // ----- open, close, framing -----

@@ -9,16 +9,18 @@ for (const file of ["silero_vad_v5.onnx", "vad.worklet.bundle.min.js", "ort-wasm
   copyFileSync("node_modules/" + pkg + "/dist/" + file, "public/vad/" + file);
 }
 
-const cloud = process.env.VITE_CONVEX_URL;
-const origin = cloud && /^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(cloud)
-  ? cloud.replace(/\.cloud\/?$/, ".site") : "https://secret-bass-765.convex.site";
+const SITE_ORIGIN = "https://mybot.wtf";
+const PROD_CLOUD = "https://secret-bass-765.convex.cloud";
+const cloud = process.env.VITE_CONVEX_URL?.replace(/\/$/, "");
+const origin = cloud && cloud !== PROD_CLOUD && /^https:\/\/[a-z0-9-]+\.convex\.cloud$/.test(cloud)
+  ? cloud.replace(/\.cloud$/, ".site") : SITE_ORIGIN;
 
 // The About modal (<!--ABOUT-->) carries the one list of credits and sources (<!--SOURCES-->).
 const sources = () => ({
   name: "inject-sources",
   transformIndexHtml: (html: string) => {
     const page = html.replace("<!--ABOUT-->", aboutHtml);
-    return page.replaceAll("https://secret-bass-765.convex.site", origin);
+    return page.replaceAll(SITE_ORIGIN, origin);
   },
 });
 

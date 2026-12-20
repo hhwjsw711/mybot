@@ -22,7 +22,17 @@ http.route({
 
 // POST /api/tts: Avatar's ElevenLabs voice. The key stays in the Convex env var ELEVENLABS_API_KEY and never reaches the browser.
 // Guards, in order: same-origin only, JSON only, text length, per-client rate limit, per-client and site-wide daily character caps.
-const ALLOWED_ORIGINS = [env.CONVEX_SITE_URL];
+const PRIMARY_ORIGIN = env.CONVEX_SITE_URL.replace(/\/$/, "");
+const EXTRA_ORIGINS = (env.ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((s) => s.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+const ALLOWED_ORIGINS = Array.from(new Set([
+  PRIMARY_ORIGIN,
+  ...(PRIMARY_ORIGIN === "https://secret-bass-765.convex.site" ? ["https://mybot.wtf"] : []),
+  ...(PRIMARY_ORIGIN === "https://mybot.wtf" ? ["https://secret-bass-765.convex.site"] : []),
+  ...EXTRA_ORIGINS,
+]));
 const DEFAULT_VOICE = "cgSgspJ2msm6clMCkdW9";   // Jessica: playful, bright, warm (ElevenLabs premade)
 const MODEL = "eleven_v4_turbo";                 // 1.24.0: Eleven v4 Turbo, the expressive real-time model (about 100 ms median)
 const FALLBACK_MODEL = "eleven_flash_v2_5";        // used when the v4 Turbo call errors (same price per character)

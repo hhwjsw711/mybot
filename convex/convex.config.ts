@@ -6,6 +6,7 @@ import staticHosting from "@convex-dev/static-hosting/convex.config";
 const app = defineApp({
   httpPrefix: "/api",
   env: {
+    ALLOWED_ORIGINS: v.optional(v.string()),
     WEB_SEARCH_DAILY_CENTS: v.optional(v.string()),
     TURN_KEY_ID: v.optional(v.string()),
     TURN_API_TOKEN: v.optional(v.string()),

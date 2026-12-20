@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- A blue smiling face now marks Avatar tabs and home screen shortcuts.
+
 - The guide has its own pages: /docs.html and six more under /docs/. See [docs pages](prds/docs-pages.md). Each one has a page menu, previous and next links and a Back link to the look you left. They work on phones.
 - A Layers page walks through Material breakdown with nine screenshots.
 - Copy look link and Copy embed code are in Edit → Settings → Share.

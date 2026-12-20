@@ -1,5 +1,7 @@
 # files.md
 
+- `public/favicon.svg` supplies the face for `public/favicon.ico` and `public/apple-touch-icon.png`.
+
 ## Call invites
 
 - `src/call.ts` switches between the host invite button and the compact copy icon in `index.html`. Both use the current Call or Duo link. Styles live in `src/studio.css`.

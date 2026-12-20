@@ -1,6 +1,6 @@
 // Run with Node 24. No network or account required.
 import assert from "node:assert/strict";
-import { answerWeb, dailyBudget, formatAnswer, GATEWAY, lookup, searchHits, webQuery, webReserve } from "../convex/search.ts";
+import { answerWeb, dailyBudget, formatAnswer, GATEWAY, lookup, searchHits, webQuery, routeSearch, WEB_RESERVE } from "../convex/search.ts";
 
 for (const text of ["Can you access the internet?", "Can you search the web?", "What did I tell you today?", "I had a really hard day.", "Look up", "How are you today?", "What is my current mood?", "How do you feel?", "What is a star?"]) {
   assert.equal(webQuery(text), null, text);
@@ -12,17 +12,32 @@ for (const text of ["Weather in Tokyo", "What's the latest news?", "What's the n
 for (const prefix of ["Search for", "Please look up", "Can you search online for", "Google", "Hey Avatar, check the web for"]) {
   assert.deepEqual(webQuery(prefix + " moons of Mars"), { kind: "lookup", query: "moons of Mars" });
 }
-assert.equal(dailyBudget(undefined), 100);
+assert.equal(dailyBudget(undefined), 1000);
+assert.equal(dailyBudget("100") / WEB_RESERVE, 1000);
 assert.equal(dailyBudget("4"), 40);
-const day = "2026-12-18";
-const initial = webReserve("lookup", day);
-const fallback = webReserve("current", day, day);
-assert.equal(initial, 1);
-assert.equal(fallback, 9);
-assert.equal(initial + fallback, dailyBudget("1"));
-assert.equal(webReserve("current", day), 10);
-assert.equal(webReserve("current", "2026-12-19", day), 10);
+const route = (...texts) => routeSearch(texts.map((text, i) => ({ role: i % 2 ? "assistant" : "user", text })), true);
+for (const q of ["Do you have access to the internet?", "Can you search the web?", "Are you connected to the internet right now?"]) {
+  assert.match(route(q).reply, /I can search/);
+  assert.match(routeSearch([{role:"user", text:q}], false).reply, /off/);
+}
+const rain = "Can you tell me if it will rain in San Francisco tomorrow?";
+assert.equal(route(rain).query, "San Francisco weather forecast tomorrow rain");
+const ask = route("What is the weather near me?").reply;
+assert.match(ask, /city/);
+assert.equal(route("Weather near me?", ask, "New York", "Result", "What about tomorrow?").query, "New York weather forecast tomorrow");
+assert.equal(route(rain, "Result", "How about London?").query, "London weather forecast tomorrow rain");
+assert.equal(route(rain, "Result", "Tell me a joke", "Ok", "Tomorrow?"), null);
+assert.equal(route("My secret is Paris", "Ok", "Will it rain tomorrow?").reply, ask);
+assert.equal(route("What is the weather in Tokyo?", "Result", "And tonight?").query, "Tokyo weather forecast tonight");
+assert.equal(route("How are you today?"), null);
+assert.equal(route("What did I tell you about the weather?"), null);
 for (const value of ["0", "-1", "1.5", "", "NaN", "5c", "999999"]) assert.equal(dailyBudget(value), 0);
+assert.equal(route("Search for weather in London").query, "London weather forecast today");
+assert.equal(route("San Francisco weather tomorrow").query, "San Francisco weather forecast tomorrow");
+assert.equal(route("What is the weather in my city?").reply, ask);
+assert.equal(route("Will it rain tomorrow?", ask, "Seattle").query, "Seattle weather forecast tomorrow rain");
+assert.equal(route("What is rain?"), null);
+assert.equal(route("Weather near me?", ask, "Tell me a joke"), null);
 const mars = { title: "Mars", url: "https://science.nasa.gov/mars/", description: "  Has two  moons. " };
 const other = { title: "Planets", url: "https://www.esa.int/", description: "A planet." };
 for (const url of ["javascript:alert(1)", "data:text/html,a", "http://news.org", "https://user@example.org", "https://x.local", "https://127.0.0.1", "https://[::1]", "https://news.org:8443/"]) {
@@ -58,14 +73,66 @@ try {
   };
   const result = await lookup("Mars", signal);
   assert.equal((await answerWeb("test", "Mars", result, signal)).sources[0].url, mars.url);
-  assert.equal((await answerWeb("test", "Mars", null, signal)).sources[0].url, other.url);
+  assert.equal(await answerWeb("test", "Mars", [], signal), null);
   assert.equal(requests[1].provider.max_price.request, 0);
-  assert.equal(requests[2].provider.max_price.request, 0.005);
-  assert.equal(requests[2].web_search_options.search_context_size, "low");
-  assert.equal(await answerWeb("test", "x".repeat(2501), null, signal), null);
-  assert.equal(requests.length, 3);
+  assert.equal(requests[1].model, "google/gemini-2.5-flash-lite");
+  assert.equal(requests[1].web_search_options, undefined);
+  assert.equal(await answerWeb("test", "x".repeat(6501), result, signal), null);
+  assert.equal(requests.length, 2);
   globalThis.fetch = async () => new Response("", { status: 429 });
   assert.deepEqual(await lookup("Mars", signal), []);
-  assert.equal(await answerWeb("test", "Mars", null, signal), null);
+  assert.equal(await answerWeb("test", "Mars", result, signal), null);
 } finally { globalThis.fetch = realFetch; }
 console.log("Search routing, caps, source validation, speech cleanup and provider requests passed.");
+
+// Exercise the registered HTTP route with provider traffic captured in memory.
+const { build } = await import("esbuild");
+const origin = "https://avatar-test.convex.site";
+process.env.CONVEX_SITE_URL = origin;
+process.env.WEB_SEARCH_DAILY_CENTS = "100";
+const bundle = await build({ entryPoints: ["convex/http.ts"], bundle: true, platform: "node", format: "esm", write: false });
+const router = (await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"))).default;
+const chat = router.lookup("/api/chat", "POST")[0]._handler;
+const calls = [];
+let budget = true;
+let available = true;
+const ctx = { runMutation: async (_, args) => "client" in args ? { ok: true } : budget };
+async function askChat(...texts) {
+  const messages = texts.map((text, i) => ({ role: i % 2 ? "assistant" : "user", text }));
+  const response = await chat(ctx, new Request(origin + "/api/chat", {
+    method: "POST", headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ messages, userFace: "private" }),
+  }));
+  assert.equal(response.status, 200);
+  return response.json();
+}
+globalThis.Convex = { asyncSyscall: async () => JSON.stringify("") };
+globalThis.fetch = async (url, options) => {
+  calls.push([url, JSON.parse(options.body)]);
+  if (!available) return new Response("", { status: 429 });
+  return url === GATEWAY
+    ? Response.json({ choices: [{ message: { content: "Rain tomorrow.[1]" } }] })
+    : Response.json({ data: { web: [{ title: "Forecast", url: "https://weather.gov/", description: "Rain tomorrow" }] } });
+};
+try {
+  assert.match((await askChat("Can you access the internet?")).reply, /I can search/);
+  const clarification = await askChat("Will it rain tomorrow?");
+  assert.equal(clarification.reply, ask);
+  assert.equal(calls.length, 0);
+  const result = await askChat("Will it rain tomorrow?", clarification.reply, "Seattle");
+  assert.equal(result.sources[0].url, "https://weather.gov/");
+  assert.equal(result.model, "google/gemini-2.5-flash-lite");
+  assert.deepEqual(calls.map(([url]) => url), ["https://api.firecrawl.dev/v2/search", GATEWAY]);
+  assert.equal(calls[0][1].query, "Seattle weather forecast tomorrow rain");
+  assert.ok(!JSON.stringify(calls).includes("private"));
+  available = false;
+  assert.deepEqual((await askChat(rain)).sources, []);
+  assert.equal(calls.length, 3);
+  budget = false;
+  assert.match((await askChat(rain)).reply, /budget/);
+  assert.equal(calls.length, 3);
+} finally {
+  globalThis.fetch = realFetch;
+  delete globalThis.Convex;
+}
+console.log("Chat HTTP route passed for access, city clarification, citations, outage and budget.");

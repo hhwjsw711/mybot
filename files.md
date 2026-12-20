@@ -21,6 +21,7 @@
 - [Cry](prds/cry.md) covers the shared mood in `src/engine.ts` and People eye and cheek reflections in `src/person-real-shaders.ts`.
 
 - `index.html` defines the Edit controls and dock. `studio.ts` manages the phone sheet, dock and stage framing. `studio.css` and `portrait-light.css` style the inspector and lighting controls.
+- `src/person-ui.ts` builds both Portraits lists using the original thumbnail positions.
 - `inspector.ts` keeps the selected item visible in the compact mood and portrait lists in `main.ts` and `person-ui.ts`.
 - `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `about.ts` keeps desktop links and the phone section menu in sync with the article. `public/styles/` holds the style previews shown in Edit and About.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.

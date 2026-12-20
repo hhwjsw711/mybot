@@ -109,7 +109,9 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   const looks = Object.entries(P.portraits);
   const sheets = Math.ceil(looks.length / 4);
   gallery.style.setProperty("--portrait-rows", String(sheets));
-  const buttons = looks.map(([name, changes], i) => {
+  // Keep the original sheet indices when omitting examples from both pickers.
+  const buttons = looks.flatMap(([name, changes], i) => {
+    if (name === "Inez" || name === "Cora") return [];
     const preset = P.clampPerson({ ...P.defaultPerson(), ...changes });
     const button = document.createElement("button");
     button.type = "button";
@@ -135,7 +137,7 @@ export function initPerson(scene: BroskiScene): PersonDebug {
   });
   // Both pickers share a preset, an undo point and the sprite coordinates.
   const library = document.getElementById("portrait-grid")!;
-  const featured = ["Mina", "Darius", "Inez", "Vera", "Sam"];
+  const featured = ["Mina", "Darius", "Zuri", "Vera", "Sam"];
   const rank = (name: string) => featured.includes(name) ? featured.indexOf(name) : featured.length;
   const tiles = [...buttons].sort((a,b) => rank(a.name) - rank(b.name)).map(item => item.tile);
   library.style.setProperty("--portrait-rows", String(sheets));

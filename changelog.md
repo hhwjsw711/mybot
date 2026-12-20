@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- Removed Inez and Cora from both Portraits lists. Zuri takes Inez’s spot in the first five.
+
 ### Fixed
 
 - Stopped replies stay silent during audio decoding. New turns cancel pending chat and voice requests. Device speech skips the animation delay.

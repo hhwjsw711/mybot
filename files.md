@@ -14,7 +14,7 @@
 
 ## Mei
 
-- [Mei](prds/people-mei.md) covers the starting look in `src/person-params.ts` and the Blunt fringe guides in `src/person-hair.ts`.
+- [Mei](prds/people-mei.md) covers the starting look in `src/person-params.ts` and the Blunt fringe and Sleek fringe guides in `src/person-hair.ts`.
 
 ## Voice interruptions
 

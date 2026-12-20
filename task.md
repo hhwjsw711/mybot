@@ -7,6 +7,7 @@
 ## Completed
 - [x] 2026-12-20 08:14 UTC Built [guest memory](prds/avatar-memory.md), profiles, optional Supermemory and [Agent Rooms](prds/agent-rooms.md). Checked isolation, three MCP exchanges and human interruption locally. Gemini recalled a saved fact on development and stopped using it when paused.
 - [x] 2026-12-20 08:07 UTC Added [Sila](prds/sila.md) to Look and kept Alloy in Edit.
+- [x] 2026-12-20 Added Sleek fringe as People cut 20 and moved [Mei](prds/people-mei.md) to it.
 - [x] 2026-12-20 07:50 UTC Added [Mei](prds/people-mei.md) as the starting People portrait and built Blunt fringe.
 - [x] 2026-12-20 07:34 UTC Fixed [late voice playback](prds/voice-interruptions.md) and measured device speech dispatch in Chrome.
 - [x] 2026-12-20 07:31 UTC Removed Inez and Cora from both People pickers and featured Zuri.

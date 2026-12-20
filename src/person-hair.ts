@@ -3,7 +3,7 @@
 type Point = number[];
 export type HairCard = (points: Point[], sides: Point[], widths: number[], seed: number, layer: number) => void;
 type PortraitCut = "cascade" | "pixie" | "tucked" | "lowpony";
-type Cut = "bob" | "blunt" | "fringe" | "long" | "waves" | "shag" | "swept" | PortraitCut;
+type Cut = "bob" | "blunt" | "sleek" | "fringe" | "long" | "waves" | "shag" | "swept" | PortraitCut;
 const { sin, cos, PI } = Math;
 function ease(a: number, b: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -64,36 +64,39 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
   const shag = cut === "shag", swept = cut === "swept";
   const portrait = cut === "cascade" || cut === "pixie" || cut === "tucked" || cut === "lowpony";
   const bob = cut === "bob" || shag || swept, wave = cut === "waves" || swept;
+  // Sleek hair hangs under its own weight. Scale the combing rather than
+  // skip it, so every cut still draws the same random sequence.
+  const sleek = cut === "sleek", calm = sleek ? .22 : 1;
   // Neighbours share a bend, then separate slightly along the length.
   function ribbon(path: Point[], width: number, layer: number, angle: number, phase: number, pair: number, fringe = false, exposed = false) {
     if (cut === "bob") {
       shapeBob(path, layer, angle, phase, pair, fringe);
       if (fringe) width *= layer > .6 ? .76 : 1.03;
     }
-    const bangs = layer === 1.43 || (cut === "blunt" && fringe && layer === 0); // Separate from the short translucent hairline fibres.
+    const bangs = layer === 1.43 || ((cut === "blunt" || sleek) && fringe && layer === 0); // Separate from the short translucent hairline fibres.
     const drift = random()*2*PI, wisp = width < 2;
     const steps = exposed ? 6 : wave && !fringe ? 4 : 3;
     const points = spline(path, steps, .36*sin(drift));
     const sides: Point[] = [], widths: number[] = [];
-    const lateral = (portrait ? 1.1 : swept ? 13.2 : wave ? 11.8 : shag ? 7 : bob ? 3.5 : 6.3)*(1+0.32*sin(phase*2));
+    const lateral = calm*(portrait ? 1.1 : swept ? 13.2 : wave ? 11.8 : shag ? 7 : bob ? 3.5 : 6.3)*(1+0.32*sin(phase*2));
     // Two neighbouring ribbons share a smaller turn within the lock.
     // Keep their roots still and let the individual tips separate.
     const twist = phase*1.93 + pair*2.4;
-    const spread = bangs ? .35 : (portrait ? 1.4 : fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
+    const spread = bangs ? (sleek ? .15 : .35) : calm*(portrait ? 1.4 : fringe ? 1.7 : bob ? 3.5 : 4.8) * layer;
     for (let k = 0; k < points.length; k++) {
       const p = points[k], t = k / (points.length - 1);
       const fall = swept ? ease(.34, .65, t) : ease(0.17, 0.61, t);
       const turn = (swept ? 13.6 : wave ? 19.7 : 9)*t + phase + 1.35*sin(phase)*t;
       const curl = fringe ? 0 : fall*lateral*(sin(turn)+0.11*sin(turn*2+phase));
       const arc = spread*fall*(.42+.58*t);
-      const flick = (1.9+.86*layer)*sin(t*13+drift)*ease(.72,1,t);
-      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (bangs ? 1.25 : wisp ? 5 : shag ? 3.2 : fringe ? 0.68 : 1.8)
+      const flick = calm*(1.9+.86*layer)*sin(t*13+drift)*ease(.72,1,t);
+      const bend = arc*sin(10*t+twist) + sin(8*t + drift) * t * (bangs ? (sleek ? .4 : 1.25) : wisp ? 5*calm : shag ? 3.2 : fringe ? 0.68 : sleek ? .6 : 1.8)
         + (fringe ? 0 : flick);
-      const depth = fringe ? 0 : fall*(portrait ? .75 : wave ? 6 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
+      const depth = fringe ? 0 : fall*(portrait ? .75 : wave ? 6 : sleek ? .7 : 2.9)*cos(turn+0.5) + .65*arc*cos(10*t+twist);
       p[0] = (p[0] + (curl + bend)*cos(angle) + depth*sin(angle)) * sx;
       p[1] *= sy;
       p[2] = (p[2] - (curl + bend)*sin(angle) + depth*cos(angle)) * sz;
-      const taper = ease(bangs && cut === "blunt" ? .91 : bangs ? .58 : fringe ? .39 : (bob ? .71 : .76)-.07*layer+.04*sin(drift),1,t);
+      const taper = ease(bangs && sleek ? .96 : bangs && cut === "blunt" ? .91 : bangs ? .58 : fringe ? .39 : (bob ? .71 : .76)-.07*layer+.04*sin(drift),1,t);
       widths.push(width * .001 * (.61 + .39 * ease(0,.27,t)) * (1 - taper*(fringe || layer > .6 ? .94 : .73)));
     }
     // On the tucked side of the long fringe, part the locks by their
@@ -171,9 +174,26 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
 
   // The roots meet along a slightly irregular part. Sweep the wisps in
   // small bunches, with uneven gaps and longer sides outside the eyes.
-  const parted = cut === "fringe" || cut === "blunt";
+  const parted = cut === "fringe" || cut === "blunt" || sleek;
   const partX = (z: number) => -6 + .035*z + .82*sin(z*.12);
-  if (cut === "blunt") {
+  if (sleek) {
+    // One heavy, flat fringe cut at the lashes. The last few groups at
+    // each temple step down to the cheekbone and square off the corner.
+    for (let g = -30; g <= 30; g++) {
+      const f = g / 30, corner = ease(.8, .88, Math.abs(f));
+      const tip = 26 + .8*sin(g*1.9) + 1.2*jitter() - 24*corner;
+      for (let i = 0; i < 7; i++) {
+        const x = 60*f + 2.4*jitter(), z = 110 - 23*f*f + 2*jitter();
+        const lift = 2*jitter();
+        ribbon([
+          [x*.16,150+lift,22], [x*.36,144+lift,62],
+          [x*.66,123+lift,z-14], [x*.88,98,z-1],
+          [x*.97,71,z+3], [x,46-10*corner,z+3.5],
+          [x,tip+1.5*jitter(),z+2-3*corner],
+        ], i < 4 ? 5.6 : .6, i < 4 ? 0 : 1.43, f*.6, g, i, true);
+      }
+    }
+  } else if (cut === "blunt") {
     // Overlap the roots across the part. Small groups share a cut line
     // just above the brows, with longer pieces beside the temples.
     for (let g = -24; g <= 24; g++) {
@@ -248,8 +268,8 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
         const center = base + (PI + 0.067 - base)*mid;
         const phase = (swept ? 3.1 : 4.8)*center*sign + (swept ? .38 : .7)*layer + (layer === 0 ? 0.3 : 1.75)*jitter();
         const crest = sin(phase*2.1);
-        const arch = (swept ? [0,4,7,9] : [0, 5.8, 10.1, 11.6])[layer] + 1.9*crest + jitter()*2.8;
-        const cutOffset = (bob ? 7 : 29)*jitter() + (bob ? 3.8 : 12)*sin(phase*1.7);
+        const arch = (swept ? [0,4,7,9] : sleek ? [0,3.6,6,7] : [0, 5.8, 10.1, 11.6])[layer] + (sleek ? .6 : 1.9)*crest + jitter()*(sleek ? 1.2 : 2.8);
+        const cutOffset = (bob ? 7 : sleek ? 9 : 29)*jitter() + (bob ? 3.8 : sleek ? 4 : 12)*sin(phase*1.7);
         for (let i = 0; i < pieces; i++) {
           const f = ((i+random())/pieces-0.5);
           const a = center + (PI-base)*f/groups;
@@ -305,15 +325,15 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
             const fore = center < 1.43 + .084*sin(phase*2.4)+.024*f;
             const h = (wave ? -257 : -278) + cutOffset + 17*jitter() + 4*layer + (fore ? 34*ease(1.21,0.66,center) : 25*sin(center));
             const endZ = fore ? 57 + lift + 14*v : -110 - lift + 18*x*x;
-            const out = x*(88+lift), flick = sign*(5+(parted ? 5 : 9)*crest);
+            const out = x*(88+lift), flick = sign*calm*(5+(parted ? 5 : 9)*crest);
             // Keep a finer, more even fan across the chest, with the
             // outer tips drifting back into the body of the haircut.
             const fan = parted ? .32*ease(.68,1.48,angle)+.68*(a-.68)/.8 : ease(.68,1.48,angle);
             const chest = fore ? sign*(44 + 66*fan + lift) : out*1.08;
             const drape = sideFall*(.34+.18*sin(phase*3.1)+.09*f);
             const neckZ = endZ*.61+back*25;
-            const curve = sign*(6*sin(phase*1.4)+4*sin(phase+f));
-            const turn = 12*crest+8*sin(phase*1.4)+7*f;
+            const curve = sign*calm*(6*sin(phase*1.4)+4*sin(phase+f));
+            const turn = calm*(12*crest+8*sin(phase*1.4)+7*f);
             path.push([out+curve*.31,-38+turn,back*(106+lift)+.22*(endZ-back*108)*(1-.52*sideFall)],
               [out*(1.04+.08*drape)+curve, -87+turn, neckZ+(back*110-neckZ)*drape],
               [(out+chest)*.514+flick*.63, -144+turn, endZ+4*crest],
@@ -374,7 +394,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
           // keeping shorter sections free to hang in front of the cheek.
           const rootZ = 51-28*f+3*jitter();
           const rootX = partX(rootZ)+sign*(.6+1.7*f)+1.7*jitter();
-          const tuck = sign > 0 ? 6 : 0;
+          const tuck = sign > 0 && !sleek ? 6 : 0;
           const loose = (1-ease(.015,.24,mid))*(wisp ? 1.45 : 1);
           const bow = (2+2*sin(phase*1.53))*(inner ? .45 : 1);
           const veil = ease(.17,.87,f)*(inner ? 5 : wisp ? 17 : 13);
@@ -445,7 +465,7 @@ export function looseHair(cut: Cut, skull: Float32Array, random: () => number, e
     }
     // Fine hairs slip free of the tuck and follow the skin in front of
     // the upper ear. Keep these short enough to stay clear of the mouth.
-    for (let i=0;i<6;i++) {
+    for (let i=0;i<6 && !sleek;i++) {
       const f = i/5, phase = 2.4*i;
       ribbon([[55,86,69],[65,68,58],[69,52,49],[73+2*f,40,41-6*f],
         [74+2*f,29-6*f,36-10*f],[74,12+9*f+5*sin(phase),31-9*f]],

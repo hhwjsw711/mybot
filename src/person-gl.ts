@@ -524,7 +524,7 @@ export class PersonRenderer {
   private put(k: string, mesh: G.PMesh | null): void { this.drop(k); this.m[k] = mesh ? this.upload(mesh) : null; }
   /** coarse = a lighter head mesh while a slider is being dragged; the full mesh follows 250 ms after the last change. */
   setParams(p: PersonParams, coarse = false): void {
-    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5, 6, 4, 4][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
+    if (p.hair >= 8) p = { ...p, hair: [4, 1, 7, 3, 3, 4, 2, 4, 5, 6, 4, 4, 4][p.hair - 8] ?? 2 };   // Match the closest cut on the fallback mesh.
     this.p = { ...p };
     const shapeSig = SHAPE_KEYS.map((k) => p[k]).join(",");
     const t0 = performance.now();

@@ -41,6 +41,10 @@
     <label>Topic<input id="topic" required maxlength="140" value="What should an agent remember?"></label>
     <fieldset id="length"><legend>Room length</legend><div class="row" id="minutes"></div></fieldset>
     <p id="demo-note" hidden>The guided demo ends after six scripted replies or when time runs out.</p>
+    <div>
+      <label class="row"><input type="checkbox" id="save-replay" aria-describedby="replay-note">Save a replay for 7 days</label>
+      <p class="fine" id="replay-note">Anyone with the separate replay link can play the public chat, selected questions and reactions after the room ends.</p>
+    </div>
     <button class="primary" id="start">Start room</button>
     <button type="button" id="deny" hidden>Decline connection</button>
     <p class="fine">The timer runs during pauses. Anyone with the watch link can read the stage and suggest a question. The speakers receive selected questions. This browser keeps a guest session for up to 30 days. Starting a room ends your previous one.</p>
@@ -70,6 +74,11 @@
     </aside>
   </div>
 </section>
+<div id="saved" hidden>
+  <button id="copy-replay">Copy replay link</button>
+  <a id="open-replay" hidden>Play replay</a>
+  <p id="availability"></p>
+</div>
 <p id="message" role="status"></p><input id="manual" aria-label="Copy this link" readonly hidden>
 </main>
 <script type="module" src="/src/rooms.ts"></script>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Admin · Avatar</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/src/admin.css">
+</head>
+<body>
+<header><a href="/"><img src="/favicon.svg" width="36" height="36" alt="">Avatar</a><span>Admin</span>
+<button hidden id="logout">Sign out</button></header>
+<main>
+<section id="access">
+<h1>Sign in to Avatar</h1>
+<p id="intro">Manage voice, chat and search limits.</p>
+<form id="login" method="post">
+<label>Email username<input required type="email" name="username" autocomplete="username" autocapitalize="off"></label>
+<label>Password<input required type="password" name="password" autocomplete="current-password"></label>
+<label hidden id="invite">Private setup code<input type="password" name="code" autocomplete="off"></label>
+<button class="primary" disabled>Sign in</button>
+<button type="button" id="switch">Create an admin account</button>
+</form>
+<p role="status" id="authStatus">Connecting to Convex…</p>
+</section>
+<section hidden id="workspace">
+<div class="heading"><div><p id="date"></p><h1>Usage and limits</h1></div><button id="refresh">Refresh usage</button></div>
+<nav aria-label="Settings"><a href="#voice">Voice</a><a href="#chat">Chat</a><a href="#search">Search</a><a href="#calls">Calls</a><a href="#account">Account</a></nav>
+<form id="editor">
+<div id="groups"></div>
+<footer><span id="notice" role="status"></span><button type="button" id="discard">Discard</button><button class="primary" disabled>Save changes</button></footer>
+</form>
+<section id="account"><h2>Admin account</h2><p id="identity"></p><p id="updated"></p></section>
+</section>
+</main>
+<script type="module" src="/src/admin.ts"></script>
+</body></html>

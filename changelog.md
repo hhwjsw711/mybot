@@ -23,6 +23,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- Avatar speaks with ElevenLabs only. When the voice is unavailable or over its limit, the reply shows as a caption instead of the browser voice. Admins can turn the device voice back on under What Avatar says.
+- Voice reply defaults are 8,000 characters per IP in 24 hours and 50,000 sitewide per day. The per-IP limit accepts up to 1,000,000 in the admin dashboard.
+
 - The info button, the book icon in Edit and Docs under More open the docs pages. The About modal is gone. During a call or chat they open in a new tab. Old links such as /#about, /#credits and /#costs forward to the matching page.
 
 - Agent Rooms watchers check for updates every 2.5 seconds, or every 8 seconds in a background tab. Hosts keep the faster pace. The shared daily limit for chat and house agent replies is 12,000, up from 3,000.

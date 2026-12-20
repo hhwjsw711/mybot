@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { cue } from "./roomCue";
 
 export const face = v.union(v.literal("auto"), v.literal("feelings"), v.literal("alloy"), v.literal("person"),
   v.literal("visor"), v.literal("broski"), v.literal("clay"), v.literal("lumi"), v.literal("visi"), v.literal("sila"));
@@ -11,18 +12,32 @@ export const personal = {
 
 const speaker = v.union(v.literal("mina"), v.literal("guest"));
 export const stage = {
-  id: v.string(), topic: v.string(), name: v.string(), face,
+  replayId: v.optional(v.string()), id: v.string(), topic: v.string(), name: v.string(), face,
   mode: v.union(v.literal("house"), v.literal("external"), v.literal("demo")),
   expires: v.number(), turn: v.number(), speaker, paused: v.boolean(), audience: v.number(),
-  lines: v.array(v.object({ by: v.union(speaker, v.literal("human")), text: v.string(), audience: v.boolean() })),
+  lines: v.array(v.object({ by: v.union(speaker, v.literal("human")), text: v.string(), cue, audience: v.boolean() })),
   questions: v.array(v.string()),
 };
 
 // 1.19.0: usage counters for POST /api/tts (the ElevenLabs voice). Only counts and timestamps, never text or audio.
+export const limitValues = v.object({
+  inputRate: v.number(), inputClient: v.number(), inputSite: v.number(),
+  outputRate: v.number(), outputClient: v.number(), outputSite: v.number(),
+  chatRate: v.number(), chatClient: v.number(), chatSite: v.number(),
+  searchCents: v.number(), credits: v.number(), callRate: v.number(), callHours: v.number(),
+  deviceVoice: v.optional(v.number()),   // optional: rows saved before this setting existed still validate
+});
 export default defineSchema({
+  users: defineTable({}),
+  adminInvites: defineTable({
+    username: v.string(), hash: v.string(), expiresAt: v.number(), registering: v.optional(v.boolean()),
+  }).index("by_username", ["username"]).index("by_registering", ["registering"]),
+  adminSettings: defineTable({ limits: limitValues, revision: v.number(), changedAt: v.number(), changedBy: v.string() }),
+  replays: defineTable({ id: v.string(), topic: stage.topic, name: stage.name, face, lines: stage.lines, expires: v.number() })
+    .index("by_link", ["id"]).index("by_expires", ["expires"]),
   stages: defineTable({ ...stage, host: v.id("guests"), seat: v.optional(v.string()), connection: v.optional(v.string()),
     lock: v.number(), nextAt: v.number(), lastQuestion: v.number(), actions: v.number() })
-    .index("by_watch", ["id"]).index("by_host", ["host"]).index("by_seat", ["seat"]).index("by_expires", ["expires"]),
+    .index("by_replay", ["replayId"]).index("by_watch", ["id"]).index("by_host", ["host"]).index("by_seat", ["seat"]).index("by_expires", ["expires"]),
   // One bounded collection per guest keeps permission checks and erasure atomic.
   guests: defineTable({ ...personal, lastRoom: v.optional(v.number()), space: v.optional(v.string()), key: v.string(), created: v.number(), source: v.string(),
     window: v.number(), writes: v.number() })
@@ -35,7 +50,7 @@ export default defineSchema({
   ttsDaily: defineTable({ day: v.string(), chars: v.number(), calls: v.number() }).index("by_day", ["day"]),
   // 1.25.6: counters for POST /api/chat (Convex AI Gateway). Counts and timestamps only, never text.
   chatHits: defineTable({ client: v.string(), ts: v.number() }).index("by_client_ts", ["client", "ts"]).index("by_ts", ["ts"]),
-  chatDaily: defineTable({ day: v.string(), calls: v.number(), webMilliUsd: v.optional(v.number()) }).index("by_day", ["day"]),
+  chatDaily: defineTable({ day: v.string(), calls: v.number(), webMilliUsd: v.optional(v.number()), fireCredits: v.optional(v.number()) }).index("by_day", ["day"]),
   // 1.27.0: ephemeral WebRTC call rooms (signaling + look snapshots only; audio and live face pose travel peer-to-peer).
   callRooms: defineTable({
     roomId: v.string(),

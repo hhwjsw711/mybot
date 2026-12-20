@@ -124,11 +124,11 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
           }
         }
         if (dead) return;
-        voice.noteDevice(); setAudioSession("playback");
+        if (voice.fallback) voice.noteDevice(); setAudioSession("playback");
         const est = 0.6 + text.split(/\s+/).length * 0.33;
         dev = { t: 0, est, pulse: 0, active: true };
         onStart();
-        if (synth) {
+        if (synth && voice.fallback) {
           try {
             synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = navigator.language || "en-US"; u.rate = 1.04; u.pitch = 1.15;
             u.onend = () => { if (!dead) finish(); };

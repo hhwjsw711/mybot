@@ -26,11 +26,19 @@ const site = loadEnv("development", process.cwd()).VITE_CONVEX_SITE_URL;
 
 export default defineConfig({
   base: "./",
-  plugins: [sources(), aboutDocs(origin)],
+  plugins: [{
+    name: "admin-path",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url?.split("?")[0] === "/admin") req.url = "/admin.html";
+        next();
+      });
+    },
+  }, sources(), aboutDocs(origin)],
   build: {
     outDir: "dist",
     target: "es2020",
-    rollupOptions: { input: ["index.html", "embed.html", "agents.html"] },
+    rollupOptions: { input: ["index.html", "embed.html", "agents.html", "admin.html"] },
   },
   server: {
     proxy: site ? {

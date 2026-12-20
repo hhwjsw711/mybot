@@ -32,6 +32,7 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly ALLOWED_ORIGINS: string | undefined;
   readonly AVATAR_ORIGIN: string | undefined;
+  readonly FIRECRAWL_API_KEY: string | undefined;
   readonly SUPERMEMORY_API_KEY: string | undefined;
   readonly TURN_API_TOKEN: string | undefined;
   readonly TURN_KEY_ID: string | undefined;

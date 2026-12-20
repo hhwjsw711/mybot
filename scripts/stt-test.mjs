@@ -7,7 +7,7 @@ const origin = "https://avatar-test.convex.site";
 process.env.CONVEX_SITE_URL = origin;
 const result = await build({ entryPoints:["convex/http.ts"], bundle:true, platform:"node", format:"esm", write:false });
 const router = (await import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"))).default;
-const handler = router.lookup("/stt","POST")[0]._handler;
+const handler = router.lookup("/api/stt","POST")[0]._handler;
 const clip = wav(new Float32Array(16000));
 let slot = {ok:true}, provider = 200, calls = 0, checks = 0, reservations = [];
 const ctx = { async runMutation(_, args) { reservations.push(args); return slot; } };

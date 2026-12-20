@@ -1,5 +1,6 @@
 // 1.25.0 Person (Wayne, pt53u): the avatar's parameter record. Mii-style: a short list of small integers, easy to save (3 slots in
 // localStorage) and to share (base64url in the URL hash). Order and ranges are fixed: append new keys at the end, never reorder.
+export const currentPersonKey = "broski-person";
 export const P_DEFS = [
   ["skin", 11, 4], ["under", 100, 55], ["blush", 100, 35], ["freckles", 100, 0],
   ["head", 100, 50], ["width", 100, 50], ["length", 100, 50], ["jaw", 100, 45], ["chin", 100, 50], ["cheeks", 100, 55], ["ears", 100, 50], ["stylize", 100, 60],

@@ -68,9 +68,9 @@ export function formatAnswer(raw: string, citations: unknown[], model: string): 
   return { reply: cleaned, sources, model };
 }
 
-export async function lookup(query: string, signal: AbortSignal): Promise<Hit[]> {
+export async function lookup(query: string, signal: AbortSignal, apiKey?: string): Promise<Hit[]> {
   const response = await fetch("https://api.firecrawl.dev/v2/search", {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    method: "POST", headers: { "Content-Type": "application/json", ...(apiKey ? { Authorization: "Bearer " + apiKey } : {}) }, redirect: "error", signal,
     body: JSON.stringify({ query, limit: 5, sources: ["web"], timeout: 3500 }),
   });
   if (!response.ok) return [];

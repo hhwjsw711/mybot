@@ -12,7 +12,7 @@ import { getServiceToken } from "convex/server";
 import { LIMITS } from "./tts";
 import { CHAT_LIMITS } from "./chat";
 import { CALL_LIMITS } from "./calls";
-import { answerWeb, dailyBudget, GATEWAY, lookup, routeSearch } from "./search";
+import { answerWeb, GATEWAY, lookup, routeSearch } from "./search";
 
 const http = httpRouter();
 
@@ -150,6 +150,13 @@ http.route({
   }),
 });
 
+// GET /api/voice: the one voice setting the browser needs before a reply fails. Public and not secret.
+http.route({
+  path: "/api/voice",
+  method: "GET",
+  handler: httpAction(async (ctx) => json(200, { device: await ctx.runQuery(internal.tts.deviceVoice, {}) })),
+});
+
 // POST /api/chat (1.25.6): Avatar's replies from the Convex AI Gateway (a cheap Gemini model). No provider key: the action asks Convex for a short-lived token
 // with getServiceToken("ai-gateway"). Same guards as /api/tts: same-origin only, JSON only, length caps, per-client rate limit, per-client and site-wide daily caps.
 // The body is { messages: [{ role: "user" | "assistant", text }] } (the last few turns). The answer is { reply, feeling, gesture }; the browser falls back to its own responder on any error.
@@ -200,7 +207,7 @@ http.route({
     if (!slot.ok) return json(429, { error: slot.reason, retryAfter: slot.retryAfter }, { "retry-after": String(slot.retryAfter) });
     const give = async (): Promise<void> => { await ctx.runMutation(internal.chat.refund, { hitId: slot.hitId, day: slot.day }); };
     const t0 = Date.now();
-    const search = routeSearch(turns, dailyBudget(env.WEB_SEARCH_DAILY_CENTS) > 0);
+    const search = routeSearch(turns, slot.searchEnabled);
     if (search && "reply" in search) return json(200, { reply: search.reply, feeling: "curious", gesture: "tilt", sources: [] });
     let token = "";
     try { token = await getServiceToken("ai-gateway"); }
@@ -210,12 +217,12 @@ http.route({
     try {
       if (search) {
         const unavailable = (reply: string) => json(200, { reply, feeling: "unsure", gesture: "tilt", sources: [] });
-        const exhausted = () => unavailable(dailyBudget(env.WEB_SEARCH_DAILY_CENTS)
+        const exhausted = () => unavailable(slot.searchEnabled
           ? "Today's web search budget is used up. We can still chat, and search resets at midnight UTC."
           : "Web search is off right now. We can still chat.");
         try {
           if (!await ctx.runMutation(internal.chat.reserveWeb, {})) return exhausted();
-          const hits = await lookup(search.query, ctl.signal);
+          const hits = await lookup(search.query, ctl.signal, env.FIRECRAWL_API_KEY);
           if (!hits.length) return unavailable("I couldn't find usable web results. Try a different search or try again later.");
           const answer = await answerWeb(token, search.query, hits, ctl.signal);
           if (answer) return json(200, { ...answer, feeling: "curious", gesture: "nod", ms: Date.now() - t0 });
@@ -396,6 +403,22 @@ http.route({
     const res = await ctx.runQuery(internal.calls.pollRoom, { roomId, peerId, secret, now: Date.now(), afterIce });
     if (!res.ok) return json(res.error === "unauthorized" ? 403 : 404, { error: res.error });
     return json(200, res);
+  }),
+});
+
+// Serve the isolated admin entry at a stable URL without booting WebGL.
+http.route({
+  path: "/admin", method: "GET",
+  handler: httpAction(async ctx => {
+    const asset = await ctx.runQuery(components.staticHosting.lib.resolveAssetForHttp, { path: "/admin.html", spaFallback: false });
+    const id = asset?.appStorageId;
+    const upstream = asset?.storageUrl ? await fetch(asset.storageUrl) : null;
+    const page = id ? await ctx.storage.get(id as import("./_generated/dataModel").Id<"_storage">)
+      : upstream?.ok ? upstream.body : null;
+    if (!page) return new Response("Admin is unavailable.", { status: 503 });
+    return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+      "content-security-policy": "default-src 'self'; connect-src 'self' https://*.convex.cloud wss://*.convex.cloud; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "x-robots-tag": "noindex" } });
   }),
 });
 

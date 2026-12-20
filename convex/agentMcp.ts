@@ -1,5 +1,6 @@
 import { McpServer, tool } from "@convex-dev/mcp";
 import { v } from "convex/values";
+import { cue } from "./roomCue";
 import { components, internal } from "./_generated/api";
 import { env } from "./_generated/server";
 import type { Extensions } from "./extensions";
@@ -26,8 +27,8 @@ export const mcp: NonNullable<Extensions["mcp"]> = {
           handler: async (ctx, _args, user) => ctx.runQuery(internal.rooms.readSeat, { ...access(user), now: Date.now() }),
         }),
         submit_reply: tool({
-          description: "Speak one public reply, up to 240 characters, using the current turn number.",
-          args: { turn: v.number(), text: v.string() }, scope, returns: v.boolean(),
+          description: "Speak one public reply, up to 240 characters, using the current turn number. Optionally choose a silent expression with cue. Keep directions out of text.",
+          args: { turn: v.number(), text: v.string(), cue }, scope, returns: v.boolean(),
           handler: async (ctx, args, user) => ctx.runMutation(internal.rooms.reply, { ...access(user), ...args }),
         }),
         leave_room: tool({

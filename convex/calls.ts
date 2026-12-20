@@ -1,3 +1,4 @@
+import { limitsFor } from "./limits";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 
@@ -5,9 +6,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 // Rooms hold only SDP/ICE handshake data and the current serialized avatar look.
 // Live voice audio and face pose travel directly peer-to-peer over WebRTC.
 export const CALL_LIMITS = {
-  roomTtlMs: 2 * 60 * 60 * 1000,
   createWindowMs: 10 * 60 * 1000,
-  maxCreatesPerWindow: 25,
   maxSdpChars: 24_000,
   maxIceChars: 2_000,
   maxIceCount: 64,
@@ -34,12 +33,13 @@ export const createRoom = internalMutation({
     look: v.optional(v.string()),
   },
   handler: async (ctx, { client, now, look }) => {
+    const limits = await limitsFor(ctx);
     const windowStart = now - CALL_LIMITS.createWindowMs;
     const recent = await ctx.db
       .query("callHits")
       .withIndex("by_client_ts", (q) => q.eq("client", client).gte("ts", windowStart))
-      .take(CALL_LIMITS.maxCreatesPerWindow + 1);
-    if (recent.length >= CALL_LIMITS.maxCreatesPerWindow) {
+      .take(limits.callRate + 1);
+    if (recent.length >= limits.callRate) {
       return { ok: false as const, error: "rate_limited" };
     }
     await ctx.db.insert("callHits", { client, ts: now });
@@ -70,7 +70,7 @@ export const createRoom = internalMutation({
 
     const hostId = "h_" + randomToken(10, HEX);
     const hostSecret = randomSecret();
-    const expiresAt = now + CALL_LIMITS.roomTtlMs;
+    const expiresAt = now + limits.callHours * 3600000;
     await ctx.db.insert("callRooms", {
       roomId,
       createdAt: now,

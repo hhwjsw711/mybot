@@ -1,0 +1,86 @@
+@font-face{font-family:Figtree;src:url(/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--ink:#18191d;--copy:#555c69;--paper:#fff;--fill:#f2f3f6;--blue:#1457c6;--tint:#eaf2ff;--duration-quick:150ms}
+@media(prefers-color-scheme:dark){:root{--ink:#f0f2f7;--copy:#b8bfcd;--paper:#141619;--fill:#24282f;--blue:#99bfff;--tint:#1d304d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;background:var(--paper);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,main{width:min(100% - 40px,1000px);margin:auto}
+header,header a,.heading,nav,footer,.reading{display:flex;align-items:center;gap:12px}
+header{padding:20px 0;color:var(--copy)}
+header a{font-weight:700;color:var(--ink);gap:8px;font-size:22px}
+header span{padding-top:4px}
+#logout,.heading button,.reading b{margin-left:auto}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select{font:inherit;color:inherit;border:0;border-radius:12px;background:var(--fill);min-height:44px;padding:10px 16px}
+button{font-weight:700;cursor:pointer;transition:background-color var(--duration-quick),color var(--duration-quick)}
+button:enabled:hover{background:var(--tint);color:var(--blue)}
+button:disabled{opacity:.55;cursor:default}
+.primary{background:var(--ink);color:var(--paper)}
+p{margin:4px 0 12px;color:var(--copy)}
+h1,h2,h3{margin:0;line-height:1.18;letter-spacing:-.025em}
+h1{font-size:36px;letter-spacing:-.04em}
+h2{font-size:22px}
+h3{font-size:16px}
+#access{width:min(100%,380px);margin:clamp(40px,12vh,144px) auto}
+#access p{margin:12px 0 28px}
+#login{display:grid;gap:16px}
+#login input{display:block;width:100%;margin-top:8px}
+#login .primary{margin-top:8px}
+#switch{background:none;color:var(--blue)}
+#workspace{padding:36px 0 96px}
+.heading p,nav,#updated,footer,.reading{font-size:14px}
+nav{gap:24px;margin:20px 0;flex-wrap:wrap}
+nav a{display:grid;align-items:center;min-height:44px;font-weight:700}
+.group{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8%;padding:32px 0 40px;scroll-margin-top:12px}
+.group:first-child{padding-top:12px}
+.group p{margin:8px 0 20px}
+.reading{flex-wrap:wrap;gap:4px}
+.track{background:var(--fill);height:12px;border-radius:4px;overflow:hidden;display:flex;gap:2px;margin:8px 0 16px}
+.track i{flex:1;background:var(--fill);position:relative;border-right:2px solid var(--paper)}
+.track i:after{content:"";display:block;width:var(--used);height:100%;background:var(--blue)}
+.fields label{display:grid;grid-template-columns:1fr 116px;align-items:center;gap:12px;margin-bottom:8px}
+.fields input,.fields select{width:100%;text-align:right;scroll-margin-bottom:140px}
+input.dirty,select.dirty{background:var(--tint);color:var(--blue)}
+footer{position:sticky;bottom:0;background:var(--paper);padding:16px 0 calc(16px + env(safe-area-inset-bottom));flex-wrap:wrap;z-index:1}
+footer span{margin-right:auto;color:var(--copy);flex:1}
+#account{padding:28px 0;overflow-wrap:anywhere}
+#account p{margin-top:12px}
+#login label,.fields label{font-weight:400}
+@media(max-width:720px){.group{display:block;padding:24px 0}.heading{align-items:start;flex-direction:column}.heading button{margin:4px 0 0}nav{gap:4px 16px}.fields label{grid-template-columns:1fr 104px}footer{gap:8px}footer span{flex-basis:100%}#workspace{padding-top:16px}input{scroll-margin-bottom:136px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+:root {
+  --focus-ring-width: 1.5px;
+  --focus-ring-offset: -1.5px;
+  --focus-ring-color: #585858;
+}
+.t-focus-ring { outline: none; }
+.t-focus-ring:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Nothing moves here, so reduced motion needs no override. If the
+   control has its own transition, list properties explicitly
+   (never `all`) so outline stays instant. */
+:root{--focus-ring-color:var(--blue);--focus-ring-width:2px;--focus-ring-offset:2px}
+body{container-type:inline-size;overflow-wrap:anywhere}
+@container (max-width:700px){
+  .group{display:block}
+  .fields label{grid-template-columns:minmax(0,1fr) 104px}
+  .heading{align-items:start;flex-direction:column}
+  .heading button{margin:0}
+  nav{gap:4px 16px}
+  footer span{flex-basis:100%}
+}
+@container (max-width:320px){
+  header{flex-wrap:wrap;gap:4px}
+  #logout{margin:0}
+  .fields label{display:flex;flex-direction:column;align-items:start;gap:4px}
+  .fields input,.fields select{min-width:0;text-align:left}
+  .track{gap:0}
+  .track i{border-width:1px}
+  #login,input,label,button{min-width:0;max-width:100%}
+  footer{position:static}
+  h1{font-size:22px}
+}

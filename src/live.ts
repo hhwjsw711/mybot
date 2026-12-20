@@ -1225,14 +1225,16 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
         if (stale()) return;
       }
     }
-    voice.noteDevice(); logV("speaking with device voice" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
-    await speakDevice(text, onStart);
+    // ElevenLabs only unless the admin allows the browser voice: the reply then shows as a caption, timed like speech.
+    if (voice.fallback) { voice.noteDevice(); logV("speaking with device voice" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : "")); }
+    else logV("no voice, caption only" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
+    await speakDevice(text, onStart, !voice.fallback);
     if (stale()) return;
     if (stopBtn && phase === "off") stopBtn.hidden = true;
   }
   let devFinish: (() => void) | null = null;
   function devStop(): void { const f = devFinish; devFinish = null; if (f) f(); }
-  function speakDevice(text: string, onStart?: () => void): Promise<void> {
+  function speakDevice(text: string, onStart?: () => void, silent = false): Promise<void> {
     speaking = true; pauseRec(); setEarUi();
     setAudioSession(mic ? "play-and-record" : "playback");
     const est = 600 + text.split(/\s+/).length * 330;
@@ -1251,7 +1253,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       // The mouth only starts when the device voice really starts (1.19.0 flapped before the sound on iPhone).
       const begin = (): void => { if (began || done) return; began = true; onStart?.(); anchor = performance.now(); scene.setVoiceSource(sample); };
       const hard = window.setTimeout(finish, est + 4000);
-      if (!synth) { begin(); window.setTimeout(finish, est); return; }
+      if (!synth || silent) { clearTimeout(hard); begin(); window.setTimeout(finish, est); return; }
       try {
         // 1.25.1: only cancel what is really queued, then wait a beat before speaking (iPhone drops an utterance spoken right after cancel()).
         const busy = synth.speaking || synth.pending;
@@ -1292,6 +1294,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   function syncVoice(): void {
     const eleven = voice.mode === "eleven";
     vEl.setAttribute("aria-pressed", String(eleven)); vDev.setAttribute("aria-pressed", String(!eleven));
+    vEl.parentElement!.style.display = voice.fallback ? "" : "none";   // no choice to offer while the admin keeps Avatar on ElevenLabs only
     vStat.textContent = !eleven ? "Device voice. Your browser reads Avatar’s replies aloud." : voice.cooling ? voice.reason : "ElevenLabs voice. The text of Avatar's reply is sent to ElevenLabs to make the audio.";
     vStat.classList.toggle("warn", eleven && voice.cooling);
   }

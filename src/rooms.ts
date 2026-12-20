@@ -1,15 +1,24 @@
-import { defaultPerson, portraits } from "./person-params";
+import { currentPersonKey, decodePerson, defaultPerson, portraits, startingPerson } from "./person-params";
+import { express } from "./room-expression";
 import { AvatarScene } from "./engine";
 import { fillFaces, guestRequest } from "./memory";
-import { defaultMinutes, demoDone, lengths, type Stage } from "../shared/rooms";
+import { defaultMinutes, demoDone, lengths, type Replay, type Stage } from "../shared/rooms";
 import "./rooms.css";
 
 const el = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
 const params = new URLSearchParams(location.search);
+const playback = params.has("replay");
 const request = params.get("request") || "";
 const mode = el<HTMLSelectElement>("mode"), face = el<HTMLSelectElement>("face");
-let id = params.get("watch") || params.get("room") || "";
+let id = params.get("replay") || params.get("watch") || params.get("room") || "";
+function lastPerson() {
+  try { return decodePerson(localStorage.getItem(currentPersonKey) ?? "") ?? startingPerson(); }
+  catch { return startingPerson(); }
+}
+
+// Keep the host’s portrait out of stage requests and watch links.
+let guestPerson = lastPerson();
 let room: Stage | null = null;
 let scenes: AvatarScene[] = [];
 let disposeVisi: (() => void) | undefined;
@@ -35,12 +44,20 @@ const invitation = "Open " + location.origin + "/mcp and use the device flow for
 // Show the exact text before anyone pastes it into an agent.
 el("invite-text").textContent = invitation;
 el("invite").onclick = () => void copy(invitation);
-el("share").onclick = () => void copy(location.origin + "/agents.html?watch=" + id);
+const roomLink = (kind: "watch" | "replay", code: string) => location.origin + "/agents.html?" + kind + "=" + code;
+el("share").onclick = () => void copy(roomLink(playback ? "replay" : "watch", id));
+const replayLink = el<HTMLAnchorElement>("open-replay");
+el("copy-replay").onclick = () => void copy(replayLink.href);
 
 function stopVoice() {
   clearTimeout(speechTimer);
   if ("speechSynthesis" in window) speechSynthesis.cancel();
-  for (const s of scenes) { s.setAssist(null); s.canvas.parentElement!.classList.remove("speaking"); }
+  for (const s of scenes) {
+    s.setAssist(null);
+    s.clearPreview();
+    s.setFeeling("calm");
+    s.canvas.parentElement!.classList.remove("speaking");
+  }
 }
 function voice(r: Stage) {
   stopVoice();
@@ -50,8 +67,10 @@ function voice(r: Stage) {
   if (!last || last.by === "human" || r.paused) return;
   const index = last.by === "mina" ? 0 : 1;
   const speaker = scenes[index];
+  if (speaker) express(speaker, last);
   speaker?.setAssist("speaking");
   speaker?.canvas.parentElement!.classList.add("speaking");
+  scenes[1 - index]?.setFeeling("listening");
   scenes[1 - index]?.setAssist("listening");
   speechTimer = window.setTimeout(() => {
     stopVoice();
@@ -84,6 +103,10 @@ function tick() {
   if (el("remaining").textContent !== label) el("remaining").textContent = label;
 }
 function finish(note: string) {
+  if (room?.host && room.replayId && room.lines.length) {
+    replayLink.hidden = false;
+    el("availability").textContent = "Replay available for 7 days.";
+  } else el("saved").hidden = true;
   clearInterval(countdown);
   ++generation; clearTimeout(timer); stepRequest?.abort(); stopVoice();
   disposeVisi?.(); disposeVisi = undefined;
@@ -118,8 +141,15 @@ function show(r: Stage) {
   // Subtract epoch timestamps before mixing them with the high-resolution clock.
   deadline = Math.min(deadline, Math.floor(performance.now()) + (r.expires - r.serverNow));
   if (!prev) {
-    countdown = window.setInterval(tick, 250);
-    tick();
+    if (!playback) {
+      countdown = window.setInterval(tick, 250);
+      tick();
+    }
+    if (r.host && r.replayId) {
+      replayLink.href = roomLink("replay", r.replayId);
+      el("saved").hidden = false;
+      el("availability").textContent = "Your replay link starts working when the room ends.";
+    }
     el("lobby").hidden = true; el("room").hidden = false;
     el("heading").textContent = r.topic;
     el("kind").textContent = (r.mode === "house" ? "Two house agents" : r.mode === "external" ? "Connected agent" : "Scripted demo") +
@@ -130,6 +160,7 @@ function show(r: Stage) {
         const s = new AvatarScene(el<HTMLCanvasElement>(target));
         s.setStyle(target === "mina" ? "person" : r.face === "auto" ? "alloy" : r.face);
         if (target === "mina") s.setPerson({ ...defaultPerson(), ...portraits.Mina });
+        else if (!viewer && r.face === "person") s.setPerson(guestPerson);
         s.setMouth(true); scenes.push(s);
         if (s.styleId === "visi") void loadVisi(s).catch(() => message("Visi unavailable. You can still follow the chat."));
       }
@@ -173,6 +204,14 @@ function show(r: Stage) {
     }
   }
   el("queue").hidden = scriptedEnd;
+  if (playback) {
+    el("kind").textContent = "Replay";
+    el("share").textContent = "Copy replay link";
+    el("ask").hidden = el("queue").hidden = true;
+    el("pause").hidden = false;
+    el("end").textContent = "Close";
+    el("remaining").setAttribute("aria-label", "Replay progress");
+  }
 }
 let nextAt = 0;
 // Watchers never drive a turn and each line stays up for at least 3.8 seconds,
@@ -208,7 +247,7 @@ async function refresh() {
 }
 // Catch a returning watcher up at once instead of after the slow hidden interval.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && room && !room.host && !reading) poll(0);
+  if (!playback && !document.hidden && room && !room.host && !reading) poll(0);
 });
 async function control(op: "pause" | "resume" | "jump" | "end" | "dismiss", text = "") {
   if (!room?.host) return;
@@ -226,6 +265,40 @@ async function control(op: "pause" | "resume" | "jump" | "end" | "dismiss", text
   finally {
     if (version === generation) { directing = false; poll(0); }
   }
+}
+// Playback only advances saved lines locally. It never polls or generates a turn.
+async function loadReplay() {
+  const saved = await api<Replay | "live" | null>("replay");
+  if (saved === "live") return finish("This room is still live. Open the replay after it ends.");
+  if (!saved?.lines.length) return finish("This replay has expired or is unavailable.");
+  const snapshot = saved;
+  const lines = snapshot.lines;
+  let count = 1, paused = false, done = false;
+  const button = el("pause");
+  function draw() {
+    clearTimeout(timer);
+    const last = lines[count - 1];
+    const repeat = room?.lines.length === count;
+    show({ ...snapshot, id, mode: "demo", turn: count, speaker: "mina", nextAt: 0, serverNow: Date.now(),
+      host: false, questions: [], audience: 0, paused, lines: lines.slice(0, count) });
+    if (repeat && !paused && room) voice(room);
+    el("remaining").textContent = count + " / " + lines.length;
+    el("state").textContent = paused ? "Paused" : "Playing replay";
+    button.textContent = paused ? "Resume" : "Pause";
+    if (!paused) timer = window.setTimeout(() => {
+      if (count < lines.length) { count++; draw(); return; }
+      done = true;
+      stopVoice();
+      button.textContent = "Play again";
+      el("state").textContent = "Replay complete";
+    }, Math.max(3200, last.text.length * 72));
+  }
+  button.onclick = () => {
+    if (done) { count = 1; done = false; }
+    else paused = !paused;
+    draw();
+  };
+  draw();
 }
 el("pause").onclick = () => void control(room?.paused ? "resume" : "pause");
 el("end").onclick = () => room?.host ? void control("end") : finish("You left the room.");
@@ -247,9 +320,51 @@ for (const minutes of lengths) {
   radio.checked = minutes === defaultMinutes;
   label.append(radio, minutes + " min"); el("minutes").append(label);
 }
-face.onchange = () => {
+// Cache one still so the lobby never runs a third animation during a room.
+let still: Promise<string> | undefined;
+async function portraitStill() {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:fixed;left:-300px;width:160px;height:160px";
+  document.body.append(canvas);
+  let scene: AvatarScene | undefined;
+  try {
+    scene = new AvatarScene(canvas);
+    scene.setStyle("person");
+    scene.setPerson(guestPerson);
+    const until = performance.now() + 10000;
+    do {
+      await new Promise(requestAnimationFrame);
+      if (room || performance.now() > until) return "";
+    } while (canvas.hasAttribute("data-loading-person"));
+    scene.pump();
+    return canvas.toDataURL();
+  } finally {
+    scene?.dispose();
+    canvas.remove();
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+}
+window.addEventListener("storage", event => {
+  if (room || (event.key && event.key !== currentPersonKey)) return;
+  guestPerson = lastPerson();
+  still = undefined;
+  if (face.value === "person") face.dispatchEvent(new Event("change"));
+});
+face.onchange = async () => {
   const f = face.value === "auto" ? "alloy" : face.value;
   const photo = el<HTMLImageElement>("preview");
+  el("people-note").hidden = f !== "person";
+  if (f === "person") {
+    photo.hidden = true;
+    const pending = still ??= portraitStill().catch(() => "");
+    const url = await pending;
+    if (pending === still && face.value === "person" && url) {
+      photo.src = url;
+      photo.alt = "People guest preview";
+      photo.hidden = false;
+    }
+    return;
+  }
   photo.hidden = f === "lumi";
   if (!photo.hidden) { photo.src = "/styles/" + f + ".webp"; photo.alt = f; }
 };
@@ -262,7 +377,7 @@ el("create").onsubmit = async e => {
   e.preventDefault(); message(""); el("start").disabled = true;
   try {
     await guestRequest({ op: "open" });
-    const r = await api<Stage>("create", { name: input("guest").value, face: face.value, mode: request ? "external" : mode.value,
+    const r = await api<Stage>("create", { saveReplay: input("save-replay").checked, name: input("guest").value, face: face.value, mode: request ? "external" : mode.value,
       minutes: Number(new FormData(el<HTMLFormElement>("create")).get("minutes")),
       request, code: input("code").value, topic: input("topic").value });
     id = r.id;
@@ -295,13 +410,19 @@ async function lobby() {
       el("create").hidden = true; el("invitation").hidden = false; return;
     }
   }
+  const initialFace = face.value;
   try {
     const data = await guestRequest({ op: "read" });
     const selected = data?.profiles.find(p => p.id === data.active);
     if (selected && !input("guest").matches(":focus") && input("guest").value === "Scout") {
-      input("guest").value = selected.name; face.value = selected.face; face.dispatchEvent(new Event("change"));
+      input("guest").value = selected.name;
+      if (face.value === initialFace) {
+        face.value = selected.face;
+        face.dispatchEvent(new Event("change"));
+      }
     }
   } catch { /* No guest record is necessary to read the invitation. */ }
 }
 if (top !== self) message("Open Agent Rooms directly in a new tab.");
+else if (playback) void loadReplay().catch(failure);
 else if (id) void refresh(); else void lobby();

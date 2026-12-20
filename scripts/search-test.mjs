@@ -96,7 +96,7 @@ const chat = router.lookup("/api/chat", "POST")[0]._handler;
 const calls = [];
 let budget = true;
 let available = true;
-const ctx = { runMutation: async (_, args) => "client" in args ? { ok: true } : budget };
+const ctx = { runMutation: async (_, args) => "client" in args ? { ok: true, searchEnabled: true } : budget };
 async function askChat(...texts) {
   const messages = texts.map((text, i) => ({ role: i % 2 ? "assistant" : "user", text }));
   const response = await chat(ctx, new Request(origin + "/api/chat", {

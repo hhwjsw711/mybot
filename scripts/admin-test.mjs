@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { defaults, validate } from "../shared/limits.ts";
+import { lookup } from "../convex/search.ts";
+
+async function load(name) {
+  const result = await build({ entryPoints:["convex/" + name + ".ts"], bundle:true, platform:"node", format:"esm", write:false });
+  return import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"));
+}
+const { reserve } = await load("tts");
+const { reserveWeb } = await load("chat");
+const { overview, save } = await load("admin");
+const { allowed } = await load("adminAccess");
+for (const name of ["wayne@convex.dev", "wayne@socialwayne.com"]) assert.ok(allowed(name));
+for (const name of [null, "", "other@convex.dev", "wayne@convex.dev.example"]) assert.ok(!allowed(name));
+const visitor = { auth: { getUserIdentity: async () => null } };
+await assert.rejects(overview._handler(visitor, {}));
+await assert.rejects(save._handler(visitor, { limits: defaults, revision: 0 }));
+assert.equal(validate(defaults), undefined);
+for (const value of [0, NaN, 1.5, 301]) assert.ok(validate({ ...defaults, inputRate: value }));
+const now = Date.now();
+let mine = [], site = 0, settings, chat;
+const db = {
+  query(table) {
+    let index;
+    return {
+      withIndex(name) { index = name; return this; },
+      order(direction) { assert.equal(direction, "desc"); return this; },
+      take(n) { return index === "by_ts" ? [] : mine.slice(0,n); },
+      unique() {
+        if (table === "adminSettings") return settings;
+        if (table === "chatDaily") return chat;
+        return { calls: 1, chars: site };
+      },
+    };
+  },
+  patch(table, _, data) { if (table === "chatDaily") chat = { ...chat, ...data }; },
+  insert(table, data) { if (table === "chatDaily") chat = data; return table; },
+};
+const clip = () => reserve._handler({db}, {client:"local", now, chars:2, speechInput:true});
+mine = Array.from({length:99}, () => ({ts:now-1000,chars:2}));
+assert.equal((await clip()).ok,true);
+mine.push(mine[0]);
+assert.equal((await clip()).reason,"rate");
+mine = Array.from({length:2999}, () => ({ts:now-120000,chars:2}));
+assert.equal((await clip()).ok,true);
+mine.push(mine[0]);
+assert.equal((await clip()).reason,"client_daily");
+mine = [];
+site = 5999;
+assert.equal((await clip()).reason,"daily");
+site = 5998;
+assert.equal((await clip()).ok,true);
+settings = { limits: { ...defaults, inputSite: 1, credits: 2 } };
+assert.equal((await clip()).reason,"daily");
+const previous = globalThis.fetch;
+try {
+  process.env.FIRECRAWL_API_KEY = crypto.randomUUID();
+  assert.equal(await reserveWeb._handler({db},{}),true);
+  assert.equal(chat.fireCredits,2);
+  assert.equal(await reserveWeb._handler({db},{}),false);
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url,"https://api.firecrawl.dev/v2/search");
+    assert.equal(options.headers.Authorization,"Bearer " + process.env.FIRECRAWL_API_KEY);
+    assert.equal(options.redirect,"error");
+    assert.ok(!options.body.includes(process.env.FIRECRAWL_API_KEY));
+    return Response.json({data:{web:[]}});
+  };
+  await lookup("Seattle",AbortSignal.timeout(3000),process.env.FIRECRAWL_API_KEY);
+} finally { globalThis.fetch = previous; }
+console.log("Admin denial, allowlist, limits, 100th clip, 3,000 clips, site minutes and Firecrawl credit checks passed.");
+
+// Exercise settings persistence with a test-only identity injected into the bundle.
+const testBuild = await build({
+  entryPoints: ["convex/admin.ts"], bundle: true, platform: "node", format: "esm", write: false,
+  plugins: [{ name: "signed-in-test", setup(b) {
+    b.onLoad({filter:/adminAccess\.ts$/}, () => ({ contents: 'export async function requireAdmin(){return "wayne@convex.dev"}' }));
+  } }],
+});
+const signed = await import("data:text/javascript;base64," + Buffer.from(testBuild.outputFiles[0].text).toString("base64"));
+settings = undefined;
+const capture = (_, data) => { settings = data; };
+const writer = { db: { ...db, insert: capture, patch: (table, _, data) => capture(table, data) } };
+await signed.save._handler(writer, {revision:0,limits:defaults});
+assert.equal(settings.revision,1);
+await assert.rejects(signed.save._handler(writer, {revision:0,limits:defaults}));
+await assert.rejects(signed.save._handler(writer, {revision:1,limits:{...defaults,credits:-1}}));
+await signed.save._handler(writer, {revision:1, limits:{...defaults,inputRate:42}});
+const result = await signed.overview._handler(writer, {});
+assert.equal(result.limits.inputRate,42);
+assert.equal(result.revision,2);
+assert.ok(!JSON.stringify(result).includes(process.env.FIRECRAWL_API_KEY));
+console.log("Simulated admin save, conflict, invalid update and secret redaction checks passed.");

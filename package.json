@@ -16,6 +16,7 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
     "@convex-dev/mcp": "0.1.0",
     "@convex-dev/static-hosting": "^0.2.2",
     "@ricky0123/vad-web": "0.0.31",

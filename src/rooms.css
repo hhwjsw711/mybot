@@ -53,6 +53,10 @@ label{display:block;min-width:0;font-weight:600;flex:1}
 #invitation summary:hover{text-decoration:underline}
 #invitation #invite-text{margin:0 0 10px;padding:12px 14px;border-radius:13px;background:#f2f3f6;color:#18191d;line-height:1.5}
 #lobby .fine{font-size:13px;margin:0}
+#save-replay{width:19px;height:19px;min-height:0;margin:0;accent-color:#18191d}
+#saved{margin:18px auto;text-align:center}
+#open-replay{display:inline-block;padding:12px}
+#availability{font-size:14px}
 #layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:20px;align-items:start;margin-top:20px}
 #room-top h1{overflow-wrap:anywhere}
 #share{flex:none}

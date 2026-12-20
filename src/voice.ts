@@ -65,7 +65,16 @@ export class Voice {
   private done: ((r: "done" | "stopped") => void) | null = null;
   private cooldownUntil = 0; private why = "";
   private changeCbs: (() => void)[] = [];
-  constructor() { try { if (localStorage.getItem(KEY) === "device") this.mode = "device"; } catch { /* storage blocked */ } }
+  /** True when the admin allows the browser voice. Off until /api/voice says otherwise, so Avatar is ElevenLabs only by default. */
+  fallback = false;
+  constructor() {
+    fetch("/api/voice").then(r => r.ok ? r.json() : null).then((j: { device?: unknown } | null) => {
+      if (j?.device !== true) return;
+      this.fallback = true;
+      try { if (localStorage.getItem(KEY) === "device") this.mode = "device"; } catch { /* storage blocked */ }
+      this.changed();
+    }).catch(() => { /* stay on ElevenLabs only */ });
+  }
   onChange(cb: () => void): void { this.changeCbs.push(cb); }
   private changed(): void { for (const cb of this.changeCbs) cb(); }
   setMode(m: VoiceMode): void { this.mode = m; if (m === "eleven") { this.cooldownUntil = 0; this.why = ""; } try { localStorage.setItem(KEY, m); } catch { /* storage blocked */ } if (m === "device") this.stop(); this.changed(); }
@@ -95,7 +104,7 @@ export class Voice {
   /** True when the next reply should try ElevenLabs. */
   wants(): boolean { return this.mode === "eleven" && typeof Audio !== "undefined" && Date.now() >= this.cooldownUntil; }
   get cooling(): boolean { return this.mode === "eleven" && Date.now() < this.cooldownUntil; }
-  get reason(): string { return this.why; }
+  get reason(): string { return this.why && this.why + (this.fallback ? " Avatar uses the device voice for now." : " Replies show as captions for now."); }
   private cool(ms: number, why: string): void { this.cooldownUntil = Date.now() + ms; this.why = why; this.changed(); window.setTimeout(() => this.changed(), ms + 60); }
 
   clipCues(data: ArrayBuffer, text: string, duration: number): Cue[] {
@@ -130,9 +139,9 @@ export class Voice {
       try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
       if (signal?.aborted) return null;
       if (res.status === 429) {
-        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment, so Avatar uses the device voice.");
-        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today, so Avatar uses the device voice.");
-      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now, so Avatar uses the device voice.");
+        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment.");
+        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today.");
+      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now.");
       // 1.25.11: a one-off upstream error (502) or a timeout only affects this reply; the next reply tries ElevenLabs again.
       return null;
     } catch {
@@ -220,7 +229,7 @@ export class Voice {
         setLevel(sample);   // the renderer calls sample() once per frame
       };
       el.onended = () => fin("done");
-      el.onerror = () => { if (!started) { this.cool(30 * 1000, "Avatar couldn’t play that audio. Using the device voice for now."); fin(null); } else fin("done"); };
+      el.onerror = () => { if (!started) { this.cool(30 * 1000, "Avatar couldn’t play that audio."); fin(null); } else fin("done"); };
       try {
         const p = el.play();
         let retried = false;
@@ -229,7 +238,7 @@ export class Voice {
           // 1.25.1: an AbortError means something paused or reloaded the element a moment after play(); try once more before giving up.
           if (e && e.name === "AbortError" && !retried && !started) { retried = true; try { const q = el.play(); if (q) q.catch(onFail); } catch { fin(null); } return; }
           if (e && e.name === "NotAllowedError") this.cool(10 * 1000, "The browser blocked sound. Tap Hear Avatar in Settings to allow sound.");
-          else if (!started) this.cool(8 * 1000, "Avatar couldn’t play that audio. Using the device voice for now.");
+          else if (!started) this.cool(8 * 1000, "Avatar couldn’t play that audio.");
           fin(null);
         };
         if (p) p.catch(onFail);

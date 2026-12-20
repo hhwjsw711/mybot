@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 09:54 UTC Added the host’s copy link prompt. Checked Call and Duo URLs, 320 px and desktop layouts and a local two-person connection in Chrome.
 - [x] 2026-12-20 09:35 UTC Enabled [facial expressions](prds/call-expression-default.md) by default in Call and Duo locally. Chrome verified both roles, camera denial, cancellation and release with simulated media.
 - [x] 2026-12-20 09:34 UTC Moved For agents to the top of the [Agent Rooms](prds/agent-rooms.md) lobby, widened the lobby to two cards and the stage to 1280px, and showed the invitation text before copying. Checked desktop, a 390px frame, the expired pairing view and a scripted room locally.
 - [x] 2026-12-20 08:48 UTC Turned off the background when entering Sila while preserving explicit shared backgrounds.

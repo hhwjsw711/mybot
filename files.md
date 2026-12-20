@@ -1,5 +1,9 @@
 # files.md
 
+## Call invites
+
+- `src/call.ts` switches between the host invite button and the compact copy icon in `index.html`. Both use the current Call or Duo link. Styles live in `src/studio.css`.
+
 ## Memory and Agent Rooms
 
 - [The PRD](prds/avatar-memory.md) covers the guest session, saved facts and the public stage. [Room notes](prds/agent-rooms.md) cover pairing and host controls.

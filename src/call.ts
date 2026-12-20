@@ -285,6 +285,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   const callDot = $("call-dot");
   const callStatus = $("call-status");
   const callCode = $("call-code");
+  const inviteCopy = $<HTMLButtonElement>("call-invite-copy");
   const callCopyIco = $<HTMLButtonElement>("call-copy-ico");
   const callViewPeer = $<HTMLButtonElement>("call-view-peer");
   const callViewSplit = $<HTMLButtonElement>("call-view-split");
@@ -900,7 +901,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     startPolling();
     applyVoiceBinding();
     syncUi();
-    toast(tr.kind === "local" ? "Local test room ready. Tap Copy to share." : "Call room ready. Tap the Copy icon to share the link.");
+    toast(tr.kind === "local" ? "Local test room ready. Tap Copy to share." : "Call room ready. Send the link to your friend.");
     return roomId;
   }
 
@@ -1018,6 +1019,9 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     document.body.classList.toggle("call-on", active);
     document.body.classList.toggle("call-minimal", active && uiHidden);
     callBar.hidden = !active || uiHidden;
+    inviteCopy.hidden = role !== "host" || phase !== "waiting" || !roomId;
+    callCopyIco.hidden = !inviteCopy.hidden;
+    callCopyIco.disabled = !roomId;
     callRestore.hidden = !active || !uiHidden;
     callDrawer.hidden = !active || !drawerOpen || uiHidden;
     callDrawerBtn.setAttribute("aria-expanded", String(drawerOpen));
@@ -1098,7 +1102,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   callDrawerClose.onclick = () => setDrawerOpen(false);
   callHideBtn.onclick = () => setUiHidden(true);
   callRestore.onclick = () => setUiHidden(false);
-  callCopyIco.onclick = () => void copyLink(hooks.duo.view.active);
+  inviteCopy.onclick = callCopyIco.onclick = () => void copyLink(hooks.duo.view.active);
   callCopyBtn.onclick = () => void copyLink(false);
   callCopyDuoBtn.onclick = () => void copyLink(true);
   callMyStyle.onchange = () => setMyStyle(callMyStyle.value as StyleId);

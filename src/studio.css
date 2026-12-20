@@ -1067,6 +1067,14 @@ body.call-split.duo-on #call-self {
 #callbar[hidden],#calljoin[hidden],#call-drawer[hidden] {display:none}
 #callbar > * {pointer-events:auto}
 
+#callbar #call-invite-copy {
+  min-height:44px;padding:0 16px;gap:8px;border-radius:999px;box-shadow:var(--float);
+  background:var(--ink);color:var(--paper);font-size:14px;font-weight:600;
+}
+#call-invite-copy svg {width:19px;height:19px}
+#callbar #call-invite-copy:hover {opacity:.9}
+#callbar #call-invite-copy[hidden],#callbar #call-copy-ico[hidden] {display:none}
+
 #call-pill {
   display:flex;align-items:center;gap:6px;padding:6px 8px;max-width:calc(100vw - 16px);
   overflow-x:auto;scrollbar-width:none;background:var(--paper);color:var(--ink);

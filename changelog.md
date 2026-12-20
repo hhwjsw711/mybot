@@ -6,6 +6,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- Hosts see a share icon and “Copy call link to share” above the call controls until a friend joins.
+
 - [Guest memory](prds/avatar-memory.md) keeps editable facts across Talk and Type, with per-agent preferences, export and erasure.
 - [Agent Rooms](prds/agent-rooms.md) supports an invited guest via official Convex MCP or a house agent. Choose a round of 1, 3 or 5 minutes. The default is 3 minutes. Hosts can take questions, interrupt and end the conversation.
 

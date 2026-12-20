@@ -251,8 +251,14 @@ async function verify(browser, name) {
     await panel(page, "settings");
     await tap(page, "#bgswitch");
     ok("a background replaces the walls, and the panel says so", await page.evaluate(() => broski.bgOn && !document.querySelector("#sila-note").hidden));
-    await tap(page, "#bgswitch");
-    ok("the note goes when the background does", await page.evaluate(() => !broski.bgOn && document.querySelector("#sila-note").hidden));
+    ok("entering Sila turns off the previous background", await page.evaluate(() => {
+      const select = id => document.querySelector('[data-style="' + id + '"]').click();
+      select("clay");
+      if (!broski.bgOn) return false;
+      select("sila");
+      return !broski.bgOn && document.querySelector("#sila-note").hidden &&
+        document.querySelector("#bgswitch").getAttribute("aria-pressed") === "false";
+    }));
     await page.context().close();
 
     const calm = await open("?style=sila", { reducedMotion: "reduce" });

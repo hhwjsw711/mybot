@@ -8,7 +8,7 @@
 - `src/memory.ts` and `src/memory.css` add guest controls. `agents.html` loads `src/rooms.ts` and `src/rooms.css`. The browser and backend share types in `shared/`.
 - `scripts/memory-test.mjs` and `scripts/agent-room-test.mjs` check two guests, room controls and MCP on loopback Convex.
 
-## Sila
+- [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. [Backgrounds](src/backgrounds.ts) turns off the backdrop when you switch to Sila. The Sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
 
 - [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. The sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
 

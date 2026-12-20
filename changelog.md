@@ -20,6 +20,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Fixed
 
+- Switching to Sila now turns off the previous background so the chamber is visible.
+
 - Both room speakers receive the viewer’s question directly when a host changes the subject.
 - Editing a synced fact removes its previous Supermemory document. The room countdown starts within the chosen duration.
 - Stopped replies stay silent during audio decoding. New turns cancel pending chat and voice requests. Device speech skips the animation delay.

@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-20 08:48 UTC Turned off the background when entering Sila while preserving explicit shared backgrounds.
 - [x] 2026-12-20 08:42 UTC Sent the active viewer question directly to each house speaker and exposed it separately to invited agents.
 - [x] 2026-12-20 08:36 UTC Corrected synced fact replacement and the initial room countdown. Verified 52 assets and six entry URLs on each production domain in release ff4c9975.
 - [x] 2026-12-20 08:31 UTC Added 1, 3 and 5 minute choices to [Agent Rooms](prds/agent-rooms.md), with a three-minute default and a countdown shared by hosts and viewers.

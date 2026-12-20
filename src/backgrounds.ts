@@ -328,7 +328,7 @@ export function initBackgrounds(scene: BroskiScene): BgLayer {
   function apply(on: boolean, mode?: number): void {
     layer.set(on, mode); try { localStorage.setItem(KEY, on ? BGS[layer.mode].id : "off"); } catch { /* storage blocked */ }
     if (!on) setPanel(false); else if (open) build();
-    sync();
+    sync(); syncSeed();
   }
   function visible(c: Ctl): boolean { if (!c.show) return true; const d = layer.def.ctl.find((x) => x.k === c.show![0])!; return Number(layer.val(d)) === c.show[1]; }
   function build(): void {
@@ -382,7 +382,16 @@ export function initBackgrounds(scene: BroskiScene): BgLayer {
   const q = params.get("bg"); if (q) saved = q;
   const si = BGS.findIndex((b) => b.id === saved);
   if (q && si >= 0) layer.readOptions(params, si);
-  if (si >= 0) { layer.set(true, si); } else { layer.mode = 0; layer.set(false); }
+  // Sila opens on its chamber unless a shared look explicitly includes a backdrop.
+  layer.set(si >= 0 && (scene.styleId !== "sila" || !!q), Math.max(0, si));
+  let previousStyle = scene.styleId;
+  const onChange = scene.onChange;
+  scene.onChange = () => {
+    const enteringSila = scene.styleId === "sila" && previousStyle !== "sila";
+    previousStyle = scene.styleId;
+    if (enteringSila && layer.on) apply(false);
+    onChange?.();
+  };
   setPanel(false); sync();
   // named palette tooltips
   const patchNames = (): void => { const n = PAL_NAMES[layer.def.id]; if (!n) return; body.querySelectorAll('.bgo-row[data-k="pal"] button').forEach((b, i) => { b.setAttribute("aria-label", n[i]); (b as HTMLElement).title = n[i]; }); };
@@ -445,7 +454,12 @@ export function initBackgrounds(scene: BroskiScene): BgLayer {
     seedClear?.addEventListener("click", () => { clearTimeout(deb); seedIn.value = ""; applySeed(""); });
   }
   const qSeed = cleanSeed(new URLSearchParams(location.search).get("seed"));
-  if (qSeed) applySeed(qSeed, { animate: false }); else { if (new URLSearchParams(location.search).has("seed")) writeUrl(""); syncSeed(); }
+  if (qSeed && (scene.styleId !== "sila" || layer.on)) applySeed(qSeed, { animate: false });
+  else {
+    if (qSeed) layer.setSeed(qSeed, false);
+    else if (params.has("seed")) writeUrl("");
+    syncSeed();
+  }
 
   (window as unknown as { broskiBg: unknown }).broskiBg = { layer, BGS, apply, setPanel: (v: boolean) => setPanel(v), isOpen: () => open, applySeed, seedLook };
   return layer;

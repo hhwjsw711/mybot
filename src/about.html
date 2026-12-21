@@ -111,7 +111,7 @@
   <p>With access to the source, fork or clone it and create a separate Convex project. Your deployment pays for its own traffic and services. A copied look link stays on this site.</p>
   <ol>
     <li>Run <code>npm ci</code> and <code>npx convex dev --once</code>. Choose a new project. Run <code>npm run dev</code> to preview it.</li>
-    <li>Chat and search use the AI Gateway on a paid Convex plan. For hosted voice, set your own <code>ELEVENLABS_API_KEY</code> in the Convex dashboard. Set <code>FIRECRAWL_API_KEY</code> in Convex for authenticated search. Keyless search works without it. <code>WEB_SEARCH_DAILY_CENTS</code> sets the initial daily search budget before you save admin settings.</li>
+    <li>Chat and search use the AI Gateway on a paid Convex plan. For hosted voice, set your own <code>ELEVENLABS_API_KEY</code> in the Convex dashboard. Set <code>FIRECRAWL_API_KEY</code> in Convex for authenticated search. Keyless search works without it. <code>WEB_SEARCH_DAILY_CENTS</code> sets the initial daily search budget before you save admin settings. To use <code>/admin</code>, set <code>ADMIN_EMAILS</code> to your email address. Separate more than one with commas.</li>
     <li>Check your production project and its settings, then run <code>npx convex deploy</code> and <code>npx @convex-dev/static-hosting upload --build --prod</code>. Copy your embed code from your own site.</li>
     <li>See the <a href="https://www.convex.dev/components/static-hosting" target="_blank" rel="noopener">Convex static hosting component</a>.</li>
   </ol>

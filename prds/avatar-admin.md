@@ -12,15 +12,15 @@ Verify sign-up restrictions, server authorization, concurrent saves, voice bound
 
 ## First admin account
 
-Convex Auth 2.1.0 uses email addresses as usernames. It does not send email. Only wayne@convex.dev and wayne@socialwayne.com can register, and each needs its own invitation.
+Convex Auth 2.1.0 uses email addresses as usernames. It does not send email. Only the addresses in the `ADMIN_EMAILS` Convex environment variable (comma-separated) can register, and each needs its own invitation. Keep the addresses out of the repo.
 
-1. Agent: Confirm the target deployment. Build with its VITE_CONVEX_URL and verify the site serves /admin. The dev server uses the development cloud URL from .env.local.
+1. Agent: Set `ADMIN_EMAILS` on the target deployment with `npx convex env set ADMIN_EMAILS "you@example.com"` (add `--prod` for production). Confirm the target deployment. Build with its VITE_CONVEX_URL and verify the site serves /admin. The dev server uses the development cloud URL from .env.local.
 2. Agent: Issue a private setup code with the internal users:invite mutation. For development on macOS, run the command below to put the code on the clipboard without printing it. A new code replaces the previous one for that username.
 3. Wayne: Within 15 minutes, open /admin on that deployment, choose Create an admin account and enter the invited email, a password of at least 12 characters and the setup code.
 4. Agent: Confirm setup finished and the invitation was consumed. Never request the password in chat.
 
 ```sh
-npx convex run users:invite '{"username":"wayne@convex.dev"}' | node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0,"utf8")))' | pbcopy
+npx convex run users:invite '{"username":"you@example.com"}' | node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0,"utf8")))' | pbcopy
 ```
 
 ## Firecrawl

@@ -11,8 +11,11 @@ const { reserve } = await load("tts");
 const { reserveWeb } = await load("chat");
 const { overview, save } = await load("admin");
 const { allowed } = await load("adminAccess");
-for (const name of ["wayne@convex.dev", "wayne@socialwayne.com"]) assert.ok(allowed(name));
-for (const name of [null, "", "other@convex.dev", "wayne@convex.dev.example"]) assert.ok(!allowed(name));
+delete process.env.ADMIN_EMAILS;
+assert.ok(!allowed("admin@example.com"));
+process.env.ADMIN_EMAILS = " admin@example.com, owner@example.org ,";
+for (const name of ["admin@example.com", "owner@example.org"]) assert.ok(allowed(name));
+for (const name of [null, "", "other@example.com", "admin@example.com.evil", "Admin@example.com"]) assert.ok(!allowed(name));
 const visitor = { auth: { getUserIdentity: async () => null } };
 await assert.rejects(overview._handler(visitor, {}));
 await assert.rejects(save._handler(visitor, { limits: defaults, revision: 0 }));
@@ -74,7 +77,7 @@ console.log("Admin denial, allowlist, limits, 100th clip, 3,000 clips, site minu
 const testBuild = await build({
   entryPoints: ["convex/admin.ts"], bundle: true, platform: "node", format: "esm", write: false,
   plugins: [{ name: "signed-in-test", setup(b) {
-    b.onLoad({filter:/adminAccess\.ts$/}, () => ({ contents: 'export async function requireAdmin(){return "wayne@convex.dev"}' }));
+    b.onLoad({filter:/adminAccess\.ts$/}, () => ({ contents: 'export async function requireAdmin(){return "admin@example.com"}' }));
   } }],
 });
 const signed = await import("data:text/javascript;base64," + Buffer.from(testBuild.outputFiles[0].text).toString("base64"));

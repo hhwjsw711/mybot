@@ -316,23 +316,13 @@ async function suite(phone){
     await check("every state can return to Idle",`[...document.querySelectorAll('#pane-state [data-state]')].every(b=>{
       b.click();b.click();return !broski.assist && el('staterow').firstElementChild.getAttribute('aria-pressed')==='true';
     })`);
-    await act("hit('studio-light');hit('studio-sweep');hit('breakdown')");
-    await check("breakdown stops the moving light","el('studio-sweep').getAttribute('aria-pressed')==='false' && !el('layers').hidden");
-    await act("hit('studio-sweep')");
-    await check("moving the light closes breakdown","el('studio-sweep').getAttribute('aria-pressed')==='true' && el('layers').hidden");
+    await act("hit('tab-look');hit('studio-light');hit('studio-sweep')");
+    await check("Sweep runs without Material breakdown","el('studio-sweep').getAttribute('aria-pressed')==='true' && !document.querySelector('#breakdown,#layers')");
     await act("hit('tab-act')",80);
     await check("leaving Look stops Sweep","el('studio-sweep').getAttribute('aria-pressed')==='false'");
     await act("hit('tab-look');hit('studio-light')");
-    await act("hit('breakdown')");
-    for(const name of ["Mesh","Normals","Colour","Shadows","Light","Final"]){
-      await act("[...el('passes').children].find(b=>b.textContent==='"+name+"').click();el('passes').scrollIntoView({block:'nearest'})",250);
-      await check(name+" selected","el('passes').querySelector('[aria-pressed=true]').textContent==='"+name+"'");
-      await shot(name);
-    }
-    await act("el('passes').children[1].click();el('passes').children[1].click()");
-    await check("a repeated mesh selection restores Final","!broski.material.layer && el('passes').children[0].getAttribute('aria-pressed')==='true'");
-    await act("el('passes').children[1].click();hit('tab-settings')");
-    await check("settings leave inspection","el('layers').hidden && el('mouthtoggle').disabled && !el('mouthnote').hidden && broski.mouthOn");
+    await act("hit('tab-settings')");
+    await check("People mouth is always on","el('mouthtoggle').disabled && !el('mouthnote').hidden && broski.mouthOn");
     await act("broski.setMouth(false);hit('tab-look')");
     await check("People cannot hide mouth","broski.mouthOn");
     await act("hit('personedit');broskiPerson.set({hat:0,beard:0,hair:0,glasses:0});broskiPerson.tab('mouth')");
@@ -392,7 +382,7 @@ async function suite(phone){
       }
       const portrait = style === "person" || style === "alloy";
       await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax" || style==="sila"} &&
-        !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
+        !el('materials').hidden && !document.getElementById('breakdown') && el('portrait-light').hidden===${!portrait} &&
         !document.querySelector('#portrait-light > label') &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
         el('sila-options').hidden===${style!=="sila"} && el('lumi-options').hidden===${style!=="lumi"} && el('gloss-finish').hidden===${style!=="broski"} &&

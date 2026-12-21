@@ -19,7 +19,7 @@ import { initLive } from "./live";
 import { initScope } from "./scope";
 import { initToast, toast } from "./modes";
 import { initReplay } from "./replay";
-import { initMaterials, initPanelAvailability } from "./panel";
+import { initPanelAvailability } from "./panel";
 import { initPortraitLight } from "./portrait-light";
 import { initPerson } from "./person-ui";
 import { applyLook, initShareLook, sharedStyle } from "./share-look";
@@ -191,6 +191,13 @@ let shareVisi: ((params: URLSearchParams) => void) | undefined;
 function syncControls(): void {
   const panel = $("visi-options");
   panel.hidden = scene.styleId !== "visi";
+  // Keep keyboard order and clipboard feedback together when switching styles.
+  const share = $("share-look");
+  if (!panel.hidden) {
+    if (share.nextElementSibling) $("pane-look").append(share);
+  } else if (share.previousElementSibling !== $("look-library")) {
+    $("look-library").after(share);
+  }
   const people = scene.styleId === "person";
   const visor = scene.styleId === "visor";
   const baymax = scene.styleId === "baymax";
@@ -232,10 +239,7 @@ function syncControls(): void {
   }
   $("portrait-light").hidden = !scene.isPortrait;
   const materials = $("materials");
-  if (materials.dataset.style !== scene.styleId) {
-    if (!$("layers").hidden) $("breakdown").click();
-    materials.dataset.style = scene.styleId;
-  }
+  if (materials.dataset.style !== scene.styleId) materials.dataset.style = scene.styleId;
   $("camfit").hidden = !scene.isPortrait;
   const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
   edit.lastChild!.textContent = label;
@@ -244,7 +248,7 @@ function syncControls(): void {
   if (!panel.hidden && !visiLoading) {
     visiLoading = true;
     void import("./visi-ui").then(({ initVisi }) => {
-      shareVisi = initVisi(scene, panel);
+      shareVisi = initVisi(scene, panel, takeFaceControl);
     }).catch(error => {
       console.warn(error); panel.textContent = "Visi could not load. Reload to retry.";
     });
@@ -755,7 +759,6 @@ initMemory(chooseStyle);
 $("open-agents").onclick = () => location.assign("/agents.html");
 $("allbtn").addEventListener("click", () => { if (!$("allfaces").hidden) syncWheel(); });
 initPanelAvailability(scene);
-initMaterials(scene);
 initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);
 // Needs the dock and panel in place: it measures them to keep controls off the fold.

@@ -155,7 +155,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     styleToggle.setAttribute("aria-expanded", String(show));
   }
   styleToggle.onclick = () => discloseStyles(styleList.hidden);
-  for (const b of dock.querySelectorAll("button")) {
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#dock button, #movebtn")) {
     if (!paths[b.id]) continue;
     b.innerHTML = icon(b.id) + '<span>' + b.textContent!.trim() + '</span>';
   }
@@ -183,13 +183,12 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   });
   function layout() {
     if (pop !== "joywrap") hidePop();
-    // Match tab order to the visible placement of Edit People.
+    // Match tab order to the visible placement of the portrait editor button.
     (mobile.matches ? styleToggle : byId("portrait-library")).after(editPeople);
     // Move the live buttons so long presses, camera status and focus stay intact.
-    if (mobile.matches) more.append(gear, byId("movebtn"),tilt,byId("scopebtn"),byId("cambtn"),...shortcuts);
+    if (mobile.matches) more.append(gear,tilt,byId("scopebtn"),byId("cambtn"),...shortcuts);
     else {
       byId("bgrow").after(tilt);
-      look.after(byId("movebtn"));
       byId("morebtn").before(byId("scopebtn"),byId("cambtn"),gear);
     }
     settle(snap);
@@ -264,7 +263,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
       byId("allfaces").hidden = mobile.matches;
       byId("allbtn").setAttribute("aria-expanded",String(!mobile.matches));
     }
-    const anchor = mobile.matches && ["movebtn","gear"].includes(trigger.id) ? byId("morebtn") : trigger;
+    const anchor = id === "joywrap" ? (mobile.matches ? byId("morebtn") : gear) : trigger;
     const r = anchor.getBoundingClientRect(), p = box.getBoundingClientRect();
     box.style.transformOrigin = Math.min(p.width, Math.max(0, r.left + r.width/2 - p.left)) + "px bottom";
   }
@@ -451,7 +450,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     else if (body.classList.contains("bgo-open")) byId("bgo-close").click();
     else if (pop) {
       const id = pops[pop]; hidePop();
-      byId(mobile.matches && id==="movebtn" ? "morebtn" : id).focus({preventScroll:true});
+      byId(id==="movebtn" ? (mobile.matches ? "morebtn" : "gear") : id).focus({preventScroll:true});
     } else if (editor.isOpen()) editor.close();
     else if (open) byId("panelclose").click();
     else if (body.classList.contains("say-on")) byId("sayclose").click();

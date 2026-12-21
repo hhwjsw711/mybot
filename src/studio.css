@@ -213,6 +213,8 @@ body.fit-page:not(.typing) {
 }
 
 #hud #moremenu {width:236px;left:auto;right:calc(10px + var(--safe-r));z-index:7;transform:none;background:var(--paper);padding:6px;overflow-y:auto;animation:none}
+#panel #movebtn {display:flex;align-items:center;width:100%;min-height:44px;gap:10px;justify-content:flex-start}
+#panel #movebtn svg {width:20px;height:20px}
 #panel #tiltbtn {display:none}
 @media (any-pointer:coarse) {
   #panel #tiltbtn {display:flex;width:100%;min-height:44px;gap:10px;justify-content:flex-start}
@@ -302,7 +304,7 @@ body.fit-page:not(.typing) {
 /* Style radios move between Look and Edit. Keep their preview art intact. */
 #panel #style-toggle {width:100%;min-height:48px;gap:10px;padding:0 6px 0 4px}
 #style-name {margin-left:auto}
-#panel #style-toggle::after,#panel .picker-title button::after,#pane-settings>details>summary::after {
+#panel #style-toggle::after,#panel .picker-title button::after,#pane-settings>details>summary::after,#visi-options summary::after {
   content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
   transform:rotate(45deg) translate(-1px,-1px);flex:none;
 }
@@ -400,7 +402,7 @@ body.fit-page:not(.typing) {
 #bgrow {padding:0}
 #bghead {position:static;display:flex;align-items:center;gap:8px;padding:0}
 #bgrow.off>:not(#bghead),#bgrow.off #bghead>:not(#bgswitch) {display:none}
-#panel #mouthtoggle,#panel #bgswitch,#panel #breakdown,#pane-settings>details>summary {
+#panel #mouthtoggle,#panel #bgswitch,#pane-settings>details>summary {
   display:flex; flex:1 0 auto; width:100%; min-height:48px; align-items:center; justify-content:flex-start;
   gap:12px; padding:0 4px; color:var(--ink); font-size:15px; font-weight:400;
 }
@@ -436,6 +438,27 @@ body.fit-page:not(.typing) {
 #person {position:static;display:flex; padding:18px 0 0; width:100%; max-height:none; height:auto; overflow:visible;
   transform:none;opacity:1; background:none; box-shadow:none; border:0; backdrop-filter:none; color:var(--ink); --pc-dim:var(--mut)}
 #person :is(.pc-head,.pc-lab,.pc-label,.pc-title,.pc-v,.pc-ends,.pc-slots,.pc-row,.pc-caption,.pc-sec,.pc-slot,.pc-val,.pc-tabs,.pc-focus),
+#visi-options {margin:16px 0}
+#visi-options .picker-title {min-height:44px}
+#visi-activity {margin-left:auto;background:var(--fill);padding:5px 10px;border-radius:12px;text-transform:capitalize;color:var(--copy)}
+#visi-options details {border-top:1px solid var(--hairline)}
+#visi-options details[open] {padding-bottom:12px}
+#panel #visi-options summary {display:flex;align-items:center;min-height:48px;font-size:15px;font-weight:650}
+#panel #visi-options label {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.25fr);gap:8px;min-height:48px;font-size:14px}
+#panel #visi-options label:has(.visi-value) {grid-template-columns:auto 1fr minmax(0,48%)}
+#visi-options .visi-value {text-align:right;color:var(--copy);font-variant-numeric:tabular-nums;font-size:12px}
+#panel #visi-options select,#visi-options input[type=range] {width:100%;min-width:0;margin:0}
+#panel #visi-options select {border:1px solid var(--hairline);border-radius:10px;padding:0 8px}
+#visi-options input:is([type=checkbox],[type=color]) {justify-self:end;cursor:pointer}
+#visi-options input[type=checkbox] {width:20px;height:20px;accent-color:var(--ink)}
+#visi-options input[type=color] {width:64px;height:36px;border:1px solid var(--hairline);border-radius:9px;padding:3px;background:var(--fill)}
+#visi-options input:disabled {opacity:.45;cursor:default}
+#panel #visi-options button {margin:0;min-height:44px;width:100%;border-radius:12px;font-size:14px;font-weight:600}
+#panel #visi-options #visi-accent {margin-top:8px}
+#panel #visi-accent[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+#visi-options .visi-slot {gap:10px;margin-top:8px;font-size:14px}
+#visi-options .visi-slot div {display:grid;grid-template-columns:1fr 1fr;gap:8px;width:70%}
+#visi-options [role=status]:empty {display:none}
 #visi-options * {color:inherit; text-shadow:none; font-size:13px}
 #person :is(.pc-focus,.pc-tabs,.pc-slot),#visi-options {background:transparent}
 #person button:not(.pc-sw button),#person .pc-sw .none,#panel #visi-options button {background-color:var(--fill);color:var(--ink); font-weight:400; font-size:13px}
@@ -545,7 +568,7 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 @media (hover:hover) and (pointer:fine) {
   :is(#hud,#panel,#livebar) button:where(:not(:disabled,.on,.lit,.playing,.sel,.held,[aria-pressed=true])):hover {background-color:var(--fill-hover)}
   #hud #dock button:not(:disabled):not([aria-pressed=true]):not(.held):not([data-ptt=live]):not([data-ptt=latched]):hover {background-color:var(--fill)}
-  #panel :is(#style-toggle,#breakdown,#studio-light,.picker-title button):hover,#pane-settings>details>summary:hover {background-color:var(--fill)}
+  #panel :is(#style-toggle,#studio-light,.picker-title button):hover,#pane-settings>details>summary:hover {background-color:var(--fill)}
   #panel #personedit:hover {background:color-mix(in srgb,var(--ink) 86%,white)}
   #panel #tabs [aria-selected=true]:hover {background-color:var(--paper)}
 }
@@ -735,21 +758,7 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 #person .pc-inactive input,#pickers input:disabled {opacity:.38;cursor:default}
 #panel .note {margin:6px 0 10px}
 
-#breakdown span {width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-left:auto}
-#breakdown[aria-expanded=true] span {transform:rotate(225deg)}
-#passes {display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:10px 0}
-#passes.compact {grid-template-columns:repeat(2,minmax(0,1fr))}
-#passes:not(.compact) #parts-view {grid-column:1 / -1}
-#part-names {display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px}
-#part-names span {display:inline-flex;align-items:center;gap:6px}
-#part-names span::before {content:"";width:12px;height:12px;border-radius:4px;background:var(--chip);box-shadow:inset 0 0 0 1px #0002}
-#layer-control {display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
-#layer-mix {min-width:0;flex:1;height:44px;accent-color:var(--accent);margin:0}
-#layer-value {font-variant-numeric:tabular-nums;text-align:right;min-width:5ch}
-#panel #layers button {height:44px;background:var(--fill);font-size:13px}
-#panel #layers button[aria-pressed=true] {background:var(--selection);box-shadow:var(--press)}
-#layers>button {width:100%}
-#passinfo {min-height:2.6em}
+
 
 /* Keep the face visible while trying expressions. */
 #hud #tray {padding:13px}
@@ -850,22 +859,24 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
 @media(prefers-reduced-motion:reduce) {#hud #livemic[data-ptt=live] .wave i {transition:none}}
 
 /* Share the current look from Edit → Settings. */
-#share-look {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 16px;--line:var(--hairline);--bg:var(--fill)}
-#share-look button {
+#panel #share-look {margin-top:12px}
+#panel #share-look button {width:100%}
+.share-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 16px;--line:var(--hairline);--bg:var(--fill)}
+#panel .share-controls button {
   min-height:44px;padding:0 16px;border-radius:14px;font-weight:500;
   background:var(--fill);color:var(--ink);border:0;touch-action:manipulation;
 }
 #share-look #copy-look {background:var(--selection)}
-#share-look button:hover {filter:brightness(.96)}
-#share-look button:focus-visible {outline:3px solid var(--ink);outline-offset:-3px}
-#share-status {font-size:14px}
-#share-status:empty {display:none}
-#share-output {
+#panel .share-controls button:hover {filter:brightness(.96)}
+#panel .share-controls button:focus-visible {outline:3px solid var(--ink);outline-offset:-3px}
+.share-controls [role="status"] {font-size:14px}
+.share-controls [role="status"]:empty {display:none}
+.share-controls textarea {
   width:100%;min-width:0;resize:vertical;padding:12px;border-radius:10px;
   border:1px solid var(--line);color:var(--fg);background:var(--bg);
   font:16px/1.4 ui-monospace,monospace;
 }
-@media(max-width:390px) {#share-look button {flex:1 0 auto}}
+@media(max-width:390px) {#panel .share-controls button {flex:1 0 auto}}
 
 /* Keep the fourth row of moods above the dock. */
 @media(max-width:899px) {

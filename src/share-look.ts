@@ -150,9 +150,10 @@ export function applyLookSnapshot(scene: AvatarScene, raw: string): void {
 }
 
 export function initShareLook(scene: AvatarScene, bg: BgLayer, shareVisi: ShareVisi): void {
-  const status = document.getElementById("share-status")!;
-  const output = document.querySelector<HTMLTextAreaElement>("#share-output")!;
   async function copy(embed: boolean) {
+    const controls = document.getElementById(embed ? "share-embed" : "share-look")!;
+    const status = controls.querySelector('[role="status"]')!;
+    const output = controls.querySelector("textarea")!;
     const url = lookUrl(scene, bg, embed, shareVisi);
     const text = embed ? embedCode(url) : url.href;
     output.hidden = true;

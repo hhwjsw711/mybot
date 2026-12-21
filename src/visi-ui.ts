@@ -8,22 +8,33 @@ import { FIGURES, FIGURE_NAMES, allowed } from "./visi/parts/figure";
 import { HEAD_NAMES } from "./visi/parts/heads";
 import { BODY_NAMES } from "./visi/parts/bodies";
 import { FEELING_NAMES, type FeelingName } from "./visi/feelings";
-import { ACTIVITY_NAMES, type Activity } from "./visi/activities";
+import type { Activity } from "./visi/activities";
 import { ACCENT_NAMES } from "./visi/accents";
 
-export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSearchParams) => void {
+export function initVisi(scene: BroskiScene, panel: HTMLElement, takeFaceControl: () => void): (params: URLSearchParams) => void {
   const initial = sharedVisi(new URLSearchParams(location.search), true, scene.selectedMood);
   let store = initial.store;
   let renderer = mount(scene.canvas, store);
-  function section(name: string) {
-    const title = document.createElement("h2");
+  let group: HTMLDetailsElement;
+  function section(name: string, description = "") {
+    group = document.createElement("details");
+    group.open = name === "Character";
+    const title = document.createElement("summary");
     title.textContent = name;
-    panel.append(title);
+    group.append(title);
+    if (description) {
+      const note = document.createElement("p");
+      note.className = "note";
+      note.textContent = description;
+      group.append(note);
+    }
+    panel.append(group);
   }
   function row(name: string, control: HTMLElement) {
     const label = document.createElement("label");
     label.append(name, control);
-    panel.append(label);
+    group.append(label);
+    return label;
   }
   function choice<T extends string>(name: string, options: readonly T[], initial: T, change: (v: T) => void) {
     const select = document.createElement("select");
@@ -35,9 +46,20 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   }
   function range(name: string, value: number, min: number, max: number, change?: (n: number) => void) {
     const input = document.createElement("input");
-    Object.assign(input, { type: "range", min, max, step: (max-min)/100, value });
-    input.oninput = () => change?.(input.valueAsNumber);
-    row(name, input);
+    Object.assign(input, { type: "range", min, max, step: name === "Hue" ? 1 : 0.01, value });
+    const label = row(name, input);
+    const valueText = document.createElement("span");
+    valueText.className = "visi-value";
+    label.insertBefore(valueText, input);
+    function display() {
+      const seconds = name === "Hold" || name === "Transition" || name === "Lead";
+      const suffix = seconds ? " s" : name === "Hue" ? "°" : name === "Spikes" ? "" : "×";
+      const text = name === "Hold" && !input.valueAsNumber ? "Keep" : Number(input.valueAsNumber.toFixed(2)) + suffix;
+      valueText.textContent = text;
+      input.setAttribute("aria-valuetext", text);
+    }
+    input.oninput = () => { display(); change?.(input.valueAsNumber); };
+    display();
     return input;
   }
   function toggle(name: string, checked: boolean, change?: () => void) {
@@ -47,7 +69,15 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     row(name, input);
     return input;
   }
-  section("Visi");
+  const header = document.createElement("div");
+  header.className = "picker-title";
+  const heading = document.createElement("h2");
+  heading.textContent = "Visi";
+  const activity = document.createElement("span");
+  activity.id = "visi-activity";
+  header.append(heading, activity);
+  panel.append(header);
+  section("Character");
   const figure = choice("Character", FIGURE_NAMES, "visitor", figure => { store.character({figure}); syncParts(); });
   const custom = new Option("Custom", "");
   custom.disabled = true;
@@ -69,26 +99,32 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   const follow = toggle("Follow pointer", true);
   const still = toggle("Still", matchMedia("(prefers-reduced-motion: reduce)").matches, updateAccent);
   const ball = toggle("Ball while working", true, recolour);
-  section("Expression");
+  section("Expression", "Feeling follows Moods. Choose Rest to use your resting mood. Hold and transition apply to your next choice here.");
+  function manualMood() {
+    takeFaceControl();
+    scene.clearPreview();
+  }
   let lastFeeling: FeelingId | null = scene.selectedMood;
   // Visi owns the colour and timing. Keep the shared jaw and head pose in
   // sync when the user picks a feeling here or a timed hold ends.
   function syncPose(value: FeelingName | "rest") {
-    const current = value === "rest" ? nearestFeeling(store.state.restingMood) : value;
+    const current = value === "rest" ? "neutral" : value;
     lastFeeling = current === "docile" || current === "disdainful" || current === "neutral" ? null : current;
     if (scene.selectedMood !== lastFeeling) scene.setFeeling(lastFeeling);
   }
   const resting = choice("Resting mood", FEELING_NAMES, initial.restingMood, v => {
+    if (!store.state.feeling) manualMood();
     store.setRestingMood(v);
     if (!store.state.feeling) syncPose("rest");
   });
   const feeling = choice("Feeling", ["rest", ...FEELING_NAMES] as const, initial.feeling, v => {
+    manualMood();
     syncPose(v);
     store.feel(v === "rest" ? null : v, { hold: hold.valueAsNumber || undefined, over: fade.valueAsNumber });
   });
-  const hold = range("Hold (0 keeps)", 0, 0, 10);
+  const hold = range("Hold", 0, 0, 10);
   const fade = range("Transition", 0.6, 0.1, 3);
-  const activity = choice("Activity", ACTIVITY_NAMES, "idle", v => store.load({activity:v}));
+  section("Colours");
   const turn = range("Hue", initial.colours.turn, -180, 180);
   turn.onchange = recolour;
   const tint = document.createElement("input");
@@ -131,7 +167,8 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     store = next;
     renderer = mount(scene.canvas, store);
   }
-  section("Speech accents");
+  section("Speech accents", "Preview a silent gesture. This does not change your voice or how Visi moves in Talk.");
+  const accents = group!;
   const accent = choice("Accent", ACCENT_NAMES, "soft-nod", () => {});
   const size = range("Size", 1, 0, 2);
   const speed = range("Speed", 1, 0.25, 2);
@@ -140,8 +177,15 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   const play = document.createElement("button");
   play.id = "visi-accent";
   let priorActivity: Activity | null = null;
+  function previewBlock() {
+    if (document.getElementById("cambtn")?.getAttribute("aria-pressed") === "true") return "Turn off Copy face to preview";
+    if (document.body.matches(".chat-on,.call-on,.demo-on,.emote-on")) return "Finish the current session to preview";
+    if (scene.assist || scene.isTalking()) return "Return to Idle to preview";
+    return scene.activeGestures(false).length ? "Finish the action to preview" : "";
+  }
+  let blocked = "";
   function updateAccent() {
-    const unavailable = still.checked ? "Turn off Still to preview" : store.state.form !== "figure" ? "Choose Figure to preview" : "";
+    const unavailable = still.checked ? "Turn off Still to preview" : store.state.form !== "figure" ? "Choose Figure to preview" : blocked;
     play.disabled = !!unavailable;
     play.textContent = unavailable || (priorActivity ? "Stop accent" : "Preview accent");
     play.setAttribute("aria-pressed", String(!!priorActivity));
@@ -165,33 +209,50 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
   updateAccent();
   play.onclick = () => {
     if (priorActivity) { stopAccent(); return; }
+    if (previewBlock()) return;
     priorActivity = store.state.activity;
     store.speak();
     store.accent(ACCENT_NAMES[accent.selectedIndex], {size:size.valueAsNumber, speed:speed.valueAsNumber,
       lead:lead.valueAsNumber, side:side.value === "auto" ? undefined : side.value === "left" ? "left" : "right"});
     updateAccent();
   };
-  panel.append(play);
+  accents.append(play);
+  accents.ontoggle = () => { if (!accents.open) stopAccent(); };
 
-  section("Saved characters");
+  section("Saved characters", "Save a character and expression in this browser. Load restores the look without replaying speech.");
+  const result = document.createElement("p");
+  result.className = "note";
+  result.setAttribute("role", "status");
   for (const slot of [1, 2, 3]) {
     const key = "emily.visi." + slot;
     const buttons = document.createElement("div");
     const save = document.createElement("button"), load = document.createElement("button");
     save.textContent = "Save"; load.textContent = "Load";
+    for (const button of [save, load]) {
+      button.type = "button";
+      button.setAttribute("aria-label", button.textContent + " slot " + slot);
+    }
     try { load.disabled = !localStorage.getItem(key); } catch { load.disabled = save.disabled = true; }
     save.onclick = () => {
       try {
-        localStorage.setItem(key, JSON.stringify(store.state));
+        const {head, body, form, spikiness, restingMood, feeling} = store.state;
+        localStorage.setItem(key, JSON.stringify({head, body, form, spikiness, restingMood, feeling}));
+        result.textContent = "Saved slot " + slot + ".";
         load.disabled = false;
       } catch { save.textContent = "Storage full"; }
     };
     load.onclick = () => {
       try {
         stopAccent();
-        store.load(JSON.parse(localStorage.getItem(key) ?? "null"));
+        // Older slots included transient activity. Never replay a saved speaking state.
+        const snapshot = JSON.parse(localStorage.getItem(key) ?? "null");
+        delete snapshot.activity;
+        store.load(snapshot);
+        manualMood();
+        result.textContent = "Loaded slot " + slot + ".";
         syncParts();
         spikes.value = String(store.state.spikiness);
+        spikes.dispatchEvent(new Event("input"));
         const saved = store.state.feeling ? nearestFeeling(store.state.feeling) : "rest";
         feeling.value = saved;
         syncPose(saved);
@@ -202,9 +263,10 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     const line = document.createElement("div");
     line.className = "visi-slot";
     line.append("Slot " + slot, buttons);
-    panel.append(line);
+    group!.append(line);
   }
 
+  group!.append(result);
   let lastActivity: Activity | undefined;
   // Use the continuous emotion point when Chat, Type or Copy face provides one.
   window.addEventListener("broski:emotion", event => {
@@ -219,9 +281,14 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
     const a = scene.assist;
     const current = scene.isTalking() ? "speaking" : a === "listening" || a === "thinking" ? a :
       a === "loading" || a === "typing" || a === "searching" || a === "reading" ? "working" : "idle";
-    if (priorActivity && (current !== lastActivity || !renderer.hasAccent())) stopAccent();
+    if (accents.open || priorActivity) {
+      const reason = previewBlock();
+      if (priorActivity && (reason || current !== lastActivity || !renderer.hasAccent())) stopAccent();
+      if (blocked !== reason) { blocked = reason; updateAccent(); }
+    }
     if (current !== lastActivity) { store.load({ activity: current }); lastActivity = current; }
     if (scene.selectedMood !== lastFeeling) {
+      stopAccent();
       lastFeeling = scene.selectedMood;
       const next = visiMood(lastFeeling);
       feeling.value = next;
@@ -231,7 +298,8 @@ export function initVisi(scene: BroskiScene, panel: HTMLElement): (params: URLSe
       feeling.value = "rest";
       syncPose("rest");
     }
-    if (activity.value !== store.state.activity) activity.value = store.state.activity;
+    const label = priorActivity ? "Preview" : current === "idle" && a ? a : current;
+    if (activity.textContent !== label) activity.textContent = label;
     if (form.value !== store.state.form) { form.value = store.state.form; updateAccent(); }
     store.voice(level);
     const cam = scene.cameraNow();

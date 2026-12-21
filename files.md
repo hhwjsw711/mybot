@@ -1,4 +1,5 @@
 # files.md
+- [Visi controls](prds/visi-controls.md) explains how `src/visi-ui.ts` follows the shared mood and how `src/main.ts` positions Copy look link. Browser checks live in `scripts/visi-controls-test.mjs`.
 - [Pick builds](prds/pick-and-film.md) use `scripts/about-docs.ts` and `vite.config.ts` to detect local film assets. `scripts/social-card.ts` and `scripts/social-card-test.mjs` generate and check Open Graph and X previews from `public/og.png`.
 - [First picks](prds/pick-first-visit.md) covers the people icon and per-style editor history in `src/studio.ts`.
 

@@ -200,7 +200,7 @@ async function suite(phone){
       el('styles').querySelector('[data-style=feelings]').click();
       return broski.selectedMood===mood && broski.bgOn===bg && !vis('tray');
     })()`);
-    await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,callbtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,callbtn,scopebtn,cambtn,gear"},dockhide'`);
+    await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,callbtn,morebtn":"wheelbtn,actbtn,livemic,callbtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===20 && box('livemic').height===52");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
     await check("mybot.wtf branding",`document.title === 'mybot.wtf | Give your bot a face' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
@@ -263,7 +263,7 @@ async function suite(phone){
       if(group==="quickacts"){
         if(phone){
           await click("morebtn");
-          await check("More","[...moremenu.children].filter(b=>b.offsetWidth).length===8 && vis('tiltbtn')");
+          await check("More","[...moremenu.children].filter(b=>b.offsetWidth).length===7 && vis('tiltbtn')");
           await shot("m2-more");
         }
         await click("gear");
@@ -368,7 +368,7 @@ async function suite(phone){
     await act("broski.setFeeling('calm');swatches.firstElementChild.click();click('tab-settings');click('camprevtoggle');click('cleanbtn')");
     await check("Clean","document.body.classList.contains('clean') && !vis('dock')");
     await act("broskiClean.set(false)");
-    await menu("movebtn");
+    await menu("gear");await click("tab-settings");await click("movebtn");
     await check("Move at lower left",`vis('joy') && box('joywrap').left>=0 && box('joywrap').left<=24 &&
       ${phone?"box('joywrap').bottom < box('dock').top":"box('joywrap').right < box('dock').left && box('joywrap').bottom===box('dock').bottom"}`);
     await shot("move");
@@ -545,7 +545,7 @@ async function suite(phone){
       await act("key('Escape')");
       await resize(320,640);
       await check("narrow phone","box('dock').left>=0 && box('dock').right<=320 && box('dockhide').right<=320 && box('wheelbtn').left>=0 && livemic.scrollWidth<=livemic.clientWidth+1 && livemic.scrollHeight<=livemic.clientHeight+1");
-      await menu("movebtn");await click("dockhide");
+      await menu("gear");await click("tab-settings");await click("movebtn");await click("dockhide");
       await check("narrow phone pad and restore","box('joywrap').right<box('dockshow').left && box('dockshow').right<=innerWidth && canTap(dockshow)");
       await click("dockshow");await act("key('Escape')");
     }

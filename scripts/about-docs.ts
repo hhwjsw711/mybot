@@ -6,7 +6,6 @@ import type { Plugin } from "vite";
 // and the same sections make about.md, so the pages and the Markdown can't drift apart.
 const PAGES = [
   { id: "ab-start", file: "docs.html", title: "Getting started", blurb: "Watch the 34-second tour, choose a face and start talking to your bot.", icon: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" },
-  { id: "ab-layers", file: "docs/layers.html", title: "Layers", blurb: "Take the avatar apart with Material breakdown.", icon: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" },
   { id: "ab-backgrounds", file: "docs/backgrounds.html", title: "Backgrounds", blurb: "Turn on a backdrop, tune it and share a seed.", icon: "M3 5h18v14H3zM7 15l4-4 4 4 2-2 4 4M15 9h.3" },
   { id: "ab-voice", file: "docs/camera-voice.html", title: "Camera and voice", blurb: "Copy face, calls, Chat, memory and Agent Rooms.", icon: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8" },
   { id: "share", file: "docs/share.html", title: "Share or embed", blurb: "Copy a look link or an embed and estimate costs.", icon: "M3 4h18v16H3zM14 4v16" },

@@ -76,6 +76,11 @@ async function verify() {
   const styles = [...document.querySelectorAll("#styles button")].map(b => b.dataset.style).concat("orb");
   for (const style of styles) {
     scene.setStyle(style);
+    if (style === "sila") {
+      check(!layer.on, "Sila should reveal its own chamber");
+      // Explicitly restore the backdrop under test after the style switch.
+      layer.set(true, BGS.findIndex(b => b.id === "chroma"));
+    }
     if (style === "visi") await checkVisi();
     byId("copy-embed").click();
     container.innerHTML = copied;

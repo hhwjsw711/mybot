@@ -2,7 +2,6 @@
 // and forwards the section links the old About modal used.
 const pages: Record<string, string> = {
   about: "docs.html", docs: "docs.html", "ab-start": "docs.html",
-  layers: "docs/layers.html", "ab-layers": "docs/layers.html",
   "ab-backgrounds": "docs/backgrounds.html",
   "ab-voice": "docs/camera-voice.html",
   share: "docs/share.html", costs: "docs/share.html#costs",

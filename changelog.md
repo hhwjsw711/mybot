@@ -33,6 +33,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
+- When a reply has no voice, a short note under the caption says why, for example that the daily ElevenLabs limit was reached.
 - Avatar speaks with ElevenLabs only. When the voice is unavailable or over its limit, the reply shows as a caption instead of the browser voice. Admins can turn the device voice back on under What Avatar says.
 - Voice reply defaults are 8,000 characters per IP in 24 hours and 50,000 sitewide per day. The per-IP limit accepts up to 1,000,000 in the admin dashboard.
 

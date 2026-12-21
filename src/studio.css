@@ -417,7 +417,7 @@ body.fit-page:not(.typing) {
   width:min(640px,calc(100% - 48px + 2 * min(var(--shift), -1 * var(--shift)))); color:var(--ink);
   font:400 16px/1.35 Arial,Helvetica,sans-serif; letter-spacing:normal;
 }
-#livetext,#liveyou,#livesources,#liverow,#demobar,#emote,#saybox {
+#livetext,#liveyou,#livesources,#livenote,#liverow,#demobar,#emote,#saybox {
   background:rgba(253,253,250,.94); color:var(--ink); box-shadow:var(--float); border:0; text-shadow:none;
 }
 #livetext::before {content:none}
@@ -444,6 +444,9 @@ body.sila #livebar[data-kind=warn] #livetext {color:#ffd9bf}
 #livesources a:hover {background:var(--fill)}
 #livesources a:focus-visible {outline:3px solid var(--ink);outline-offset:-3px}
 .clean #livesources,#livebar:not([data-kind=bot]) #livesources {display:none}
+/* Says why a reply has no sound, so a silent caption never looks like a bug. */
+#livenote {order:2;max-width:100%;margin:0;padding:6px 12px;border-radius:15px;font-size:13px}
+.clean #livenote,#livebar:not([data-kind=bot]) #livenote {display:none}
 .kb-open #livebar:has(#livesources:not([hidden])) #liveyou {display:none}
 @media (max-height:430px) {
   #livebar:has(#livesources:not([hidden])) #liveyou {display:none}

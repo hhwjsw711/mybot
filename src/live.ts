@@ -68,6 +68,9 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   let words: { el: HTMLElement; end: number }[] = [], revealIdx = 0, revealOn = false;
   const youEl = $("liveyou");
   const sourceRow = $("livesources");
+  const noteEl = $("livenote");
+  /** Why the current reply has no sound. Cleared with the caption. */
+  function setNote(text = ""): void { noteEl.textContent = text; noteEl.hidden = !text; }
   // The links outlive the caption fade, but only for the current answer.
   function setSources(sources: ReplySource[] = []): void {
     if (!sources.length && sourceRow.hidden) return;
@@ -103,7 +106,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   function caption(text: string, kind: "info" | "you" | "bot" | "warn" = "info", ms = 0): void {
     cameraOwnsCaption = false;
     clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer);
-    setSources();
+    setSources(); setNote();
     paintText(text, kind);
     bar.dataset.kind = kind; bar.dataset.faded = "0"; bar.hidden = false;
     bar.classList.remove("in"); void bar.offsetWidth; bar.classList.add("in");
@@ -111,7 +114,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     if (ms > 0) capTimer = window.setTimeout(() => { if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }, ms);
   }
   function fadeCaption(): void { bar.dataset.faded = "1"; }
-  function hideCaption(): void { cameraOwnsCaption = false; setSources(); clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
+  function hideCaption(): void { cameraOwnsCaption = false; setSources(); setNote(); clearTimeout(capTimer); clearTimeout(fadeTimer); clearInterval(revealTimer); if (!say.classList.contains("on") && !convOn()) bar.hidden = true; else fadeCaption(); }
   /** Light up the words up to character index n (the last line stays in view; older lines roll up). */
   function revealTo(n: number): void {
     if (!words.length) return;
@@ -1207,12 +1210,14 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   async function speak(text: string, my = turn, capText?: string, sources?: ReplySource[]): Promise<void> {
     speaking = true; pauseRec(); setEarUi(); setState("thinking"); if (phase !== "off") setPhase("thinking"); else if (stopBtn) stopBtn.hidden = false;
     const stale = (): boolean => my !== turn;
+    let quiet = false;   // true when this reply has no sound and shows as a caption only
     const onStart = (): void => {
       if (stale()) return;
       stamp("audioStart"); if (earOn) setPhase("speaking"); setState("speaking");
       const shown = capText ?? text;
       caption(shown, "bot");
       setSources(sources);
+      if (quiet) setNote(voice.reason || "Avatar’s voice is unavailable. Replies show as captions for now.");
       startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi();
     };
     if (voice.wants()) {
@@ -1228,7 +1233,8 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     // ElevenLabs only unless the admin allows the browser voice: the reply then shows as a caption, timed like speech.
     if (voice.fallback) { voice.noteDevice(); logV("speaking with device voice" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : "")); }
     else logV("no voice, caption only" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
-    await speakDevice(text, onStart, !voice.fallback);
+    quiet = !voice.fallback;
+    await speakDevice(text, onStart, quiet);
     if (stale()) return;
     if (stopBtn && phase === "off") stopBtn.hidden = true;
   }

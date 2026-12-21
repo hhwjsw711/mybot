@@ -445,7 +445,7 @@ body.sila #livebar[data-kind=warn] #livetext {color:#ffd9bf}
 #livesources a:focus-visible {outline:3px solid var(--ink);outline-offset:-3px}
 .clean #livesources,#livebar:not([data-kind=bot]) #livesources {display:none}
 /* Says why a reply has no sound, so a silent caption never looks like a bug. */
-#livenote {order:2;max-width:100%;margin:0;padding:6px 12px;border-radius:15px;font-size:13px}
+#livenote {order:2;max-width:100%;margin:0;padding:6px 12px;border-radius:15px;font-size:13px;line-height:1.35}
 .clean #livenote,#livebar:not([data-kind=bot]) #livenote {display:none}
 .kb-open #livebar:has(#livesources:not([hidden])) #liveyou {display:none}
 @media (max-height:430px) {
@@ -1084,3 +1084,23 @@ body.call-split.duo-on #call-self {
 .cj-steps svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cj-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #calljoin .note {margin:0;font-size:13px;color:var(--copy)}
+
+/* Keep the controls outside the picture so captions stay visible on phones. */
+#intro {
+  padding:0; margin:auto; border:0; border-radius:20px; color:#fff; background:#08090d;
+  width:min(660px,calc(100vw - 24px - var(--safe-l) - var(--safe-r)),calc(100dvh - 98px - var(--safe-t) - var(--safe-b)));
+  max-height:none; max-width:none; overflow:hidden; box-shadow:var(--float);
+}
+#intro::backdrop {background:rgb(8 9 13 / .85)}
+#intro video {display:block; width:100%; aspect-ratio:1; object-fit:contain}
+#intro .intro-progress {height:3px; background:#34363b}
+#intro .intro-progress span {display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left}
+#intro .intro-actions {display:flex; align-items:center; padding:10px; gap:6px}
+#intro button {
+  display:grid; place-items:center; color:inherit; background:#26272c; font:650 15px Figtree,system-ui,sans-serif;
+  border:0; padding:0 14px; border-radius:24px; min-height:44px; min-width:44px; cursor:pointer;
+}
+#intro #intro-close {position:absolute; right:10px; top:10px; background:#08090dcc; padding:0}
+#intro #intro-skip {margin-left:auto; background:#fff; color:var(--ink); min-width:68px}
+#intro button:hover {filter:brightness(1.18)}
+#intro button:focus-visible {outline:2px solid #fff; outline-offset:3px}

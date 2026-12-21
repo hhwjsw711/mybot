@@ -1232,7 +1232,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     }
     // ElevenLabs only unless the admin allows the browser voice: the reply then shows as a caption, timed like speech.
     if (voice.fallback) { voice.noteDevice(); logV("speaking with device voice" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : "")); }
-    else logV("no voice, caption only" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
+    else logV("no voice, caption shown" + (voice.reason ? " (" + voice.reason.slice(0, 40) + ")" : ""));
     quiet = !voice.fallback;
     await speakDevice(text, onStart, quiet);
     if (stale()) return;

@@ -6,6 +6,7 @@
 
 
 ## Completed
+- [x] 2026-12-21 08:14 UTC Moved Expression lines to Edit People → Skin and fixed embedded portrait startup. Local build and 124 browser checks passed.
 - [x] 2026-12-21 00:00 UTC Fixed [People lip sync](prds/people-talk-sync.md) in Talk and Record. Replayed the same ElevenLabs reply across Soft, Natural and Expressive. Verified the start of Talk, voiced word breaks, pauses, interruption and a captioned recording.
 - [x] 2026-12-20 22:45 UTC Installed Convex Auth 2.1.0 and enabled [admin sign-in](prds/avatar-admin.md) on development. Tested the complete account flow on isolated local Convex. Production unchanged.
 - [x] 2026-12-20 22:38 UTC Built local voice, chat, call and web search limits with dashboard controls. Tested the new voice caps and keyed Firecrawl reservations without a real key. No production changes.

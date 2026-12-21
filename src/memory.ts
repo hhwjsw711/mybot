@@ -26,7 +26,8 @@ export function fillFaces(select: HTMLSelectElement) {
 
 export function initMemory(choose: (face: Exclude<Face, "auto">) => void) {
   if (window.top !== window.self) {
-    document.getElementById("guest-tools")!.hidden = true;
+    // Studio already removes the Agents pane in embedded views.
+    document.getElementById("guest-tools")?.setAttribute("hidden", "");
     return;
   }
   const dialog = document.createElement("dialog");

@@ -1,5 +1,4 @@
 #portrait-light {display:contents}
-#portrait-light>label {order:1}
 #panel #studio-light {display:flex;gap:12px;align-items:center;width:100%;padding:0 4px;min-height:48px}
 #studio-light span {display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;color:var(--copy)}
 #studio-light span::after {

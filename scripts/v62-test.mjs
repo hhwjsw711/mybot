@@ -393,7 +393,7 @@ async function suite(phone){
       const portrait = style === "person" || style === "alloy";
       await check(style+" specific settings",`broski.styleId==='${style}' && el('mouthtoggle').disabled===${portrait || style==="baymax" || style==="sila"} &&
         !el('materials').hidden && !el('breakdown').hidden && el('portrait-light').hidden===${!portrait} &&
-        document.querySelector('#portrait-light > label').hidden===${style!=="person"} &&
+        !document.querySelector('#portrait-light > label') &&
         el('feelings-colour').hidden===${style!=="feelings"} && el('visor-options').hidden===${style!=="visor"} &&
         el('sila-options').hidden===${style!=="sila"} && el('lumi-options').hidden===${style!=="lumi"} && el('gloss-finish').hidden===${style!=="broski"} &&
         [...document.querySelectorAll('.baymax-actions')].every(row=>row.hidden===${style!=="baymax"}) &&

@@ -39,6 +39,19 @@ async function verify(width, height) {
     for (const [name, id] of Object.entries(links)) {
       const scene = await open("?style=" + name);
       check(scene.styleId === id && !scene.orbOn && scene.flatOn === (name === "flat"), name + " style link");
+      if (id === "person") {
+        click("#personedit");
+        const lines = '.pc-pane[data-tab="skin"] input[aria-label="Expression lines"]';
+        const input = get(lines);
+        check(input?.value === "0", "Expression lines starts at zero under Skin");
+        input.value = "67";
+        input.dispatchEvent(new w.Event("input"));
+        check(scene.portraitLight.wrinkles === .67 && input.getAttribute("aria-valuetext") === "67%", "Expression lines updates shading");
+        click(".pc-tabs button:nth-child(2)");
+        check(!get(lines), "Expression lines leaves with Skin");
+        click(".pc-tabs button:first-child");
+        check(get(lines)?.value === "67", "Skin restores Expression lines");
+      }
     }
     let b = await open("?style=orb");
     const orb = () => b.styleId === "feelings" && b.orbOn && b.getColors().headMid === "#454545" &&
@@ -65,7 +78,7 @@ async function verify(width, height) {
     for (let i = 0; i < 200 && !b.realActive(); i++) await wait(65);
     check(b.styleId === "alloy" && b.realActive(), "Alloy ready");
     check(!get("#breakdown").hidden && !get("#portrait-light").hidden && get("#feelings-colour").hidden && get("#mouthtoggle").disabled &&
-      get("#portrait-light > label").hidden && !get("#materials").hidden, "Alloy controls");
+      !get("#portrait-light > label") && !get("#materials").hidden, "Alloy controls");
     b.setMouth(false);
     check(b.mouthOn, "permanent faceplate");
     b.bgOn = false;
@@ -107,7 +120,7 @@ async function verify(width, height) {
     b.setStyle("person");
     render();
     await wait(60);
-    check(!get("#breakdown").hidden && !get("#portrait-light > label").hidden, "People controls restored");
+    check(!get("#breakdown").hidden && !get("#portrait-light").hidden && !get("#portrait-light > label"), "People controls restored");
     b.setStyle("alloy");
     render();
     check(w.__personReal.hairTris === 0, "no People hair");

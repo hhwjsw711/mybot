@@ -184,7 +184,7 @@ Start with the active style in a disclosure. Expand to a labeled preview grid. R
 
 Show five named portraits in one row and eight labeled moods in two rows of four. Use the current library size for each **All** link and **Show less** to fold the list. Keep an out-of-row selection visible when folded. After an edit, distinguish a custom look from the original preset.
 
-Put **Edit People** below the portraits on desktop and beside Style on phones. Follow Mood with camera framing, studio light, material layers and wrinkle detail where supported. Keep Full, Face, Eyes and Mouth consistent between Look and the editor.
+Put **Edit People** below the portraits on desktop and beside Style on phones. Follow Mood with camera framing, studio light and material layers where supported. Keep Expression lines after Skin detail in Edit People → Skin. Keep Full, Face, Eyes and Mouth consistent between Look and the editor.
 
 Open the editor in the panel. Keep Done, Shuffle, Undo, Reset and Share together. Preserve the reset confirmation and saved looks. Group Skin, Face, Eyes, Brows, Mouth, Hair, Glasses, Hat, Age and Body by name. Pair sliders with values and swatches with accessible names.
 

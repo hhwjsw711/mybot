@@ -363,6 +363,24 @@ export function initPerson(scene: BroskiScene): PersonDebug {
         row.appendChild(preview);
       }
       pane.appendChild(row); syncRow(row, c.k);
+      // Expression lines use the session's lighting settings, outside saved portrait data.
+      if (c.k === "complexion" && scene.portraitLight) {
+        const light = scene.portraitLight;
+        const lines = document.createElement("div");
+        lines.className = "pc-row pc-slider";
+        lines.innerHTML = '<div class="pc-lab">Expression lines<output></output></div><input type="range" min="0" max="100" aria-label="Expression lines">';
+        const input = lines.querySelector("input")!;
+        const output = lines.querySelector("output")!;
+        const show = () => {
+          output.textContent = input.value + "%";
+          input.setAttribute("aria-valuetext", output.textContent);
+        };
+        input.value = String(Math.round(light.wrinkles * 100));
+        input.oninput = () => { light.wrinkles = input.valueAsNumber / 100; show(); };
+        input.ondblclick = () => { input.value = "0"; light.wrinkles = 0; show(); };
+        show();
+        pane.append(lines);
+      }
     }
     pane.appendChild(slotsEl);   // saved looks sit at the end of every tab, so the sliders get the room on a phone
   }

@@ -43,7 +43,7 @@ The matched pairs are in `../broski-3d-site-shots/2026-12-19-hair-closeup/` rela
 
 ## Production verification
 
-2026-12-19 22:53 UTC. [Commit 677902b](https://github.com/waynesutton/agent-life/commit/677902b) is live as Convex static release aa88a326. The backend was unchanged. Before publishing, all 40 files on the live site matched a build of `8bb6bb1`.
+2026-12-19 22:53 UTC. [Commit 677902b](https://github.com/waynesutton/mybot/commit/677902b) is live as Convex static release aa88a326. The backend was unchanged. Before publishing, all 40 files on the live site matched a build of `8bb6bb1`.
 
 - All 40 built files and 17 page and embed URLs matched production byte for byte. The [health endpoint](https://secret-bass-765.convex.site/api/health) returned success.
 - Seven close-ups captured on the live site matched the tested local build pixel for pixel in six views. The seventh is the first view of a run, which varies between runs.

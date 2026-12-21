@@ -159,7 +159,7 @@ Steps are in chronological order. Each step names who owns it.
 
 ### Phase 0: Pre-flight decisions (Wayne)
 
-1. Approve the package name (for example `@avatar/sdk` or `avatar-sdk`), open-source license, and repository location (workspace package inside `agent-life` vs separate repo).
+1. Approve the package name (for example `@avatar/sdk` or `avatar-sdk`), open-source license, and repository location (workspace package inside `mybot` vs separate repo).
 2. Confirm the v1 style allowlist after asset audit. Recommended starting set: Feelings, People, Sila, Lumi, and Alloy.
 3. Confirm whether to host a public CDN mirror of versioned SDK assets alongside npm, or require self-hosting in v1.
 

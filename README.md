@@ -28,6 +28,6 @@
 - [Alan’s 3D head](https://x.com/alanomrv/status/2134269013379432623) inspired Lumi.
 - [Josh Kim](https://github.com/joshkim456/visi) created Visi.
 
-The demo uses open-source software, including [Visi](src/visi/LICENSE) and [MediaPipe](https://github.com/google-ai-edge/mediapipe). The [app repository](https://github.com/waynesutton/agent-life) is currently private.
+The demo uses open-source software, including [Visi](src/visi/LICENSE) and [MediaPipe](https://github.com/google-ai-edge/mediapipe). This [repository](https://github.com/waynesutton/mybot) holds the full app.
 
 [Full credits, sources and licenses](https://mybot.wtf/docs/credits.html)

@@ -31,3 +31,7 @@
 The demo uses open-source software, including [Visi](src/visi/LICENSE) and [MediaPipe](https://github.com/google-ai-edge/mediapipe). This [repository](https://github.com/waynesutton/mybot) holds the full app.
 
 [Full credits, sources and licenses](https://mybot.wtf/docs/credits.html)
+
+## License
+
+mybot.wtf is released under the [MIT License](LICENSE). Bundled third-party code, such as [Visi](src/visi/LICENSE), keeps its own license.

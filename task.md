@@ -6,7 +6,15 @@
 
 
 ## Completed
+- [x] 2026-12-21 09:23 UTC Verified the [image-only GitHub build](prds/pick-and-film.md) at 320, 390 and 1280 px. All nine share cards use the production Open Graph image. The film and posters stay local.
 - [x] 2026-12-21 08:14 UTC Moved Expression lines to Edit People → Skin and fixed embedded portrait startup. Local build and 124 browser checks passed.
+- [x] 2026-12-21 08:06 UTC Released [Pick’s people icon and editor](prds/pick-first-visit.md) in `40255842`. All 79 URLs matched. Verified all nine styles, repeat picks, reload and a returning visitor.
+- [x] 2026-12-21 08:04 UTC Tested [first picks](prds/pick-first-visit.md) locally across all nine styles, plus repeat selections and reload.
+- [x] 2026-12-21 07:13 UTC Deployed [Pick layout A and homepage sound](prds/pick-and-film.md) in release `b9c76e8a`. Verified 77 files, two routes, three picker sizes, sound controls, guide replay and 75 Moods and Act checks.
+- [x] 2026-12-21 06:58 UTC Kept [Pick layout A](prds/pick-and-film.md) for #77 and documented the all-names-visible layout in [the design guide](DESIGN.md).
+- [x] 2026-12-21 06:46 UTC Built [Pick and homepage sound](prds/pick-and-film.md) locally. Checked the picker at 14 widths, keyboard selection and Edit People. Passed the production build and 96 film checks. Chrome muted a direct visit and allowed sound from the guide replay.
+- [x] 2026-12-21 06:28 UTC Deployed [Pick and the first-visit arrow](prds/pick-first-visit.md) to mybot.wtf in static release `601b18ea`. Verified all 77 files, both entry routes, nine share cards, the picker, dismissal and return visits.
+- [x] 2026-12-21 06:01 UTC Renamed the dock button to [Pick](prds/pick-first-visit.md) and added the first-visit Start here arrow. Verified 91 browser assertions, nine screen sizes and nine share cards locally.
 - [x] 2026-12-21 00:00 UTC Fixed [People lip sync](prds/people-talk-sync.md) in Talk and Record. Replayed the same ElevenLabs reply across Soft, Natural and Expressive. Verified the start of Talk, voiced word breaks, pauses, interruption and a captioned recording.
 - [x] 2026-12-20 22:45 UTC Installed Convex Auth 2.1.0 and enabled [admin sign-in](prds/avatar-admin.md) on development. Tested the complete account flow on isolated local Convex. Production unchanged.
 - [x] 2026-12-20 22:38 UTC Built local voice, chat, call and web search limits with dashboard controls. Tested the new voice caps and keyed Firecrawl reservations without a real key. No production changes.

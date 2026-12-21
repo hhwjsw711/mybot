@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- The first dock button now says Pick. A red hand-drawn arrow points to it after the first visit’s intro. Tap Start here to choose an avatar or dismiss the tip with X or Escape.
 
 - A local admin dashboard for voice, chat, calls and search. Convex Auth restricts account creation to two invited usernames. Setup codes expire after 15 minutes. Firecrawl accepts an optional server key and has a separate daily credit cap.
 
@@ -32,6 +33,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
 
 ### Changed
+- Builds without the launch film show the Pick hint on first visit. The guide uses the Open Graph image and links to the tour on mybot.wtf.
+- Pick has a people icon. New visitors see the editor the first time they pick each style.
 - Moved Wrinkle detail from Look to Edit People → Skin and renamed it Expression lines.
 
 - When a reply has no voice, a short note under the caption says why, for example that the daily ElevenLabs limit was reached.
@@ -58,6 +61,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Removed Inez and Cora from both Portraits lists. Zuri takes Inez’s spot in the first five.
 
 ### Fixed
+- A saved camera setting no longer hides the homepage video. On iPhone and iPad the player loads one MP4 for local playback. If loading fails, the poster stays visible with a Retry button. Getting started links back to the homepage player.
 
 - People follows the ElevenLabs playback clock in Talk. The mouth no longer repeats the first syllable during a delayed start. Talk and Record keep vowels open across word breaks when the voice is still audible.
 
@@ -75,6 +79,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Link to About, docs and credits with `#about`, `#docs` and `#credits`. Open the full guide at `/about.md` or find it through `/llms.txt`.
 
 - Drafted the [Avatar SDK proposal](prds/avatar-sdk.md) for connecting an existing agent to a portrait.
+
+## [Release b9c76e8a] - 2026-12-21
+
+### Changed
+
+- Pick shows larger portraits on one white surface. A frame marks the current avatar. All nine names stay visible on phones.
+- The homepage film tries to play with sound. If the browser blocks audio, tap Sound on. If it blocks playback, tap Play to start with sound.
 
 ## [Release 63957149] - 2026-12-20
 

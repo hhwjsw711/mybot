@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { socialCard } from "./social-card";
 import type { Plugin } from "vite";
 
 // The guide is one source, src/about.html. Each top-level section becomes a page here,
 // and the same sections make about.md, so the pages and the Markdown can't drift apart.
 const PAGES = [
-  { id: "ab-start", file: "docs.html", title: "Getting started", blurb: "Pick a style, try a mood and edit a portrait.", icon: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" },
+  { id: "ab-start", file: "docs.html", title: "Getting started", blurb: "Watch the 34-second tour, choose a face and start talking to your bot.", icon: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" },
   { id: "ab-layers", file: "docs/layers.html", title: "Layers", blurb: "Take the avatar apart with Material breakdown.", icon: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" },
   { id: "ab-backgrounds", file: "docs/backgrounds.html", title: "Backgrounds", blurb: "Turn on a backdrop, tune it and share a seed.", icon: "M3 5h18v14H3zM7 15l4-4 4 4 2-2 4 4M15 9h.3" },
   { id: "ab-voice", file: "docs/camera-voice.html", title: "Camera and voice", blurb: "Copy face, calls, Chat, memory and Agent Rooms.", icon: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8" },
@@ -13,10 +14,20 @@ const PAGES = [
   { id: "ab-credits", file: "docs/credits.html", title: "Credits and sources", blurb: "References, licenses and attributions.", icon: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c1-10 15-10 16 0" },
 ] as const;
 
+// Only offer local playback when both aspect ratios and their posters are available.
+export const hasLaunchFilm = ["too-close", "too-close-wide"].every(name =>
+  ["mp4", "webp"].every(ext => existsSync(`public/demo/${name}.${ext}`))
+);
+
 function guide() {
-  return readFileSync("src/about.html", "utf8")
+  const html = readFileSync("src/about.html", "utf8")
     .replace(/<!--(?!SOURCES)[\s\S]*?-->\n?/, "")
     .replace("<!--SOURCES-->", () => readFileSync("src/sources.html", "utf8"));
+  if (hasLaunchFilm) return html;
+  return html.replace(/<figure class="doc-film"[\s\S]*?<!-- end launch film -->/, `<figure class="doc-shot" id="launch-film">
+    <img src="/og.png" width="1200" height="630" alt="Five faces from the mybot.wtf launch film">
+  </figure>
+  <p><a href="https://mybot.wtf/?intro=1">Watch the 34-second tour on mybot.wtf</a> or read the transcript below.</p>`);
 }
 
 function sections(): Map<string, string> {
@@ -35,22 +46,14 @@ function page(index: number, body: string, origin: string): string {
     `<a href="/${p.file}"${p === current ? ' aria-current="page"' : ""}>${svg(p.icon)}${p.title}</a>`).join("\n      ");
   const step = (p: typeof PAGES[number] | undefined, label: string, rel: string) =>
     p ? `<a class="step ${rel}" rel="${rel}" href="/${p.file}"><small>${label}</small>${p.title}</a>` : "<span></span>";
-  const title = current.title + " | Avatar docs";
+  const title = current.title + " | mybot.wtf docs";
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title}</title>
-<meta name="description" content="${current.blurb}">
-<link rel="canonical" href="${origin}/${current.file}">
+${socialCard(origin, "/" + current.file, title, current.blurb, "article")}
 <meta name="theme-color" content="#ffffff">
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="Avatar">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${current.blurb}">
-<meta property="og:url" content="${origin}/${current.file}">
-<meta property="og:image" content="${origin}/og.png">
 <link rel="alternate" type="text/markdown" href="/about.md">
 <link rel="icon" href="/favicon.svg?v=0db9d20" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico?v=0db9d20" sizes="any">
@@ -60,7 +63,7 @@ function page(index: number, body: string, origin: string): string {
 <body>
 <a class="skip" href="#doc">Skip to the guide</a>
 <header class="top">
-  <a class="back" id="back" href="/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>Avatar</a>
+  <a class="back" id="back" href="/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg><span class="brand-stamp">mybot.wtf</span></a>
   <strong>Docs</strong>
   <a class="md" href="/about.md">Markdown</a>
 </header>
@@ -83,6 +86,13 @@ ${body}    </article>
   </main>
 </div>
 <script>
+// Match the poster to the browser's first playable source without loading the film.
+var film = document.querySelector(".doc-film video");
+if (film) {
+  var source = Array.from(film.querySelectorAll("source")).find(s => !s.media || matchMedia(s.media).matches);
+  film.poster = source.src.replace(".mp4", ".webp");
+  film.parentElement.classList.toggle("wide", Boolean(source.media));
+}
 // Desktop shows the page list open. Phones keep it folded under the current title.
 var menu = document.querySelector(".menu"), wide = matchMedia("(min-width:900px)");
 function fit() { menu.open = wide.matches; }
@@ -107,7 +117,7 @@ try {
 
 // Convert the guide's article blocks only. Skip controls and preview images.
 function markdown(origin: string) {
-  const lines = ["# About Avatar", ""];
+  const lines = ["# About mybot.wtf", ""];
   const blocks = /<(h[123]|summary|p|li|dt|dd|ol)\b[^>]*>([\s\S]*?)<\/\1>/g;
   function inline(html: string) {
     return html.trim()
@@ -134,13 +144,15 @@ function markdown(origin: string) {
 }
 
 function documents(origin: string): Record<string, string> {
-  const index = `# Avatar
+  const index = `# mybot.wtf
 
-> Avatar is a browser playground for expressive 3D characters.
+> Pick a 3D face, talk to your bot, call a friend or bring an agent into a room.
+
+[Watch the 34-second tour](${origin}/docs.html#launch-film) or read the transcript.
 
 ## Documentation
 
-- [About Avatar](${origin}/about.md) has every docs page in one Markdown file, including credits and sources.
+- [About mybot.wtf](${origin}/about.md) has every docs page in one Markdown file, including credits and sources.
 ${PAGES.map(p => `- [${p.title}](${origin}/${p.file}): ${p.blurb}`).join("\n")}
 
 ## For agents

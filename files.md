@@ -1,4 +1,10 @@
 # files.md
+- [Pick builds](prds/pick-and-film.md) use `scripts/about-docs.ts` and `vite.config.ts` to detect local film assets. `scripts/social-card.ts` and `scripts/social-card-test.mjs` generate and check Open Graph and X previews from `public/og.png`.
+- [First picks](prds/pick-first-visit.md) covers the people icon and per-style editor history in `src/studio.ts`.
+
+- [Pick and homepage sound](prds/pick-and-film.md) covers portrait selection in `src/studio.css` and the audio fallback in `src/intro.ts`. The playback checks live in `scripts/launch-film-test.mjs`.
+
+- [Pick on the first visit](prds/pick-first-visit.md) uses the arrow in `index.html`, layout in `src/studio.css` and the intro check in `src/intro.ts`. `scripts/launch-film-test.mjs` checks the picker, dismissal and return visits.
 
 - `public/favicon.svg` supplies the face for `public/favicon.ico` and `public/apple-touch-icon.png`.
 

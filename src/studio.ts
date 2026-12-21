@@ -9,7 +9,7 @@ const landscape = matchMedia("(min-width: 710px) and (max-height: 500px), (min-w
 const sideEmotes = matchMedia("(min-width: 540px) and (max-height: 500px)");
 const sheet = () => mobile.matches && !landscape.matches;
 const paths: Record<string, string> = {
-  lookbtn: "M16 21a9 9 0 1 1 5-8c0 2-1 3-3 3h-2c-3 0 2 5 0 5ZM7 12h.1M9 8h.1M14 7h.1M17 11h.1",
+  lookbtn: "M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M17 4.5a4 4 0 0 1 0 7M20 15.5a4 4 0 0 1 2 3.5v2",
   movebtn: "M12 16V9m3-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 13H5l-3 5v2h20v-2l-3-5h-2",
   wheelbtn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8.5 10v.3m7-.3v.3M8 14q4 5 8 0",
   actbtn: "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5ZM19 2v4m-2-2h4",
@@ -278,6 +278,18 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   look.addEventListener("click", e => {
     if (pop === "looktray" && !e.detail) styles.querySelector<HTMLElement>('[tabindex="0"]')?.focus({preventScroll:true});
   });
+  // Capture eligibility before a choice or arrow preview saves the first style.
+  const pickKey = "avatar-pick-editors";
+  const visited = new Set<string>();
+  let guidePicks = true;
+  try {
+    const saved = localStorage.getItem(pickKey);
+    if (saved === null && localStorage.getItem("broski-style")) guidePicks = false;
+    else {
+      for (const id of saved?.split(",") ?? []) if (id) visited.add(id);
+      if (saved === null) localStorage.setItem(pickKey, "");
+    }
+  } catch { /* Keep first picks in memory when storage is blocked. */ }
   styles.addEventListener("click", e => {
     // Arrow keys preview via a programmatic click. Only a direct choice dismisses the tray.
     if (!e.isTrusted || !(e.target as Element).closest("button")) return;
@@ -286,16 +298,24 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
       styleToggle.focus({preventScroll:true});
       return;
     }
+    const style = scene.styleId;
+    if (guidePicks && !visited.has(style)) {
+      visited.add(style);
+      try { localStorage.setItem(pickKey, [...visited].join(",")); } catch { /* Tab only. */ }
+      openLook(e);
+      return;
+    }
     hidePop();
     look.focus({preventScroll:true});
   });
-  byId("lookedit").onclick = e => {
+  byId("lookedit").onclick = openLook;
+  function openLook(e: MouseEvent) {
     snap = 1;
     select(tabs[0]);
     panelState(true);
     if (scene.styleId === "person") editor.open();
     if (!e.detail) (editor.isOpen() ? person.querySelector<HTMLElement>(".pc-done")! : tabs[0]).focus({preventScroll:true});
-  };
+  }
   byId("allbtn").onclick = () => {
     const all = byId("allfaces");
     all.hidden = !all.hidden;
@@ -436,6 +456,7 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     else if (open) byId("panelclose").click();
     else if (body.classList.contains("say-on")) byId("sayclose").click();
     else if (body.classList.contains("chat-on")) byId("endchat").click();
+    else if (byId("pick-dismiss").offsetWidth) byId("pick-dismiss").click();
     else return;
     e.preventDefault(); e.stopImmediatePropagation();
   },true);

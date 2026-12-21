@@ -203,8 +203,8 @@ async function suite(phone){
     await check("dock",`[...dock.children].filter(b=>b.offsetWidth).map(b=>b.id).join()==='lookbtn,${phone?"wheelbtn,actbtn,livemic,callbtn,morebtn":"movebtn,wheelbtn,actbtn,livemic,callbtn,scopebtn,cambtn,gear"},dockhide'`);
     await check("touchable dock","[...dock.children].filter(b=>b.offsetWidth).every(canTap) && livemic.querySelector('svg').getBoundingClientRect().width===20 && box('livemic').height===52");
     await check("rest","!['tray','acttray','panel','joywrap','moremenu','livebar','campreview','dockshow'].some(vis) && box('dock').bottom<=innerHeight");
-    await check("Avatar branding",`document.title === 'Avatar | Nine 3D styles. Your expressions.' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
-    await check("Avatar share cards",`(() => {
+    await check("mybot.wtf branding",`document.title === 'mybot.wtf | Give your bot a face' && !/Emily|Emaily|Broski/i.test(document.body.innerText)`);
+    await check("mybot.wtf share cards",`(() => {
       const meta = key => document.querySelector('meta[property="'+key+'"],meta[name="'+key+'"]')?.content;
       return meta('og:url') === document.querySelector('link[rel=canonical]').href
         && meta('description').includes(wheelstrip.children.length + ' moods')
@@ -213,7 +213,7 @@ async function suite(phone){
           meta(prefix+':title') === document.title && meta(prefix+':description') === meta('description')
           && meta(prefix+':image') === meta('og:image') && meta(prefix+':image:alt') === meta('og:image:alt'))
         && meta('og:image').startsWith(meta('og:url') + 'og.png')
-        && meta('og:image:alt').includes('Eight 3D styles. Your expressions.');
+        && meta('og:image:alt').includes('mybot.wtf') && meta('og:site_name') === 'mybot.wtf';
     })()`);
     await check("status only","!topbar.innerText.includes('Avatar') && vis('statusword') && Math.abs(box('status').left + box('status').width/2 - innerWidth/2)<2");
     await check("quiet Idle",`(()=>{

@@ -32,6 +32,10 @@ a {color:inherit}
 .top a {display:flex; align-items:center; min-height:44px; padding:0 10px; border-radius:10px; text-decoration:none; font-size:15px}
 .top a:hover,.links a:hover,.menu summary:hover,.step:hover {background:var(--fill)}
 .top .back {gap:4px; font-weight:700}
+.brand-stamp {
+  display:inline-block; padding:.08em .29em .12em; border-radius:.22em; transform:rotate(-3deg);
+  color:#08090d; background:#e1ff36; font-weight:900; font-size:18px; letter-spacing:-.035em; line-height:1.2; white-space:nowrap;
+}
 .top .back svg {width:20px; height:20px}
 .top strong {font-size:15px; font-weight:400; color:var(--copy); margin-right:auto}
 .top .md {color:var(--copy); text-decoration:underline; text-underline-offset:3px}
@@ -73,6 +77,11 @@ figcaption {font-size:14px; color:var(--copy); margin-top:6px}
 .ab-examples {display:grid; grid-template-columns:repeat(5,minmax(0,98px)); gap:12px; margin:20px 0}
 .ab-examples figure {text-align:center}
 .ab-examples img {width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px}
+.doc-film {max-width:min(100%,430px,62dvh); margin:18px auto}
+.doc-film video {display:block; width:100%; height:auto; aspect-ratio:1; border-radius:16px; background:#08090d}
+.doc-film.wide {max-width:min(100%,720px,110dvh)}
+.doc-film.wide video {aspect-ratio:16 / 9}
+.doc-film figcaption {display:flex; justify-content:space-between; gap:8px}
 .doc-shot {margin:20px 0 24px}
 .doc-shot img {width:100%; border-radius:14px; border:1px solid var(--line); background:var(--fill)}
 .doc-shot.phone img {width:min(100%,300px)}

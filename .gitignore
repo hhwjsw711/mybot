@@ -7,3 +7,7 @@ dist
 .convex
 
 /public/vad/
+
+# The release machine supplies the film. Other builds use public/og.png.
+/public/demo/too-close*.mp4
+/public/demo/too-close*.webp

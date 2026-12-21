@@ -1,4 +1,5 @@
 import { initMemory } from "./memory";
+import { initIntro } from "./intro";
 import { compactPicker } from "./inspector";
 import { initStudio } from "./studio";
 import { initClips } from "./clips";
@@ -37,6 +38,7 @@ try {
   throw e;
 }
 (window as unknown as { broski: BroskiScene }).broski = scene;
+initIntro();
 // Shared links take precedence over the saved style. Keep the original IDs for compatibility.
 const STYLE_KEY = "broski-style";
 // 'orb' remains a valid saved look and link, but is now a colour of Feelings.

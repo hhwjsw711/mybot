@@ -3,27 +3,11 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Avatar | Nine 3D styles. Your expressions.</title>
-<meta name="description" content="Try 19 moods, mirror your expressions with Copy face, or chat by voice and text. Avatar runs in your browser on mobile and desktop." />
-<link rel="canonical" href="https://mybot.wtf/" />
+<!-- mybot.wtf share card -->
+<meta name="application-name" content="mybot.wtf" />
+<meta name="apple-mobile-web-app-title" content="mybot.wtf" />
 <meta name="robots" content="index, follow" />
-<meta name="theme-color" content="#f5f4f1" />
-<meta property="og:type" content="website" />
-<meta property="og:site_name" content="Avatar" />
-<meta property="og:title" content="Avatar | Nine 3D styles. Your expressions." />
-<meta property="og:description" content="Try 19 moods, mirror your expressions with Copy face, or chat by voice and text. Avatar runs in your browser on mobile and desktop." />
-<meta property="og:url" content="https://mybot.wtf/" />
-<meta property="og:image" content="https://mybot.wtf/og.png?v=ed8ec91054" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:type" content="image/png" />
-<meta property="og:image:alt" content="Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits." />
-<meta property="og:locale" content="en_US" />
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Avatar | Nine 3D styles. Your expressions." />
-<meta name="twitter:description" content="Try 19 moods, mirror your expressions with Copy face, or chat by voice and text. Avatar runs in your browser on mobile and desktop." />
-<meta name="twitter:image" content="https://mybot.wtf/og.png?v=ed8ec91054" />
-<meta name="twitter:image:alt" content="Avatar. Eight 3D styles. Your expressions. Gloss, People, Visor, Visi, Feelings, Alloy, Clay and Flat in two rows of portraits." />
+<meta name="theme-color" content="#ffffff" />
 <link rel="icon" href="/favicon.svg?v=0db9d20" type="image/svg+xml" />
 <link rel="icon" href="/favicon.ico?v=0db9d20" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=0db9d20" />
@@ -42,7 +26,28 @@
   <button type="button" id="fitview" hidden title="Reset view or double-tap the avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/><circle cx="12" cy="12" r="4"/></svg>Reset view</button>
   <header id="topbar"><div id="status" data-state="idle" role="status" aria-live="polite" aria-atomic="true"><span id="statusicon"></span><span><span id="statusword">Idle</span><span id="statusnote"></span></span></div></header>
   <nav id="dock" aria-label="Playground">
-    <button id="lookbtn" type="button" aria-controls="looktray" aria-pressed="false" aria-expanded="false">Look</button>
+    <button id="lookbtn" type="button" aria-label="Pick an avatar" aria-controls="looktray" aria-pressed="false" aria-expanded="false">Pick</button>
+    <div id="pick-hint" hidden>
+      <svg class="pick-arrow" viewBox="-20 -76 120 76" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <defs><path id="pick-loop" d="M94 -69C70 -47 32 -38 32 -56C32 -74 72 -58 42 -43C20 -32 -4 -51 0 -12M-13 -25Q-5 -18 0 -11L14 -26"/></defs>
+        <use href="#pick-loop" stroke="white" stroke-width="8.7"/>
+        <use href="#pick-loop" stroke="currentColor" stroke-width="4.2"/>
+      </svg>
+      <div class="pick-note">
+        <button type="button" id="pick-start" aria-controls="looktray">
+          <span class="sr-only">Start here, pick an avatar</span>
+          <svg viewBox="-4 -1 144 34" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <defs><path id="pick-letters" d="M19 7C16 0 1 7 3 13C4 17 19 11 17 18C15 25 3 28 2 23 M28 5Q20 26 25 25Q28 25 30 21M20 13L33 11 M44 14C41 8 30 19 33 24Q36 28 44 14Q41 25 46 24 M51 13L48 25Q52 12 58 13 M67 6Q59 26 64 25L69 22 M59 14L72 12 M86 3L79 25Q89 5 91 15L89 24 M96 19C112 15 103 7 98 14C91 22 97 29 106 21 M112 13L109 24Q114 11 120 13 M122 19C136 16 131 8 125 13C117 21 123 29 133 21"/></defs>
+            <use href="#pick-letters" stroke="white" stroke-width="7.75"/>
+            <use href="#pick-letters" stroke="currentColor" stroke-width="3.25"/>
+          </svg>
+        </button>
+        <button type="button" id="pick-dismiss">
+          <span class="sr-only">Dismiss tip</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m8 8 8 8m0-8-8 8"/></svg>
+        </button>
+      </div>
+    </div>
     <button id="movebtn" type="button" aria-controls="joywrap" aria-pressed="false" aria-expanded="false">Move</button>
     <button id="wheelbtn" type="button" aria-controls="tray" aria-pressed="false" aria-expanded="false">Emote</button>
     <button id="actbtn" type="button" aria-controls="acttray" aria-pressed="false" aria-expanded="false">Act</button>
@@ -604,6 +609,18 @@
   </div>
 </section>
 <script type="module" src="/src/main.ts"></script>
+<dialog id="intro" aria-label="Meet mybot.wtf in 34 seconds">
+  <video playsinline preload="none" aria-label="mybot.wtf launch film with captions"></video>
+  <div class="intro-progress"><span></span></div>
+  <div class="intro-actions">
+    <button id="intro-play" type="button">Play</button>
+    <button id="intro-sound" type="button">Mute</button>
+    <button id="intro-skip" type="button" aria-keyshortcuts="Escape" autofocus>Skip <kbd aria-hidden="true">Esc</kbd></button>
+  </div>
+  <button id="intro-close" type="button" aria-label="Close video">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+</dialog>
 <dialog id="clip" aria-labelledby="clipTitle">
   <header><h2 id="clipTitle">Record a clip</h2><button id="clipClose" aria-label="Close">Close</button></header>
   <section id="clipForm">

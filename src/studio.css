@@ -84,6 +84,34 @@ touch-action:manipulation; height:52px; min-width:60px; padding:0 8px; flex-dire
 }
 
 #dock #morebtn {display:none}
+
+/* Anchor the stroke at the top center of Pick without taking a dock slot. */
+#pick-hint {
+  --marker:#d22429;
+  position:absolute; width:0; height:0; pointer-events:none; color:var(--marker);
+}
+body:is([data-pop],.panel-open,.scope-on,.reports-on,.demo-on,.chat-on,.say-on) #pick-hint,
+body:has(:is(#livebar,#campreview,#em-caption,#rpcue):not([hidden])) #pick-hint {display:none}
+body:not([data-pop],.panel-open) #dock:has(#pick-hint:not([hidden])) #lookbtn:not(:focus-visible) {box-shadow:var(--press)}
+.pick-arrow {position:absolute; bottom:0; left:-20px; width:120px; height:76px}
+.pick-note {position:absolute; left:30px; bottom:67px; display:flex; align-items:center; gap:1px; transform:rotate(-6deg)}
+#hud #dock #pick-hint button {
+  pointer-events:auto; height:44px; min-width:44px; padding:0; flex:none; background:none;
+}
+#hud #dock #pick-start {width:128px; color:var(--marker)}
+#hud #pick-start svg {width:122px; height:32px}
+#hud #pick-dismiss svg {
+  width:24px; height:24px; border-radius:50%; background:var(--paper); box-shadow:var(--seg-thumb); transform:rotate(6deg);
+}
+@media (hover:hover) {
+  #hud #dock #pick-start:hover {color:#ae101c}
+  #hud #pick-dismiss:hover svg {background:var(--ink);color:var(--paper)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #pick-hint {animation:pick-cue 280ms var(--ease) both}
+  @keyframes pick-cue {from {transform:translateY(-7px) rotate(-2deg);opacity:.45}}
+}
+
 #hud #dockshow {
   /* The button reset inherits pointer-events:none from the full-screen HUD. */
   pointer-events:auto;
@@ -195,23 +223,32 @@ body.fit-page:not(.typing) {
 #moremenu .tb-l,#panel .tb-l {display:inline;font:inherit}
 #moremenu #gear::after {content:"Look, State, Settings"; font-size:13px; color:var(--mut)}
 
-/* One row of looks on wide screens, two rows on phones. */
+/* Keep the full hit area. Frame only the portrait that's on stage. */
 #hud #looktray {
-  display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:5px;
-  width:min(840px,100% - 20px - var(--safe-l) - var(--safe-r)); padding:8px;
+  display:grid; grid-template-columns:repeat(9,minmax(0,1fr)) 88px;gap:0;
+  width:min(792px,100% - 20px - var(--safe-l) - var(--safe-r)); padding:8px;
 }
 #hud #looktray #styles {display:contents}
 #hud #looktray button {
-  flex-direction:column; gap:5px; min-height:66px; font-size:12px; font-weight:500; border-radius:13px;
-  background:var(--fill); box-shadow:inset 0 0 0 1px rgb(24 25 23 / .04); touch-action:manipulation;
+  flex-direction:column; gap:8px; min-height:72px; font-size:13px; line-height:16px;
+  border-radius:12px; touch-action:manipulation;
 }
-#hud #looktray button.on {background:var(--selection); color:var(--ink); box-shadow:var(--press); font-weight:600}
-#hud #looktray .swatch,#hud #lookedit svg {width:28px; height:28px}
-#hud #lookedit {background:transparent; box-shadow:none}
+#hud #looktray button.on {font-weight:700}
+#hud #looktray .swatch {width:40px;height:40px;border-radius:12px}
+#hud #looktray .on:not(:focus-visible) .swatch {outline:2px solid var(--ink);outline-offset:2px}
+#hud #looktray #lookedit {font-weight:700}
+#hud #lookedit svg {box-sizing:content-box;width:24px;height:24px;padding:8px}
+@media (hover:hover) and (pointer:fine) {
+  #hud #looktray button:not(.on):hover {background:var(--fill)}
+}
 @media (max-width:710px) {
-  #hud #looktray {grid-template-columns:repeat(5,minmax(0,1fr));width:min(410px,100% - 20px);padding:8px;gap:4px}
-  #hud #looktray button {font-size:clamp(11px,3.15vw,12px);line-height:1.05;min-height:64px}
-  #hud #looktray #lookedit svg {width:22px;height:22px}
+  #hud #looktray {grid-template-columns:repeat(5,minmax(0,1fr));width:min(410px,100% - 20px);row-gap:8px}
+  #hud #looktray button {font-size:12px;min-height:68px}
+  #hud #looktray .swatch {width:36px;height:36px}
+  #hud #lookedit svg {padding:6px}
+}
+@media (max-width:355px) {
+  #hud #looktray #lookedit.people svg {padding:0}
 }
 
 /* Edit keeps the header and tabs fixed. All controls share one scroller. */
@@ -314,7 +351,7 @@ body.fit-page:not(.typing) {
 .portrait-image {display:block;width:100%;aspect-ratio:1;border-radius:10px}
 #portrait-grid [aria-pressed=true] {font-weight:700}
 #portrait-grid [aria-pressed=true] .portrait-image {outline:2px solid var(--ink);outline-offset:2px}
-#panel #personedit,#hud #lookedit.people {background:var(--ink);color:var(--paper);font-weight:700}
+#panel #personedit {background:var(--ink);color:var(--paper);font-weight:700}
 #panel #personedit {width:100%;margin-top:16px;min-height:44px;gap:8px;padding:0 12px}
 #panel #personedit svg {width:17px;height:17px}
 #moods {margin-top:8px}
@@ -509,7 +546,7 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   :is(#hud,#panel,#livebar) button:where(:not(:disabled,.on,.lit,.playing,.sel,.held,[aria-pressed=true])):hover {background-color:var(--fill-hover)}
   #hud #dock button:not(:disabled):not([aria-pressed=true]):not(.held):not([data-ptt=live]):not([data-ptt=latched]):hover {background-color:var(--fill)}
   #panel :is(#style-toggle,#breakdown,#studio-light,.picker-title button):hover,#pane-settings>details>summary:hover {background-color:var(--fill)}
-  #panel #personedit:hover,#hud #lookedit.people:hover {background:color-mix(in srgb,var(--ink) 86%,white)}
+  #panel #personedit:hover {background:color-mix(in srgb,var(--ink) 86%,white)}
   #panel #tabs [aria-selected=true]:hover {background-color:var(--paper)}
 }
 :is(#hud,#panel,#livebar) button:active:not(:disabled) {transform:scale(.97)}
@@ -1091,8 +1128,12 @@ body.call-split.duo-on #call-self {
   width:min(660px,calc(100vw - 24px - var(--safe-l) - var(--safe-r)),calc(100dvh - 98px - var(--safe-t) - var(--safe-b)));
   max-height:none; max-width:none; overflow:hidden; box-shadow:var(--float);
 }
-#intro::backdrop {background:rgb(8 9 13 / .85)}
+#intro.wide {
+  width:min(960px,calc(100vw - 32px - var(--safe-l) - var(--safe-r)),calc((100dvh - 98px - var(--safe-t) - var(--safe-b)) * 16 / 9));
+}
+#intro::backdrop {background:rgb(8 9 13 / .68)}
 #intro video {display:block; width:100%; aspect-ratio:1; object-fit:contain}
+#intro.wide video {aspect-ratio:16 / 9}
 #intro .intro-progress {height:3px; background:#34363b}
 #intro .intro-progress span {display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left}
 #intro .intro-actions {display:flex; align-items:center; padding:10px; gap:6px}
@@ -1101,6 +1142,14 @@ body.call-split.duo-on #call-self {
   border:0; padding:0 14px; border-radius:24px; min-height:44px; min-width:44px; cursor:pointer;
 }
 #intro #intro-close {position:absolute; right:10px; top:10px; background:#08090dcc; padding:0}
-#intro #intro-skip {margin-left:auto; background:#fff; color:var(--ink); min-width:68px}
+#intro #intro-skip {margin-left:auto; background:#fff; color:var(--ink); min-width:68px; grid-auto-flow:column; gap:8px}
+#intro kbd {display:none; font:600 12px Figtree,system-ui,sans-serif; color:#535660; border:1px solid #c9cbd2; border-radius:5px; padding:2px 5px}
+@media (pointer:fine) and (min-width:640px) and (min-height:440px) {
+  #intro kbd {display:block}
+}
 #intro button:hover {filter:brightness(1.18)}
 #intro button:focus-visible {outline:2px solid #fff; outline-offset:3px}
+@media (max-height:380px) {
+  #intro .intro-actions {padding:6px; gap:3px}
+  #intro .intro-actions button {padding:0 8px; min-width:44px; font-size:14px}
+}

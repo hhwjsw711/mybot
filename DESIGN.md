@@ -198,7 +198,9 @@ Lead Settings with Mouth and Background. Explain a locked control beside it. Rev
 
 ### Dock and trays
 
-Keep Look, Move, Emote, Act, Talk, Type, Scope, Copy face, Edit and Hide in that order on desktop. On phones keep Look, Emote, Act, Talk, Type, More and Hide. Put Edit, Move, Tilt, Scope, Copy face, Demo, Reset and About in More where supported. Keep Show controls and Fit view reachable when needed.
+Keep Pick, Move, Emote, Act, Talk, Type, Scope, Copy face, Edit and Hide in that order on desktop. On phones keep Pick, Emote, Act, Talk, Type, More and Hide. Put Edit, Move, Tilt, Scope, Copy face, Demo, Reset and About in More where supported. Keep Show controls and Fit view reachable when needed.
+
+Keep all nine avatar names visible in Pick. Place Edit look or Edit People last. Use one row on desktop and two rows of five at 710 px and below. Frame the selected portrait and bold its name. When the keyboard focus ring surrounds that button, omit the inner frame.
 
 Match each tray to its trigger and clear the trigger when the tray closes. Keep Talk transparent at rest and after cancellation. Highlight it only while held, latched or live. Pair activity with the mic label or waveform. Preserve hold, cancel and hands-free behavior when the layout changes.
 

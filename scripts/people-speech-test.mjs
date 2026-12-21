@@ -26,6 +26,34 @@ async function verify(looks, sounds){
   }
   scene.setFeeling("startled");
   scene.setAssist("speaking");
+  // Chrome can report "playing" well before currentTime advances. A held
+  // audio clock must not animate the first vowel and then replay it.
+  const voice=window.broskiLive.voice;
+  const audio=voice.el, envelope=voice.envelope;
+  const data=new ArrayBuffer(4);
+  voice.speech.set(data,{text:"ma",cues:[{sound:"m",start:0,end:.16},{sound:"a",start:.16,end:.4}]});
+  voice.envelope=async()=>({step:.02,v:new Float32Array(20).fill(1),bands:new Float32Array(80)});
+  const player=voice.el={
+    currentTime:.04,duration:.4,paused:true,
+    pause(){this.paused=true;},
+    async play(){this.paused=false;this.onplaying();}
+  };
+  let started;
+  const ready=new Promise(resolve=>{started=resolve;});
+  const playback=voice.play(data,src=>{scene.setVoiceSource(src);if(src)started();});
+  await ready;
+  const initial=await frame();
+  await wait(180);
+  const held=await frame();
+  player.currentTime=.24;
+  const resumed=await frame();
+  voice.stop();
+  const stopped=await playback;
+  voice.el=audio;
+  voice.envelope=envelope;
+  if(initial>.005 || held>.005 || resumed<.2 || stopped!=="stopped" || scene.voiceSrc) {
+    throw Error("Playback clock "+JSON.stringify({initial,held,resumed,stopped}));
+  }
   let amplitude=1;
   const sample=()=>amplitude;
   scene.setVoiceSource(sample);

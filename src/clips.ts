@@ -2,7 +2,7 @@ import type { BroskiScene } from "./engine";
 import type { PersonDebug } from "./person-ui";
 import type { Voice } from "./voice";
 import { claimMode, registerMode } from "./modes";
-import { lipsAt, type Cue, type VoiceSampler } from "./speech-shapes";
+import { lipsAt, lipTrack, type Cue, type VoiceSampler } from "./speech-shapes";
 
 // Fit short phrases to the actual output width, including unbroken strings.
 function captions(ctx: CanvasRenderingContext2D, script: string, cues: Cue[]) {
@@ -114,6 +114,7 @@ export function initClips(scene: BroskiScene, voice: Voice, editor: PersonDebug)
       const [buffer, env] = await Promise.all([ac.decodeAudioData(data.slice(0)), voice.envelope(data)]);
       if (stopped) return;
       const cues = voice.clipCues(data, text, buffer.duration);
+      const track = env ? lipTrack(cues, env) : null;
       const scale = Math.min(1, 1280 / Math.max(view.width, view.height));
       const w = canvas.width = 2 * Math.round(view.width * scale / 2);
       const h = canvas.height = 2 * Math.round(view.height * scale / 2);
@@ -152,7 +153,7 @@ export function initClips(scene: BroskiScene, voice: Voice, editor: PersonDebug)
       const sample: VoiceSampler = () => {
         const t = ac.currentTime - start;
         const level = env ? env.v[Math.floor(t / env.step)] ?? 0 : t < 0 ? 0 : .55;
-        sample.lips = lipsAt(cues, t, level);
+        sample.lips = track ? track(t) : lipsAt(cues, t, level);
         return level;
       };
       scene.setAssist("speaking");

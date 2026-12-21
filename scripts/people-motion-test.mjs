@@ -1,7 +1,7 @@
 // Run with Node 24. No camera or voice service needed.
 import assert from "node:assert/strict";
 import { shoulderPose, ShoulderTracker } from "../src/shoulders.ts";
-import { estimateCues, timedCues, lipsAt, exampleSpeech } from "../src/speech-shapes.ts";
+import { estimateCues, timedCues, lipsAt, lipTrack, exampleSpeech } from "../src/speech-shapes.ts";
 import { clampPerson, decodePerson, encodePerson, defaultPerson, portraits, P_KEYS } from "../src/person-params.ts";
 import { steadyJaw } from "../src/mouth.ts";
 
@@ -94,6 +94,43 @@ assert.deepEqual(lipsAt(we,.085,1), lipsAt(we,.11,1), "bridge a 20 ms alignment 
 assert.equal(lipsAt([we[0],{...we[1],start:.2}],.12,1), undefined, "keep a real pause");
 assert.ok(Object.values(exampleSpeech(4.1)).every(v => v === 0), "silent preview ends at rest");
 console.log("Aligned and estimated speech poses, transitions, pauses and release passed");
+
+// A real reply assigned the end of "blue" to the following space. Keep the
+// round vowel through the voiced part of that space and close for the B.
+const blue = timedCues({
+  characters: [..."blue boat."],
+  character_start_times_seconds: [0,.04,.08,.12,.16,.24,.34,.44,.54,.64],
+  character_end_times_seconds: [.04,.08,.12,.16,.24,.34,.44,.54,.64,.96],
+});
+const original = structuredClone(blue);
+const env = {step:.02, v:new Float32Array(48).fill(.9), bands:new Float32Array(48*4).fill(.75)};
+env.v.fill(0,32);
+env.bands[13*4+2] = 0;
+const at = lipTrack(blue,env);
+assert.deepEqual(blue,original,"caption offsets stay intact");
+assert.ok(at(.15).jaw>.3 && at(.15).round>.45 && at(.15).stretch===0);
+assert.equal(at(.245).press,1,"stop at the quiet part of B");
+assert.equal(at(.245).jaw,0);
+assert.ok(at(.37).round>.55 && at(.46).round>.55,"one rounded vowel in boat");
+for(const t of [-.05,.72,.96,2]) assert.ok(Object.values(at(t)).every(v=>v===0),"silent at "+t);
+const quiet = lipTrack(blue,{...env,v:new Float32Array(48)});
+assert.equal(quiet(.15).jaw,0,"an actual pause at the same word break");
+assert.equal(quiet(.15).round,0);
+const onset = lipTrack([{sound:"m",start:0,end:.16},{sound:"a",start:.16,end:.3}],env);
+assert.equal(onset(.015).jaw,0,"stay closed from the first frame of an initial M");
+for(const sound of ["m","b","p"]) {
+  const short = [{sound:"e", start:0,end:.2},{sound,start:.2,end:.22},{sound:"a",start:.22,end:.48}];
+  const track = lipTrack(short,env);
+  for(const fps of [30,60]) {
+    const samples = Array.from({length:Math.floor(.45*fps)},(_,i)=>track(i/fps));
+    assert.ok(samples.some(p=>p.press===1 && p.jaw===0),sound+" seals at "+fps+" fps");
+    assert.ok(samples.at(-1).jaw>.5);
+    assert.ok(samples.every(p=>Object.values(p).every(x=>x>=0 && x<=1)));
+  }
+}
+const estimated = lipTrack(estimateCues("oh my",.96),env);
+assert.ok(estimated(.08).round>.5 && estimated(.08).jaw>.4);
+console.log("Voiced word breaks, rounded vowels, brief seals and silent audio passed");
 for (const [name,preset] of Object.entries(portraits)) {
   assert.ok(Number.isInteger(preset.lipGloss), name+" has a chosen finish");
   if (preset.lipColor) assert.ok(Number.isInteger(preset.lipCoverage), name+" has a chosen coverage");

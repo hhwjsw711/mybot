@@ -79,7 +79,7 @@
 - `person-hair.ts` shapes the Bob fringe and jawline before fitting the strands to each head. The portrait picker uses the refreshed `public/person-real/portraits.webp` sheet.
 - [Playful Emote moods](prds/playful-emotes.md) covers poses in `engine.ts`, controls in `main.ts` and `studio.css`, and checks in `scripts/mood-poses.mjs` and `scripts/emote-release-test.mjs`.
 
-- `speech-shapes.ts` maps timed letters or estimated words to lip and jaw movements, blends short gaps and drives the silent speech preview.
+- `speech-shapes.ts` blends timed sounds with measured audio for [People lip sync](prds/people-talk-sync.md). `voice.ts` and `clips.ts` use that motion in Talk and Record. The silent preview uses estimated timing.
 - `engine.ts` handles manual zoom, camera framing, gestures and automatic motion.
 - `main.ts` shares mood, gesture and assistant state selections across controls.
 - `studio.ts` manages the dock, panel, mobile sheet and transitions between tools.
@@ -110,11 +110,11 @@
 - `zoom-test.mjs` checks pinch, wheel focus, 16× zoom and reset across nine styles and the Flat finish.
 - `emote-release-test.mjs` checks panel scrolling, manual moods, People crops and camera recovery.
 
-- `people-motion-test.mjs` checks speech shapes, transitions and pauses along with jaw, eye, neck and shoulder movement.
-- `people-speech-test.mjs` checks rendered mouth movements, rest and mood recovery with simulated voice input across three speaking styles.
+- `people-motion-test.mjs` checks speech shapes, voiced word breaks, silence and lip closure along with jaw, eye, neck and shoulder movement.
+- `people-speech-test.mjs` checks a stalled playback clock, interruption and rendered mouth movements across three speaking styles.
 - `controls-regression.mjs` checks voice turns, lost focus and overlapping inputs with simulated speech.
 - `v61-test.mjs` checks the responsive inspector, compact pickers, About, dock, camera handoffs, Scope, Type, Visi, rendering and the fallback mic shortcut.
-- `v62-test.mjs` checks live conversation, the saved Space shortcut, repeated selections, all nine styles and interruptible previews.
+- `v62-test.mjs` checks the listening nod, live conversation, the saved Space shortcut, repeated selections, all nine styles and interruptible previews.
 - `v63-test.mjs` checks Lumi, the Gloss finishes and style order on desktop and an emulated iPhone 13. Set `OLD` to an earlier build to compare the other styles.
 - `parts-test.mjs` checks Parts, blending and returning to Final on each style.
 - `baymax-test.mjs` checks automatic waves, manual arm gestures and full-body controls.

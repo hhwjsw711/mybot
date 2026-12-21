@@ -5,6 +5,7 @@
 ## In Progress
 
 ## Completed
+- [x] 2026-12-21 00:00 UTC Fixed [People lip sync](prds/people-talk-sync.md) in Talk and Record. Replayed the same ElevenLabs reply across Soft, Natural and Expressive. Verified the start of Talk, voiced word breaks, pauses, interruption and a captioned recording.
 - [x] 2026-12-20 21:17 UTC Updated the browser and Apple touch icons.
 - [x] 2026-12-20 18:55 UTC Moved the guide from the About modal to [docs pages](prds/docs-pages.md) and added a Layers page with nine screenshots. Checked seven pages at 390 px and desktop, 9 images, internal links, the info button, Back, eight old section links and both share buttons. Build passed.
 - [x] 2026-12-20 17:55 UTC Slowed [Agent Rooms](prds/agent-rooms.md) watcher checks in src/rooms.ts and raised the shared daily reply limit to 12,000 in convex/chat.ts. Locally a watcher made 4 checks in 12 seconds against 10 for the host, with matching transcripts.

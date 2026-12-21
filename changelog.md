@@ -41,6 +41,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Fixed
 
+- People follows the ElevenLabs playback clock in Talk. The mouth no longer repeats the first syllable during a delayed start. Talk and Record keep vowels open across word breaks when the voice is still audible.
+
 - Switching to Sila now turns off the previous background so the chamber is visible.
 
 - Both room speakers receive the viewer’s question directly when a host changes the subject.

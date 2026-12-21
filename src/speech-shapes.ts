@@ -92,6 +92,104 @@ export function lipsAt(cues: Cue[], time: number, level: number): LipPose | unde
   return a;
 }
 
+interface SpeechEnvelope { step: number; v: Float32Array; bands: Float32Array }
+
+// Letter boundaries are approximate. Look nearby for the muffled hum of M
+// or the quiet stop before B/P. Prefer the given timing when the signal is flat.
+function sealTime(cue: Cue, env: SpeechEnvelope): number {
+  const mid = (cue.start + cue.end) / 2;
+  let time = mid, best = -Infinity;
+  const first = Math.max(0, Math.ceil((mid - .06) / env.step - .5));
+  for (let i = first; i < env.v.length; i++) {
+    const at = (i + .5) * env.step;
+    if (at > mid + .06) break;
+    const low = env.bands[i * 4], high = env.bands[i * 4 + 2];
+    const score = (cue.sound === "m" ? low : 1) - high - .23 * ((at - mid) / .06) ** 2;
+    if (score > best) { best = score; time = at; }
+  }
+  return time;
+}
+
+// Group common vowel spellings for the face only. Captions keep every offset.
+function spokenSounds(cues: Cue[], env: SpeechEnvelope) {
+  const sounds: { start: number; end: number; pose: LipPose; seal?: number }[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    const { start, end, sound } = cues[i];
+    if (/^[\s\p{P}]+$/u.test(sound)) continue;
+    const pose = shape(sound);
+    if (pose.press) {
+      sounds.push({ start, end, pose, seal: sealTime(cues[i], env) });
+      continue;
+    }
+    const next = cues[i + 1];
+    const pair = next && next.start - end < joinGap ? sound + next.sound : "";
+    let vowel: LipPose | undefined;
+    if (pair === "oa") vowel = shape("oh");
+    if (pair === "ea") vowel = shape("ee");
+    if (pair === "ay" || pair === "ai") vowel = { ...shape("e"), jaw: .56, stretch: .55 };
+    if (pair === "ue" && !/^[a-z]/.test(cues[i + 2]?.sound ?? "")) vowel = shape("oo");
+    if (vowel) {
+      sounds.push({ start, end: next.end, pose: vowel });
+      i++;
+    } else sounds.push({ start, end, pose });
+  }
+  return sounds;
+}
+
+function smooth(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
+
+// Ease through brief dips without keeping the jaw up in silence.
+function speechEnergy(v: Float32Array, frame: number): number {
+  const i = Math.floor(frame), f = frame - i;
+  const a = v[i - 1] ?? 0, b = v[i] ?? 0, c = v[i + 1] ?? 0, d = v[i + 2] ?? 0;
+  return ((a + 2 * b + c) * (1 - f) + (b + 2 * c + d) * f) / 4;
+}
+
+/** Sample the same motion at a given audio time during Talk and recording. */
+export function lipTrack(cues: Cue[], env: SpeechEnvelope) {
+  const sounds = spokenSounds(cues, env);
+  return (time: number): LipPose => {
+    const lips = shape(" ");
+    if (time < 0 || time >= env.v.length * env.step) return lips;
+    const energy = speechEnergy(env.v, time / env.step);
+    const t = time + .025, radius = .08;
+    let weight = 0;
+    for (const { start, end, pose, seal } of sounds) {
+      // Keep a short consonant closed for at least one 30 fps frame.
+      // The release into a vowel is more gradual than the seal.
+      if (seal !== undefined) {
+        const hold = Math.max(.02, (end - start) / 2 - .06);
+        const close = Math.min(start, seal - hold);
+        const release = seal + hold;
+        const distance = t < seal ? (close - t) / .05 : (t - release) / .07;
+        lips.press = Math.max(lips.press, 1 - smooth(distance));
+        continue;
+      }
+      if (end < t - radius || start > t + radius) continue;
+      // Blend the sounds on both sides of a space. Only the waveform tells
+      // us whether the speaker actually stopped between the words.
+      const w = smooth(.5 + (t - start) / (2 * radius)) - smooth(.5 + (t - end) / (2 * radius));
+      for (const key of channels) lips[key] += pose[key] * w;
+      weight += w;
+    }
+    // Low weight means a gap in the alignment. Ease toward a half-open
+    // vowel, with loudness controlling the actual opening even in the gap.
+    const support = Math.max(.45, weight);
+    const open = .5 + .72 * (lips.jaw - .5 * weight) / support;
+    lips.jaw = open * Math.sqrt(energy) * (1 - lips.press);
+    const activity = Math.min(1, energy * 5) * (1 - lips.press) / support;
+    // Leave headroom for Expressive so a rounded vowel never becomes a kiss.
+    lips.round *= .8 * activity;
+    lips.stretch *= activity;
+    lips.bite *= activity;
+    lips.tongue *= activity;
+    return lips;
+  };
+}
+
 // Silent previews use a phrase with mixed vowels, lip closures and two pauses.
 // Real playback instead uses the voice's actual alignment and energy.
 const previewCues = estimateCues("Oh, we choose shoes. Five more?  ", 3.85);

@@ -165,10 +165,15 @@ async function suite(phone){
     await shot("listening");
     await check("manual state previews locked during chat","[...document.querySelectorAll('#pane-state [data-state]')].every(b=>b.disabled)&&el('voicetest').disabled");
     await check("one visible End control","box('endchat').width===0&&box('livemic').width>=44");
+    // The listening nod yields to gestures, including an automatic blink.
+    // Start the first utterance at rest so the check always exercises the nod.
+    await act("broski.blinkHold=true");
+    await until("!broski.activeGestures().length");
     for(let i=1;i<=3;i++){
       await act("begin();window.holdSTT=window.freezeSpeech="+(i===1));
       await state("hearing-you");
       if(i===1){
+        await act("broski.blinkHold=false");
         await shot("hearing");
         await check("People acknowledged real speech before STT","!clips.length && (matchMedia('(prefers-reduced-motion: reduce)').matches||Number.isFinite(broski.heardAt))");
       }

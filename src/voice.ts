@@ -1,4 +1,4 @@
-import { estimateCues, timedCues, lipsAt, type Cue, type VoiceSampler } from "./speech-shapes";
+import { estimateCues, timedCues, lipsAt, lipTrack, type Cue, type VoiceSampler } from "./speech-shapes";
 // 1.19.1 Avatar's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
 // a Convex env var, never in the browser). Playback uses one reusable <audio> element that is unlocked inside a tap, so iOS Safari
 // does not leave it suspended or "interrupted" after the microphone was used (the 1.19.0 AudioContext could stay that way).
@@ -128,7 +128,8 @@ export class Voice {
           const body = await res.json() as { audio_base64?: unknown; normalized_alignment?: unknown; alignment?: unknown };
           if (typeof body.audio_base64 !== "string") throw new Error("Missing voice audio");
           audio = Uint8Array.from(atob(body.audio_base64), c => c.charCodeAt(0)).buffer;
-          cues = timedCues(body.normalized_alignment ?? body.alignment);
+          cues = timedCues(body.normalized_alignment);
+          if (!cues.length) cues = timedCues(body.alignment);
         } else audio = await res.arrayBuffer();
         this.speech.set(audio, { text, cues });
         this.timings.fetch = Math.round(performance.now() - t0);
@@ -187,7 +188,7 @@ export class Voice {
     this.url = URL.createObjectURL(new Blob([data], { type: wav ? "audio/wav" : "audio/mpeg" }));
     setAudioSession(this.conversation ? "play-and-record" : "playback");
     el.muted = false; el.volume = 1; el.src = this.url;
-    let lvl = 0; let started = false; let anchorCt = -1, anchorWall = 0;
+    let lvl = 0; let started = false;
     return new Promise((resolve) => {
       let finished = false;
       const fin = (r: "done" | "stopped" | null): void => {
@@ -205,20 +206,20 @@ export class Voice {
       const startGuard = window.setTimeout(() => { if (!started) { this.cool(10 * 1000, "The browser blocked sound. Tap Hear Avatar in Settings to allow sound."); fin(null); } }, 4000);
       const speech = this.speech.get(data);
       let cues = speech?.cues ?? [];
+      if (speech && env && !cues.length) cues = estimateCues(speech.text, env.v.length * env.step);
+      const track = env && cues.length ? lipTrack(cues, env) : null;
       const sample: VoiceSampler = (): number => {
         if (finished) return 0;
-        // Some browsers update currentTime in coarse steps (up to about 250 ms). Between steps, run the clock forward from the last
-        // step so the mouth keeps moving with the sound instead of freezing and then jumping.
-        const ct = el.currentTime, wall = performance.now();
-        if (ct !== anchorCt) { anchorCt = ct; anchorWall = wall; }
-        const pos = el.paused ? ct : anchorCt + Math.min(0.35, (wall - anchorWall) / 1000) * (el.playbackRate || 1);
+        // The audio clock can hold at startup. Advancing on wall time here
+        // plays the first syllable again when the audio finally moves.
+        const pos = el.currentTime;
         let target: number;
         if (env) { const i = Math.round(pos / env.step); target = i < env.v.length ? env.v[i] : 0; }
         else target = el.paused ? 0 : 0.2 + 0.8 * Math.abs(Math.sin(pos * 12.5));
         lvl += (target - lvl) * (target > lvl ? 0.9 : 0.6);
         if (env) { const i = Math.min(env.v.length - 1, Math.round(pos / env.step)) * 4; sample.bands = env.bands.subarray(i, i + 4); }
-        if (speech && !cues.length) cues = estimateCues(speech.text, env ? env.v.length * env.step : el.duration);
-        sample.lips = lipsAt(cues, pos, lvl);
+        if (speech && !cues.length) cues = estimateCues(speech.text, el.duration);
+        sample.lips = track ? track(pos) : lipsAt(cues, pos, lvl);
         this.level = lvl; return lvl;
       };
       el.onplaying = () => {

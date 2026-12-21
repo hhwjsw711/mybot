@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Double blink | Avatar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3f6;color:#18191d;font:16px/1.5 Arial,sans-serif}
+main{max-width:780px;margin:4vh auto;background:white;padding:clamp(16px,4vw,32px)}
+header,footer,nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{font-size:14px;color:#505562}
+h1{font-size:24px;margin:0;color:#18191d}
+svg,input{display:block;width:100%;accent-color:#1956ac}
+input{margin:0;height:36px}
+button{font:inherit;color:inherit;background:#f2f3f6;border:0;border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:first-child{background:#18191d;color:white;min-width:84px}
+button:hover{box-shadow:inset 0 0 0 2px #1956ac}
+output{font-variant-numeric:tabular-nums;font-weight:bold;color:#1956ac}
+nav{justify-content:flex-start;margin-top:16px}
+p{margin-bottom:0}
+@media(max-width:480px){main{margin:0}button{padding:8px}nav{gap:4px}}
+</style>
+<main>
+<header>Fig. 01 <h1>Double blink</h1></header>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-label="Two sliding shutters show the eyelid closure signal. The first peak is at 80 milliseconds and the second at 368.">
+<rect width="720" height="420" fill="white"/>
+<g stroke="#343a45" stroke-width="1.6" stroke-linejoin="round">
+<path fill="#e7ebf0" d="M117 85l95-55h394l-95 55z"/>
+<path fill="#acb5c1" d="M511 85l95-55v198l-95 55z"/>
+<path fill="#788390" d="M137 281v13h46l15-10v-3zm301 0v13h46l15-10v-3zm121-29v9h14l17-10v-17z"/>
+<rect x="117" y="85" width="394" height="198" rx="4" fill="#d4dbe3"/>
+<rect x="125" y="93" width="378" height="182" rx="3" fill="#f2f3f6"/>
+<g id="hardware"></g>
+</g>
+<g id="chart" font-family="Arial,sans-serif" font-size="20" fill="#343a45"></g>
+</svg>
+<input type="range" aria-label="Gesture time in milliseconds" min="0" max="550" value="40">
+<footer><label>Drag or use arrow keys</label><output></output></footer>
+<nav aria-label="Playback">
+<button id="play">Play</button><button id="prev">Previous</button><button id="next">Next</button><button id="reset">Reset</button>
+</nav>
+<p id="phase"></p>
+<p>Each shutter represents one eyelid. The blue curve shows how far both lids close before Avatar combines the gesture with other expressions. Playback runs at one tenth speed.</p>
+</main>
+<script>
+const $ = selector => document.querySelector(selector)
+const range = $('input')
+const repeat = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join('')
+// A front elevation keeps the shutter travel aligned with the scale.
+$('#hardware').innerHTML = `
+<g transform="translate(228 46) skewX(-60)">${repeat(25,i=>`<rect x="${i*12}" width="5" height="22" rx="2" fill="#788390"/>`)}</g>
+<g transform="translate(530 109) skewY(-30)">${repeat(8,i=>`<rect y="${i*13}" width="56" height="5" rx="2" fill="#505562"/>`)}</g>
+${[154,340].map((x,i)=>`<g transform="translate(${x} 119)">
+<rect x="-10" y="-12" width="154" height="154" rx="9" fill="#acb5c1"/>
+<rect width="134" height="130" rx="6" fill="#343a45"/>
+<clipPath id="slot${i}"><rect x="8" y="6" width="118" height="118" rx="4"/></clipPath>
+<g clip-path="url(#slot${i})">
+<rect width="134" height="130" fill="white"/>
+<circle cx="67" cy="65" r="42" fill="#d4dbe3"/>
+<circle cx="67" cy="65" r="31" fill="#18191d"/>
+<circle cx="57" cy="55" r="7" fill="white" stroke="none"/>
+<g class="lid"><rect x="6" y="-118" width="122" height="124" fill="#d4dbe3"/>
+${repeat(9,j=>`<path d="M6 ${-108+j*12}h122" stroke="#acb5c1"/>`)}
+<rect x="6" y="-1" width="122" height="7" fill="#1956ac"/></g></g>
+${[-5,133].map(a=>`<rect x="${a}" y="4" width="6" height="122" rx="3" fill="#f2f3f6"/>
+${[-5,135].map(b=>`<circle cx="${a+3}" cy="${b}" r="3" fill="white"/>`).join('')}`).join('')}</g>`).join('')}
+${repeat(21,i=>`<path d="M306 ${125+i*5.9}h${i%5?7:16}"/>`)}
+<path d="M306 125v118"/><path id="pointer" fill="#1956ac" d="M324 125l9-5v10z"/>
+${[133,495].map(x=>[101,267].map(y=>`<circle cx="${x}" cy="${y}" r="4" fill="white"/><path d="M${x-3} ${y}h6"/>`).join('')).join('')}`
+// Mirror blinkPulse in src/engine.ts, with the timeline expressed in ms.
+function pulse(t,start,duration){
+  const x=(t-start)/duration
+  if(x<=0 || x>=1) return 0
+  const u=x<.4?x/.4:(1-x)/.6
+  return u*u*(3-2*u)
+}
+const closure=t=>Math.max(pulse(t,0,200),pulse(t,280,220))
+const px=t=>16+t*688/550
+const py=t=>378-66*closure(t)
+const stops=[0,80,200,280,368,500,550]
+$('#chart').innerHTML=`<path stroke="#acb5c1" d="M16 378H704"/>
+<path stroke="#1956ac" stroke-width="4" fill="none" d="M${repeat(551,t=>px(t)+' '+py(t)+' ')}"/>
+${stops.map(t=>`<text x="${px(t)}" y="406" text-anchor="${t===0?'start':t===550?'end':'middle'}">${t===550?'550':t}</text>`).join('')}
+<text x="350" y="337" text-anchor="middle">Time (ms)</text>
+<circle id="point" r="7" fill="#1956ac" stroke="white" stroke-width="2"/>`
+function draw(t){
+  range.value=t
+  const amount=closure(t)
+  document.querySelectorAll('.lid,#pointer').forEach(part=>part.setAttribute('transform','translate(0 '+118*amount+')'))
+  $('#point').setAttribute('transform','translate('+px(t)+' '+py(t)+')')
+  $('output').value=t+' ms · '+Math.round(amount*100)+'% closed'
+  $('#phase').textContent=t<80?'First blink. Both lids close in 80 ms.':t<200?'Both lids reopen over 120 ms.':t<280?'The eyes stay open for 80 ms.':t<368?'Second blink. Both lids close in 88 ms.':t<500?'Both lids reopen over 132 ms.':t<550?'The lids rest for the final 50 ms.':'Gesture complete. Both lids are open.'
+}
+let frame
+function pause(){cancelAnimationFrame(frame);$('#play').textContent='Play';frame=0}
+function seek(t){pause();draw(t)}
+range.oninput=()=>seek(+range.value)
+$('#prev').onclick=()=>seek(stops.filter(t=>t<+range.value).pop()??0)
+$('#next').onclick=()=>seek(stops.find(t=>t>+range.value)??550)
+$('#reset').onclick=()=>seek(0)
+$('#play').onclick=()=>{
+  if(frame)return pause()
+  const start=performance.now()-(+range.value%550)*10
+  function tick(now){
+    const t=Math.min(550,Math.max(0,Math.round((now-start)/10)))
+    draw(t)
+    if(t===550)pause()
+    else frame=requestAnimationFrame(tick)
+  }
+  $('#play').textContent='Pause'
+  frame=requestAnimationFrame(tick)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+draw(40)
+</script>
+</html>

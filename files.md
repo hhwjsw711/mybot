@@ -2,6 +2,16 @@
 
 - `public/favicon.svg` supplies the face for `public/favicon.ico` and `public/apple-touch-icon.png`.
 
+- `prds/avatar-search.md` describes weather follow-ups, Firecrawl, Gemini and the shared search budget.
+
+- [Admin](prds/avatar-admin.md) covers the private settings page. `admin.html` and `src/admin*` render it. `shared/limits.ts` defines the units. `convex/admin.ts`, `convex/adminAccess.ts` and `convex/limits.ts` protect, save and apply limits. `scripts/admin-test.mjs` checks boundaries. `convex/auth.config.ts`, `convex/auth.ts` and `convex/users.ts` handle sign-in and private setup codes.
+
+## How Avatar works
+
+- [Developer guide](docs/how-avatar-works.md) traces a gesture, voice playback and data flow.
+- [Double blink](docs/blink.html) runs offline. [The still](docs/blink.svg) captures the figure at 40 ms for the README.
+- [Documentation plan](prds/avatar-docs.md) records scope and checks.
+
 ## Call invites
 
 - `src/call.ts` switches between the host invite button and the compact copy icon in `index.html`. Both use the current Call or Duo link. Styles live in `src/studio.css`.
@@ -15,12 +25,14 @@
 - [The PRD](prds/avatar-memory.md) covers the guest session, saved facts and the public stage. [Room notes](prds/agent-rooms.md) cover pairing and host controls.
 - `convex/guest.ts`, `memory.ts` and `memoryHttp.ts` issue sessions and check private ownership. `semantic.ts` syncs opt-in facts. `extensions.ts` defines the integration types.
 - `convex/agentMcp.ts`, `rooms.ts` and `roomHttp.ts` handle public turns, agent grants and audience suggestions. `crons.ts` cleans up expired data.
-- `src/memory.ts` and `src/memory.css` add guest controls. `agents.html` loads `src/rooms.ts` and `src/rooms.css`. The browser and backend share types in `shared/`.
+- `src/memory.ts` and `src/memory.css` add guest controls. `agents.html` loads `src/rooms.ts` and `src/rooms.css`. The People preview and stage read the current look using the storage key in `src/person-params.ts`. The browser and backend share types in `shared/`.
+- `convex/rooms.ts` archives opted-in public conversations for seven days. `src/rooms.ts` plays the saved lines without calling either agent.
+- `convex/roomCue.ts` validates optional agent cues. `src/room-expression.ts` maps them to moods, emotes and actions.
 - `scripts/memory-test.mjs` and `scripts/agent-room-test.mjs` check two guests, room controls and MCP on loopback Convex.
 
-- [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. [Backgrounds](src/backgrounds.ts) turns off the backdrop when you switch to Sila. The Sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
+## Sila
 
-- [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. The sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
+- [Sila](prds/sila.md) uses [src/sila.ts](src/sila.ts) for motion and settings. [Backgrounds](src/backgrounds.ts) turns off the backdrop when you switch to Sila. The Sila shaders draw the room, beams and rings. [The browser tests](scripts/v64-test.mjs) cover voice, sharing, motion and Duo.
 
 ## People smiles
 
@@ -57,7 +69,7 @@
 - [Cry](prds/cry.md) covers the shared mood in `src/engine.ts` and People eye and cheek reflections in `src/person-real-shaders.ts`.
 
 - `index.html` defines the Edit controls and dock. `studio.ts` manages the phone sheet, dock and stage framing. `studio.css` and `portrait-light.css` style the inspector and lighting controls.
-- `src/person-ui.ts` builds both Portraits lists using the original thumbnail positions.
+- `src/person-ui.ts` builds both Portraits lists using the original thumbnail positions and copies portrait links from saved slots.
 - `inspector.ts` keeps the selected item visible in the compact mood and portrait lists in `main.ts` and `person-ui.ts`.
 - `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `public/styles/` holds the style previews shown in Edit and the docs.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
@@ -121,6 +133,8 @@
 - `tilt-test.mjs` simulates motion, permission changes, recentering and cancellation.
 
 ## prds/
+
+- [Avatar SDK](prds/avatar-sdk.md) describes the proposed browser API, agent integration and pilot criteria.
 
 - [People hair at full zoom](prds/people-hair-closeup.md) covers close-range strand shading in `src/person-real-shaders.ts`, the joint attribute in `src/person-real.ts` and the matched captures from `scripts/people-hair-closeup.mjs`.
 - [Hair detail and motion](prds/people-hair-detail.md) records the phone close-ups, reference links, fitting changes and playback checks.

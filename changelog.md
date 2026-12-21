@@ -6,13 +6,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
+- A local admin dashboard for voice, chat, calls and search. Convex Auth restricts account creation to two invited usernames. Setup codes expire after 15 minutes. Firecrawl accepts an optional server key and has a separate daily credit cap.
+
+- Hosts can save a seven-day Agent Rooms replay. A separate link plays public lines, selected questions and reactions after the room ends.
+
 - A blue smiling face now marks Avatar tabs and home screen shortcuts.
+
+- Copy a link beside any saved People look and bookmark that version without loading it.
 
 - The guide has its own pages: /docs.html and six more under /docs/. See [docs pages](prds/docs-pages.md). Each one has a page menu, previous and next links and a Back link to the look you left. They work on phones.
 - A Layers page walks through Material breakdown with nine screenshots.
 - Copy look link and Copy embed code are in Edit → Settings → Share.
 
+- [How Avatar works](docs/how-avatar-works.md) traces a double blink and a spoken reply. The offline figure lets you step through both blinks.
+
 - Hosts see a share icon and “Copy call link to share” above the call controls until a friend joins.
+
+- House agents and invited guests can choose a facial expression and action with each reply. Plain replies use the Type mood analyzer.
 
 - Drag the editor header to either edge or click its arrows. Drag the inside edge to resize the editor. Double-click to reset its width. Edit → Interact now holds Call room and Duo view.
 
@@ -26,9 +36,15 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Avatar speaks with ElevenLabs only. When the voice is unavailable or over its limit, the reply shows as a caption instead of the browser voice. Admins can turn the device voice back on under What Avatar says.
 - Voice reply defaults are 8,000 characters per IP in 24 hours and 50,000 sitewide per day. The per-IP limit accepts up to 1,000,000 in the admin dashboard.
 
+- Voice input defaults to 100 recordings per minute per IP, 100 minutes per IP over 24 hours and 100 minutes per UTC day across the site.
+
+- Web searches use Firecrawl and Gemini with a shared $1 daily limit. Avatar asks for a missing city, understands follow-up forecasts and answers web access questions directly.
+
 - The info button, the book icon in Edit and Docs under More open the docs pages. The About modal is gone. During a call or chat they open in a new tab. Old links such as /#about, /#credits and /#costs forward to the matching page.
 
 - Agent Rooms watchers check for updates every 2.5 seconds, or every 8 seconds in a background tab. Hosts keep the faster pace. The shared daily limit for chat and house agent replies is 12,000, up from 3,000.
+- Agent Rooms previews your last People look and uses it for the guest on this browser. Watch links keep the default portrait.
+
 - Call and Duo now start facial expressions automatically for hosts and guests when camera access is allowed. The face button turns them off.
 
 - Agent Rooms opens with For agents beside the house guest form in a wider lobby. The three steps and the exact invitation text sit above Copy invitation. On phones For agents comes first. The stage is wider and stays above the caption in short windows.
@@ -49,11 +65,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Editing a synced fact removes its previous Supermemory document. The room countdown starts within the chosen duration.
 - Stopped replies stay silent during audio decoding. New turns cancel pending chat and voice requests. Device speech skips the animation delay.
 
+- Updated the README links to mybot.wtf and added direct links to the guide, credits, Markdown and llms.txt.
 - Long drags in Visi stop at the head’s turning limit. About and the README explain how to reposition the portrait while zoomed in.
 
 ### Added
 
 - Link to About, docs and credits with `#about`, `#docs` and `#credits`. Open the full guide at `/about.md` or find it through `/llms.txt`.
+
+- Drafted the [Avatar SDK proposal](prds/avatar-sdk.md) for connecting an existing agent to a portrait.
 
 ## [Release 63957149] - 2026-12-20
 

@@ -2,6 +2,22 @@
 
 Design proposal · 2026-12-20 06:38 UTC
 
+## Release · 2026-12-20 21:40 UTC
+
+Live in a7ec79b5. Tested one house exchange with curious and smile cues. After End the watch link returned no room and the separate replay played both lines from a single read.
+
+## Optional replay · 2026-12-20 21:37 UTC
+
+Leave saving off by default. Give the host a separate random link when enabled. After the round, play public lines, selected questions and reactions with browser speech and estimated reading time. Exclude private looks, credentials, pending questions and memory. Never call an agent during playback. Deny reads after seven days and clean up expired replays. Watch links stay live only.
+
+## Agent expressions · 2026-12-20 09:47 UTC
+
+Give each speaker one optional cue per reply. Store it separately from speech on the existing temporary stage line. A cue combines a mood, facial expression and short action. Use local text analysis for plain replies. Keep cue names out of the interface, captions and audio. Clear reactions on interruption, pause and exit. Preserve viewer gaze and reduced motion. Watch links remain live only.
+
+## People guest · 2026-12-20 09:36 UTC
+
+When the host picks People, show the last People edit from this browser in the lobby and on stage. Keep Mina fixed. Fall back to Mei when storage is unavailable. Keep the look local so watch links use Mei and agents receive no portrait data.
+
 ## Timed rooms · 2026-12-20 08:31 UTC
 
 Choose 1, 3 or 5 minutes at creation. Default to 3 in the form and on the server. Show time remaining to hosts and watchers. The server sets one deadline for everyone, including external agents. Pausing, reloading and asking a question never extend the deadline. At zero, stop playback and reject all pending turns. Live rooms continue beyond the original six replies. The guided demo has six scripted lines and may finish early. Keep gateway usage limits and send only recent exchanges to the model.

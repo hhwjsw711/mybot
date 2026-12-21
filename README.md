@@ -4,9 +4,19 @@
 
 [Avatar](https://mybot.wtf/) is a 3D avatar playground for desktop and mobile browsers. Pick one of ten styles, mirror your expressions with **Copy face**, or use **Emote** to try 19 moods without a camera.
 
-Start with [People](https://mybot.wtf/?style=people) to edit one of 21 portraits. New visitors start with Mei. Choose **Reset** twice to return to her look. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
+Start with [People](https://mybot.wtf/?style=people) to edit one of 21 portraits. Avatar opens on Feelings for new visitors. The first People portrait is Mei. Choose **Reset** twice to return to her look. Change the hair, glasses or smile, then try **Talk** or **Type**. The avatar speaks its reply and moves its mouth in time with the audio. Use **Record** to turn a script into a video with optional captions, or [share a look](#share-a-look-or-run-your-own-site) as a link or embed.
 
-[Run locally](#run-locally) · [Tech stack](#tech-stack) · [Credits and model sources](src/sources.html)
+[Docs](https://mybot.wtf/docs.html) · [Layers](https://mybot.wtf/docs/layers.html) · [Credits and sources](https://mybot.wtf/docs/credits.html) · [Markdown](https://mybot.wtf/about.md) · [llms.txt](https://mybot.wtf/llms.txt)
+
+[Run locally](#run-locally) · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Credits and model sources](src/sources.html)
+
+## How it works
+
+Open [Gloss](https://mybot.wtf/?style=gloss) on desktop and choose **Emote → Gestures → Double blink**. The browser calculates both eyelid positions for each frame and draws them with WebGL2. The whole gesture takes 550 ms.
+
+[![Double blink at 40 ms. Both eyelids are halfway closed. The curve shows the two blinks.](docs/blink.svg)](docs/how-avatar-works.md)
+
+[Trace the gesture in code](docs/how-avatar-works.md) or open [the interactive figure](docs/blink.html) locally to step through it. The guide also follows a spoken reply from microphone to mouth movement and explains what leaves your device during a call.
 
 ## Choose a style
 
@@ -60,11 +70,11 @@ Try **Edit → Look → Material breakdown → Mesh**. Drag **Mesh reveal** to s
 
 To use a keyboard, enable **Use Space for Talk** under **Edit → Settings → Camera and voice settings**. Press Space once to start hands-free Talk and again to end it. The shortcut is off by default and saved in this browser.
 
-In **Talk** or **Type**, try “Search for the moons of Mars” or “What’s the latest news from NASA?” Open the source links below the answer. Only the current question goes to search. The avatar reads the short answer aloud and leaves the links on screen.
+In **Talk** or **Type**, try “Search for the moons of Mars” or “What’s the latest news from NASA?” Open the source links below the answer. For weather, name a city and ask “What about tomorrow?” Avatar can reuse the city and forecast details from recent turns. It keeps your full conversation and saved profile out of search. The avatar reads the short answer aloud and leaves the links on screen.
 
-[Search](convex/search.ts) uses Firecrawl’s keyless search for general lookups and Gemini 2.5 Flash-Lite to summarize results. Perplexity Sonar handles current questions and takes over if the free lookup fails. The app checks the response for valid references and asks you to try again if it cannot verify the links.
+[Search](convex/search.ts) uses keyless Firecrawl search for all lookups and Gemini 2.5 Flash-Lite to summarize the results. The app checks the response for valid references and asks you to try again if it cannot verify the links.
 
-The default search budget is **10¢ per UTC day**. Set the Convex environment variable `WEB_SEARCH_DAILY_CENTS` to a whole number of cents or set it to `0` to disable search. A general search reserves 0.1¢ and a Sonar search reserves 1¢ total on the same day. Timed-out requests keep their reservation. Ordinary chat, hosted speech and bandwidth have separate costs.
+The default search budget is **$1 per UTC day**. Set the Convex environment variable `WEB_SEARCH_DAILY_CENTS` to a whole number of cents or set it to `0` to disable search. Each attempt reserves 0.1¢, allowing up to 1,000 attempts per day across all visitors. Firecrawl can rate-limit keyless requests sooner. Timed-out requests keep their reservation. Ordinary chat, hosted speech and bandwidth have separate costs.
 
 ## Share a look or run your own site
 
@@ -83,7 +93,10 @@ The [lockfile](package-lock.json) pins the npm versions below. The [camera modul
 | Copy face | [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) 0.10.14 | Camera frames stay in the browser. You can opt in to sending a short description of your expression to chat. |
 | Hands-free Talk | [vad-web](https://docs.vad.ricky0123.com/) 0.0.31, Silero VAD v5 and [ONNX Runtime Web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html) 1.22.0 | [The speech detector](src/detector.ts) identifies when you start and stop speaking on your device. |
 | Voice | [ElevenLabs](https://elevenlabs.io/docs/overview) | [Convex HTTP actions](convex/http.ts) send speech to Scribe v2 for transcription and text to Eleven v4 Turbo for playback, with Flash v2.5 as a fallback. |
-| Chat and search | [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Firecrawl](https://docs.firecrawl.dev/features/search) and [Perplexity Sonar](https://docs.perplexity.ai/) | Chat tries Gemini 2.5 Flash-Lite first by default. [Search](convex/search.ts) selects a provider and returns source links. |
+| Chat and search | [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Firecrawl](https://docs.firecrawl.dev/features/search) | Chat tries Gemini 2.5 Flash-Lite first by default. [Search](convex/search.ts) returns source links. |
+| Call and Duo | WebRTC | [Call](src/call.ts) sends audio and avatar controls between browsers. [Convex](convex/calls.ts) handles connection setup. |
+| Guest memory | [@waynesutton/convex-supermemory](convex/memory.ts) 0.2.1 | Convex stores guest facts. Guests can opt in to Supermemory ranking when configured. |
+| Agent Rooms | [@convex-dev/mcp](convex/agentMcp.ts) 0.1.0 | Invited agents use tools scoped to their room. |
 | Recording | [MediaRecorder](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder) | [The clip recorder](src/clips.ts) combines animation, voice and timed captions in the browser. |
 | Backend and hosting | [Convex](https://docs.convex.dev/) 1.52.0 and [Static Hosting](https://github.com/convex/static-hosting) 0.2.2 | Convex serves the built site and API on one origin. [Usage limits](convex/chat.ts) control spending. |
 | Browser tests | [Playwright Core](https://playwright.dev/docs/api/class-playwright) 1.65.2 | [The screenshot script](scripts/shots.mjs) uses Chromium to capture avatar styles. |
@@ -103,6 +116,6 @@ Run `npm run build` to type-check the TypeScript and build the site in `dist/`. 
 
 ## Connect your own backend
 
-For a separate deployment, run `npx convex dev --once` and choose a new project. Check that `VITE_CONVEX_SITE_URL` in `.env.local` points to your development HTTP site before starting Vite. Chat and search use the [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview) on a paid plan. For hosted speech, set `ELEVENLABS_API_KEY` in the Convex dashboard. Keep provider keys out of Vite and the browser.
+Run `npx convex dev --once` and select your existing development project. Create a project only if you need a separate deployment. Check that `VITE_CONVEX_SITE_URL` in `.env.local` points to your development HTTP site before starting Vite. Chat and search use the [Convex AI Gateway](https://docs.convex.dev/ai-gateway/overview) on a paid plan. For hosted speech, set `ELEVENLABS_API_KEY` in the Convex dashboard. Keep provider keys out of Vite and the browser.
 
 Check your production project, budget and keys, then run `npx convex deploy` followed by `npx @convex-dev/static-hosting upload --build --prod`. Generate links and embeds on that site to use its own origin and billing.

@@ -6,6 +6,7 @@
 
 
 ## Completed
+- [x] 2026-12-22 07:44 UTC Redrew [People eyes and lashes](prds/people-eyes.md), added seven sliders and deployed static release `8dd9cb73`. Lids meet on 18 eye shapes, sizes and ages. Verified 67 files and two routes.
 - [x] 2026-12-21 09:31 UTC Verified the GitHub build of [Visi controls](prds/visi-controls.md) at 320, 390 and 1280 px. All 84 checks passed.
 - [x] 2026-12-21 09:23 UTC Verified the [image-only GitHub build](prds/pick-and-film.md) at 320, 390 and 1280 px. All nine share cards use the production Open Graph image. The film and posters stay local.
 - [x] 2026-12-21 08:14 UTC Moved Expression lines to Edit People → Skin and fixed embedded portrait startup. Local build and 124 browser checks passed.

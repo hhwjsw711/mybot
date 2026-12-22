@@ -81,6 +81,8 @@
 - `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `public/styles/` holds the style previews shown in Edit and the docs.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
 
+- [People eyes and lashes](prds/people-eyes.md) covers the eye work. `src/person-lashes.ts` fits the blink to each face, traces the lid edges and grows the lashes. `src/person-eye-shader.ts` draws the eyeball and lashes. `src/person-rim.ts` shares the lid edges with the skin shader. `scripts/people-eyes-test.mjs` checks lid contact and the sliders. `scripts/people-eye-closeup.mjs` saves matched close-ups.
+
 - `person-hair.ts` fits curves beside the face, ears and shoulders. `person-hair-motion.ts` computes turn and dance motion for `person-real.ts` and the `person-gl.ts` fallback.
 - `person-real-shaders.ts` separates fibres based on their visible width and length and bends free sections around the collar. `sources.html` lists hair references in the credits.
 - [Party actions](prds/party-actions.md) describes the loops in `src/engine.ts` and the shared Act and Actions buttons in `src/main.ts`.

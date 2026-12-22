@@ -9,6 +9,8 @@ import { hairShade, looseHair, type HairCard as CardFn } from "./person-hair";
 import { browAtlas, eyeAim, followLid } from "./person-eyes";
 import { beardCoverage, fadeDensity, fadeEdge, hairlineDensity, ROOT_DATA, sculptLips, sculptProfile, strandRoots } from "./person-groom";
 import { MOUTH_CENTER, sealMouth } from "./person-mouth";
+import { fitBlink, fitRim, growLashes, LASH_FLOATS, LOWER_RIM, mirrorRim, rimCurve, UPPER_RIM, type RimFit } from "./person-lashes";
+import { LASH_FS, LASH_VS, PERSON_EYE_FS } from "./person-eye-shader";
 import { SKIN_VS, SKIN_FS, HAIR_VS, HAIR_FS, EYE_VS, EYE_FS } from "./person-real-shaders";
 import type { PersonParams } from "./person-params";
 import { SKIN, EYES, HAIR, SHIRT, LIPS, HIGHLIGHT } from "./person-params";
@@ -91,7 +93,8 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   function sh(t: number, s: string): WebGLShader { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error("realistic shader: " + gl.getShaderInfoLog(o)); return o; }
   function prog(vs: string, fs: string) { const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link"); const u: Record<string, WebGLUniformLocation | null> = {}; return { p, u: (n: string) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; }
   let alloyBody: ReturnType<typeof createAlloyBody> | undefined;
-  const pSkin = prog(SKIN_VS, SKIN_FS), pHair = prog(HAIR_VS, HAIR_FS), pEye = prog(EYE_VS, EYE_FS);
+  const pSkin = prog(SKIN_VS, SKIN_FS), pHair = prog(HAIR_VS, HAIR_FS), pEye = prog(EYE_VS, PERSON_EYE_FS), pLash = prog(LASH_VS, LASH_FS);
+  let pOptic: ReturnType<typeof prog> | undefined;   // Alloy only
   const loadImg = (url: string): Promise<HTMLImageElement> => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("image " + url)); im.src = url; });
   const [buf, imD, imH] = await Promise.all([fetch(baseUrl + "head.bin").then((r) => { if (!r.ok) throw new Error("head.bin " + r.status); return r.arrayBuffer(); }), loadImg(baseUrl + "skin_detail.webp"), loadImg(baseUrl + "hair_strands.webp")]);
   const mkTex = (im: HTMLImageElement | HTMLCanvasElement, clampT: boolean): WebGLTexture => { const t = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, clampT ? gl.CLAMP_TO_EDGE : gl.REPEAT); gl.bindTexture(gl.TEXTURE_2D, null); return t; };
@@ -109,7 +112,7 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) base[i * 3 + k] = meta.lo[k] + qp[i * 3 + k] / 65535 * meta.scale[k];
   const zones8 = view(meta.zones, Uint8Array) as Uint8Array;
   const Q = view(meta.quads, Uint16Array) as Uint16Array; const m = Q.length / 4;
-  const BLINK_K = 1.3;   // 1.25.10: the MPFB closure unit stops short of shut after subdivision; 1.3 meets the lower lid
+  const BLINK_K = 1.3;   // Tracked and animated blinks count as shut a little before 1. fitBlink sets how far the lid travels.
   type Morph = { name: string; sign: string; max: number; n: number; idx: Uint16Array; d: Int16Array };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const morphs: Morph[] = meta.morphs.map((mm: any) => ({ ...mm, idx: view(mm.idx, Uint16Array), d: view(mm.d, Int16Array) }));
@@ -190,13 +193,33 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   // 1.25.13: which way +x points for the head's own left (from where the left-blink morph moves), so one-sided weights land on the right side
   let leftX = 0;
   const sideOfLeft = (): number => { const d = exprFine[1]; if (d.length !== fpos.length) return 1; let sx = 0; for (let i = 0; i < d.length; i += 3) { const m = Math.abs(d[i]) + Math.abs(d[i + 1]) + Math.abs(d[i + 2]); sx += fpos[i] * m; } return sx < 0 ? -1 : sx > 0 ? 1 : 0; };
-  const blinkFine = exprFine[1].map((v, i) => v + exprFine[2][i]);
+  // Fit each blink to the sculpt before the skin, lashes and normals read it.
+  const scannedBlink = [exprFine[1].slice(), exprFine[2].slice()];
+  const blinkFine = new Float32Array(NF * 3);
+  const shapeBuffers: (WebGLBuffer | null)[] = [];
+  const rims = [[UPPER_RIM, LOWER_RIM], [mirrorRim(UPPER_RIM, base, n), mirrorRim(LOWER_RIM, base, n)]];
+  let rimFits: RimFit[] = [], squintReach = 0;
+  function fitLids(): void {
+    // The left blink moves the +x lid on this head, the right blink the other.
+    for (const [side, [upper, lower]] of rims.entries()) {
+      const shape = 1 + side;
+      fitBlink(fpos, scannedBlink[side], exprFine[shape], upper, lower);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuffers[shape]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, exprFine[shape]);
+    }
+    for (let i = 0; i < blinkFine.length; i++) blinkFine[i] = exprFine[1][i] + exprFine[2][i];
+    const ends = [fpos[UPPER_RIM[0]*3], fpos[UPPER_RIM[UPPER_RIM.length-1]*3]];
+    const center = (ends[0] + ends[1]) / 2, half = (ends[1] - ends[0]) / 2;
+    rimFits = rims.flatMap((pair) => pair.map((rim) => fitRim(fpos, rim, center, half)));
+    // How much of the opening a full squint already closes, at the middle of the lid.
+    const u = UPPER_RIM[6], l = LOWER_RIM[6];
+    squintReach = Math.min(.95, (sqFine[l*3+1] - sqFine[u*3+1]) / Math.max(.001, fpos[u*3+1] - fpos[l*3+1]));
+  }
   const sqFine = exprFine[5], surpFine = exprFine[6].map((v, i) => v + exprFine[7][i]);   // lash cards follow squint and wide eyes too
   const vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
   const vbP = gl.createBuffer(), vbN = gl.createBuffer(), vbZ = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vbZ); gl.bufferData(gl.ARRAY_BUFFER, zFine.byteLength, gl.DYNAMIC_DRAW);
   for (let a = 0; a < 3; a++) { gl.enableVertexAttribArray(2 + a); gl.vertexAttribPointer(2 + a, 4, gl.FLOAT, false, 48, a * 16); }
-  exprFine.forEach((d, i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(5 + i); gl.vertexAttribPointer(5 + i, 3, gl.FLOAT, false, 0, 0); });
+  exprFine.forEach((d, i) => { const b = shapeBuffers[i] = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(5 + i); gl.vertexAttribPointer(5 + i, 3, gl.FLOAT, false, 0, 0); });
   gl.bindBuffer(gl.ARRAY_BUFFER, vbP); gl.bufferData(gl.ARRAY_BUFFER, fpos.byteLength, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbN); gl.bufferData(gl.ARRAY_BUFFER, fnrm.byteLength, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skinIdx, gl.STATIC_DRAW);
@@ -251,7 +274,22 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 3, gl.FLOAT, false, HS, 64);
   gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 3, gl.FLOAT, false, HS, 76);
   const hib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hib);
-  let hairCount = 0, lashStart = 0, lashCount = 0;
+  let hairCount = 0, lashCount = 0, lastLash = "";
+  // Lashes keep their own buffers, so their sliders never rebuild the hair.
+  const lashVao = gl.createVertexArray()!; gl.bindVertexArray(lashVao);
+  const lvb = gl.createBuffer(), lib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lvb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lib);
+  [3, 3, 2, 2, 3, 3, 3, 3].reduce((offset, size, i) => {
+    gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, LASH_FLOATS * 4, offset * 4);
+    return offset + size;
+  }, 0);
+  function fitLashes(p: PersonParams): void {
+    const lash = growLashes({ pos: fpos, blink: blinkFine, squint: sqFine, wide: surpFine,
+      eyes: rims.map(([upper, lower], side) => ({ center: side ? eyes.R : eyes.L, upper, lower })) }, p);
+    lashCount = lash.indices.length;
+    gl.bindVertexArray(lashVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lvb); gl.bufferData(gl.ARRAY_BUFFER, lash.vertices, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lash.indices, gl.DYNAMIC_DRAW);
+  }
   const eyeV: number[] = [], eyeIdx: number[] = []; const SU = 40, SV = 28;
   for (let j = 0; j <= SV; j++) for (let i = 0; i <= SU; i++) { const th = j / SV * Math.PI, ph = i / SU * Math.PI * 2; eyeV.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
   for (let j = 0; j < SV; j++) for (let i = 0; i < SU; i++) { const a = j * (SU + 1) + i, b = a + SU + 1; eyeIdx.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -263,9 +301,6 @@ async function makeImpl(gl: WebGL2RenderingContext, baseUrl: string) {
   let frameDepth = 0, temple = 0;
   function sphereOf(ids: number[]): number[] { const c = [0, 0, 0]; for (const i of ids) for (let k = 0; k < 3; k++) c[k] += pos[i * 3 + k] / ids.length; let r = 0; for (const i of ids) r += Math.hypot(pos[i * 3] - c[0], pos[i * 3 + 1] - c[1], pos[i * 3 + 2] - c[2]) / ids.length; return [c[0], c[1], c[2], r]; }
   let hairStyle = "short";
-  const bl3 = (i: number): number[] => [blinkFine[i * 3], blinkFine[i * 3 + 1], blinkFine[i * 3 + 2]];
-  const sq3 = (i: number): number[] => [sqFine[i * 3], sqFine[i * 3 + 1], sqFine[i * 3 + 2]];
-  const sw3 = (i: number): number[] => [surpFine[i * 3], surpFine[i * 3 + 1], surpFine[i * 3 + 2]];
 // ---- helpers ----
 type V3 = number[];
 const add = (a: V3, b: V3) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]], scl = (a: V3, s: number) => [a[0]*s, a[1]*s, a[2]*s];
@@ -542,14 +577,13 @@ const motion = hairMotion();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function buildCards(hat: number) {
   const shade = hairShade();
-  let scalp = true;
   const V: number[] = [], I: number[] = []; const R = rng(1234);
   // Reused scratch space. Keep the existing vertex layout and draw count.
   const remaining: number[] = [];
-  const card = (pts: V3[], side: V3[], widths: number[], rnd: number, layer: number, bd: V3 = [0, 0, 0], bq: V3 = [0, 0, 0], bw: V3 = [0, 0, 0]) => { const b = V.length / 22; const S = pts.length;
+  const card = (pts: V3[], side: V3[], widths: number[], rnd: number, layer: number) => { const b = V.length / 22; const S = pts.length;
     // Tuck hair inside headwear, easing out under the rim. Deform the
-    // guides before calculating tangents and shading, leaving lashes alone.
-    if (hat && scalp) {
+    // guides before calculating tangents and shading.
+    if (hat) {
       for (const p of pts) {
         // The flight cap covers the ears. Tuck the side sections under
         // its lower trim and let them fall free again below the lobes.
@@ -562,40 +596,37 @@ function buildCards(hat: number) {
         p[2] *= 1 - (hat===3 ? .16 : .13)*fit;
       }
     }
-    if (scalp) {
-      shade.mark(pts, widths);
-      // Only lashes need squint offsets. Store the rest tip in that slot
-      // for scalp ribbons so both edges use the same length and stiffness.
-      bq = pts[S-1];
-      // The third lash offset holds the lock width, distance to the tip
-      // and length in mm. Compute these once in the unanimated pose.
-      let width = 0;
-      remaining[S-1] = 0;
-      for (let k = S-1; k >= 0; k--) {
-        width = Math.max(width, widths[k]);
-        if (k === S-1) continue;
-        const a = pts[k], b = pts[k+1];
-        remaining[k] = remaining[k+1] + 1000*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-      }
-      bw = [1000*width, 0, remaining[0]];
+    shade.mark(pts, widths);
+    // Store the rest tip, so both edges use the same length and stiffness.
+    const bq = pts[S-1];
+    // The third offset holds the lock width, distance to the tip and length
+    // in mm. Compute these once in the unanimated pose.
+    let width = 0;
+    remaining[S-1] = 0;
+    for (let k = S-1; k >= 0; k--) {
+      width = Math.max(width, widths[k]);
+      if (k === S-1) continue;
+      const a = pts[k], b = pts[k+1];
+      remaining[k] = remaining[k+1] + 1000*Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
     }
+    const bw = [1000*width, 0, remaining[0]];
     for (let k = 0; k < S; k++) { const t = k / (S - 1); const T = norm(sub(pts[Math.min(k+1,S-1)], pts[Math.max(k-1,0)]));
       // A ribbon is a chain of straight quads. Store how far the curve
       // through the midpoints passes inside each joint, across the ribbon.
       // Odd and even rows use separate slots so the shader can read the
       // joint at each end of a quad from one interpolated value.
-      const sag = scalp && k > 0 && k < S-1
+      const sag = k > 0 && k < S-1
         ? dot(sub(scl(add(pts[k-1], pts[k+1]), .5), pts[k]), side[k]) / 4 : 0;
       const odd = k & 1;
-      // Scalp cards reuse the unused blink slot for the guide centre.
+      // The guide centre.
       // Both edges must follow the same shoulder during a head turn.
-      const bind = scalp ? pts[k] : bd;
-      if (scalp) bw[1] = remaining[k];
+      const bind = pts[k];
+      bw[1] = remaining[k];
       // Interpolate signed width and divide in the fragment shader. Linear
       // 0..1 UVs bend every fibre along the diagonal of a tapered quad.
       for (const sgn of [-1, 1]) {
         const p = add(pts[k], scl(side[k], sgn * widths[k] * 0.5));
-        const u = scalp ? sgn * widths[k]*1000 : (sgn+1)*.5;
+        const u = sgn * widths[k]*1000;
         V.push(p[0],p[1],p[2],T[0],T[1],T[2],u,t,rnd,layer,bind[0],bind[1],bind[2],bq[0],bq[1],bq[2],bw[0],bw[1],bw[2],odd ? 0 : sag,odd ? sag : 0,odd);
       }
     }
@@ -660,36 +691,13 @@ function buildCards(hat: number) {
         } } }
   }
   const baseTris = I.length / 3; under.emit(card, baseTris);
-  scalp = false;
   shade.bake(fpos, fnrm, zFine);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbZ);
   gl.bufferSubData(gl.ARRAY_BUFFER, 0, zFine);
-  hairCount = I.length; lashStart = I.length;
-  // lash cards along the lid edge (fine vertex v == coarse vertex point v, so they follow blink)
-  for (const sd of ["L", "R"] as const) { const lp = meta.loops[sd]; const ec = sd === "L" ? eyes.L : eyes.R;
-    for (const [ids, up] of [[lp.up, 1], [lp.lo, 0]] as [number[], number][]) {
-      // These are the front edge vertices of the MPFB lid. The inner loop
-      // includes unmoving points inside the socket and along the crease.
-      const ordered = sd === "R" ? [...ids].reverse() : ids;
-      const edge = sd === "L" ? [2720,2717,2664,2663,2669,2672] : [57,54,1,0,6,9];
-      const rim = up ? edge : ordered.filter((_, i) => i >= 2 && i <= 11 && i !== 4 && i !== 6);
-      const pts0 = rim.map(i => fp3(i)); const cnt = up ? 72 : 30;
-      for (let c = 0; c < cnt; c++) { const s = (c + R() * 0.6) / cnt * (pts0.length - 1); const i0 = Math.floor(s), fr = s - i0; const i1 = Math.min(i0 + 1, pts0.length - 1);
-        const root = add(scl(pts0[i0], 1 - fr), scl(pts0[i1], fr)); const along = norm(sub(pts0[i1], pts0[Math.max(0, i1 - 1)] ) );
-        const out = norm(sub(root, [ec[0], ec[1], ec[2]])); const tpos = s / (pts0.length - 1); const prof = Math.sin(Math.PI * (0.12 + 0.8 * tpos));
-        const L = (up ? 0.006 : 0.0023) * (0.16 + 0.84 * prof) * (0.68 + R() * 0.53);
-        const fan = Math.sign(root[0]) * (0.46*tpos + 0.18*Math.sin(c*1.45) + 0.13*(R()-0.5));
-        let d = norm(add(scl(out, up ? 0.25 : 0.15), up ? [fan, 0.09+R()*0.18, 1] : [fan, -0.55, 1]));
-        const er = ec[3]; const pts: V3[] = [], side: V3[] = [], wid: number[] = []; let p = add(add(root, scl(out, 0.0004)), up ? [0, -0.015 * er, 0.016 * er] : [0, 0.01 * er, 0.08 * er]);
-        for (let k = 0; k < 4; k++) { const t = k / 3; pts.push(p); side.push(along); wid.push((up ? 0.00075 : 0.00044) * (1 - 0.3 * t));
-          d = norm(add(d, [0, up ? 0.38 : -0.1, -0.08])); p = add(p, scl(d, L / 3)); }
-        const lerpI = (g: (i: number) => V3): V3 => add(scl(g(rim[i0]), 1 - fr), scl(g(rim[i1]), fr));
-        card(pts, side, wid, R(), up ? 1 : 0.9, lerpI(bl3), lerpI(sq3), lerpI(sw3));
-      } } }
-  lashCount = I.length - lashStart;
+  hairCount = I.length;
   gl.bindVertexArray(hvao); gl.bindBuffer(gl.ARRAY_BUFFER, hvb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I), gl.DYNAMIC_DRAW);
-  (window as any).__cards = { style: hairStyle, hairTris: hairCount / 3, underTris: under.tris(), clumps: clumps.count(), lashTris: lashCount / 3, verts: V.length / 22 };
+  (window as any).__cards = { style: hairStyle, hairTris: hairCount / 3, underTris: under.tris(), clumps: clumps.count(), verts: V.length / 22 };
 }
 
   const P: Record<string, number> = {};
@@ -733,6 +741,7 @@ function buildCards(hat: number) {
       bakedShape.set(pos);
       subdivide(pos, 3, fpos);
       surfaceNormals(fpos, fnrm);
+      fitLids();
       bakeExpressionNormals();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbP); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fpos);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbN); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fnrm);
@@ -759,6 +768,9 @@ function buildCards(hat: number) {
       gl.bindBuffer(gl.ARRAY_BUFFER, vbZ);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, zFine);
     }
+    const lashKey = [p.lashLength, p.lashVolume, p.lashCurl, p.mascara].join();
+    if (changed || lashKey !== lastLash) fitLashes(p);
+    lastLash = lashKey;
     lastBeard = p.beard;
     lastCut = hairStyle;
     lastHat = p.hat;
@@ -806,7 +818,6 @@ function buildCards(hat: number) {
       if (p.eyeShape === 0) lid.closed = Math.max(lid.closed, .125 * rest);
       else lid.wide += (F.alloy ? .23 : p.eyeShape === 1 ? .09 : .055) * rest;
     }
-    expr[1] = lidL.closed * BLINK_K; expr[2] = lidR.closed * BLINK_K;
     ex2[1] = lidL.wide; ex2[2] = lidR.wide;
     // 1.25.13: per-side factors so Copy face can show a half smile, one frown corner, one lowered brow or one squint (1 = symmetric, as before)
     const fac = (eff: number, base: number): number => (base > 0.002 ? Math.max(0, Math.min(1, eff / base)) : 1);
@@ -816,6 +827,20 @@ function buildCards(hat: number) {
     const side1 = [fac(sideSmile("Left"), expr[3]), fac(sideSmile("Right"), expr[3]), fac(sideFrown("Left"), ex2[4]), fac(sideFrown("Right"), ex2[4])];
     const side2 = [fac(W.browDownLeft ?? 0, ex2[3]), fac(W.browDownRight ?? 0, ex2[3]), fac(sideSq("Left"), ex2[0]), fac(sideSq("Right"), ex2[0])];
     if (leftX === 0) leftX = sideOfLeft();
+    // +x eye first. A squint has already closed part of the opening, so a
+    // blink on top of it only travels the rest.
+    const lidSquint = [ex2[0]*side2[leftX > 0 ? 2 : 3], ex2[0]*side2[leftX > 0 ? 3 : 2]];
+    expr[1] = Math.min(1, lidL.closed * BLINK_K) * (1 - squintReach * lidSquint[0]);
+    expr[2] = Math.min(1, lidR.closed * BLINK_K) * (1 - squintReach * lidSquint[1]);
+    // Where both lid edges are in this pose, for contact shadow, tears and liner.
+    const rimCurves = rims.flatMap((pair, side) => pair.flatMap((rim, lower) => rimCurve(rimFits[side*2 + lower], rim.map((v) => {
+      const y = v*3 + 1;
+      return fpos[y] + exprFine[1][y]*expr[1] + exprFine[2][y]*expr[2] + sqFine[y]*lidSquint[side]
+        + exprFine[6][y]*ex2[1] + exprFine[7][y]*ex2[2];
+    }))));
+    const lidEdges = (pr: { u: (n: string) => WebGLUniformLocation | null }): void => {
+      gl.uniform1fv(pr.u("uRim[0]"), rimCurves); gl.uniform2f(pr.u("uRimX"), rimFits[0].center, rimFits[0].half);
+    };
     (window as any).__realExpr = [...expr, ...ex2]; (window as any).__realAngry = [ang, press]; (window as any).__realSide = [...side1, ...side2, leftX];
     const pass = F.material;
     const sweep = pass && pass.layer !== pass.previous ? Math.min(1, Math.max(0,(F.time-pass.start)/1.4)) : 1;
@@ -850,7 +875,7 @@ function buildCards(hat: number) {
     gl.uniform4f(pSkin.u("uSide1"), side1[0], side1[1], side1[2], side1[3]); gl.uniform4f(pSkin.u("uSide2"), side2[0], side2[1], side2[2], side2[3]); gl.uniform1f(pSkin.u("uLX"), leftX);
     const BS = [[0.2, 1.0, 0], [1.6, 1.0, 0], [0.9, 0.85, 0], [1.0, 1.5, 0], [0.6, 1.0, 1], [1.0, 0.55, 0]][p.brow] ?? [1, 1, 0];
     gl.uniform4f(pSkin.u("uBrowS"), BS[0], BS[1] * (1 + 0.6 * sgn(p.browThick)), sgn(p.browHeight) * 0.0045, BS[2]);
-    gl.uniform2f(pSkin.u("uGroom"), p.stubble / 100, p.liner / 100);
+    gl.uniform2f(pSkin.u("uGroom"), p.stubble / 100, p.liner / 100); lidEdges(pSkin);
     gl.uniform4f(pSkin.u("uSkinX"), p.blush / 100, p.freckles / 100, sgn(p.stylize), 0); gl.uniform1f(pSkin.u("uSize"), 1 + 0.1 * sgn(p.shoulders));
     gl.uniform3fv(pSkin.u("uSkin"), skin); gl.uniform3fv(pSkin.u("uBrow"), brow); gl.uniform3fv(pSkin.u("uShirt"), hexLin(SHIRT[p.shirt] ?? SHIRT[7]));
     gl.uniform1f(pSkin.u("uTempleScale"), P.templeScale);
@@ -908,15 +933,18 @@ function buildCards(hat: number) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, rootCount);
       gl.depthMask(true);
     }
-    gl.useProgram(pEye.p); common(pEye); gl.uniform1f(pEye.u("uCry"), F.cryTime ?? 0); gl.uniform3fv(pEye.u("uIris"), hexLin(EYES[p.eyeColor] ?? EYES[0])); gl.uniform1f(pEye.u("uIrisS"), 1 + 0.2 * sgn(p.iris));
+    const eye = F.alloy ? (pOptic ??= prog(EYE_VS, EYE_FS)) : pEye;
+    gl.useProgram(eye.p); common(eye); gl.uniform1f(eye.u("uCry"), F.cryTime ?? 0); gl.uniform3fv(eye.u("uIris"), hexLin(EYES[p.eyeColor] ?? EYES[0])); gl.uniform1f(eye.u("uIrisS"), 1 + 0.2 * sgn(p.iris));
+    lidEdges(eye);
+    gl.uniform3f(eye.u("uLook"), .37 * (.62 + .76 * p.pupil / 100), p.eyeWhite / 100, p.eyeShine / 100);
     gl.bindVertexArray(eyeVao);
     for (const [e, side, gaze, lid] of [[eyes.L, 1, left, lidL], [eyes.R, -1, right, lidR]] as const) {
       const cy = Math.cos(gaze.yaw), sy = Math.sin(gaze.yaw), cp = Math.cos(gaze.pitch), sp = Math.sin(gaze.pitch);
-      gl.uniformMatrix3fv(pEye.u("uGaze"), false, [cy, 0, sy, -sy * sp, cp, cy * sp, -sy * cp, -sp, cy * cp]);
-      gl.uniform2f(pEye.u("uLid"), lid.closed, lid.wide);
-      gl.uniform3f(pEye.u("uC"), e[0], e[1], e[2] - e[3] * 0.04);
-      gl.uniform1f(pEye.u("uR"), e[3] * 0.985);
-      gl.uniform1f(pEye.u("uSide"), side);
+      gl.uniformMatrix3fv(eye.u("uGaze"), false, [cy, 0, sy, -sy * sp, cp, cy * sp, -sy * cp, -sp, cy * cp]);
+      gl.uniform2f(eye.u("uLid"), lid.closed, lid.wide);
+      gl.uniform3f(eye.u("uC"), e[0], e[1], e[2] - e[3] * 0.04);
+      gl.uniform1f(eye.u("uR"), e[3] * 0.985);
+      gl.uniform1f(eye.u("uSide"), side);
       gl.drawElements(gl.TRIANGLES, eyeIdx.length, gl.UNSIGNED_SHORT, 0);
     }
     if (F.alloy) {
@@ -925,9 +953,6 @@ function buildCards(hat: number) {
     }
     gl.useProgram(pHair.p); common(pHair); gl.uniformMatrix4fv(pHair.u("uMb"), false, Mb);
     gl.uniformMatrix4fv(pHair.u("uHeadToBody"), false, mul(inv4(Mb),Mh));
-    gl.uniform2f(pHair.u("uBlink2"), expr[1], expr[2]);
-    // Each lash follows its own lid during a one-sided squint or wink.
-    gl.uniform2f(pHair.u("uSq"), ex2[0]*side2[leftX > 0 ? 2 : 3], ex2[0]*side2[leftX > 0 ? 3 : 2]);
     gl.uniform1f(pHair.u("uLong"), LONGS.includes(hairStyle) ? 1 : 0);
     gl.uniform1f(pHair.u("uFringe"), hairStyle === "fringe" || hairStyle === "blunt" || hairStyle === "sleek" ? 1 : 0);
     gl.uniform1f(pHair.u("uBuzz"), hairStyle === "buzz" || hairStyle === "fade" ? 1 : 0);
@@ -941,20 +966,28 @@ function buildCards(hat: number) {
     gl.uniform1f(pHair.u("uSwayAmt"), amount);
     // Report displacement at a 10 cm radius for motion regression tests.
     (window as any).__hairSway = { x: bend[0]*0.1, y: bend[1]*0.1, z: bend[2]*0.1, amt: amount };
-    gl.uniform2f(pHair.u("uSurp2"), ex2[1], ex2[2]);
     const hi = HIGHLIGHT[p.highlight]; const hil = hi ? hexLin(hi) : [0, 0, 0]; gl.uniform4f(pHair.u("uHi"), hil[0], hil[1], hil[2], hi ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texH); gl.uniform1i(pHair.u("uStr"), 0);
-    gl.bindVertexArray(hvao); gl.disable(gl.BLEND);
+    gl.uniform3fv(pHair.u("uHair"), hc); gl.disable(gl.BLEND);
     // The canvas is premultiplied and transparent: pass 1 writes strand colour by alpha-to-coverage without touching the stored alpha
     // (so soft strand edges never let the page show through as light flecks); pass 2 marks the solid core of each strand opaque.
-    const cards = (): void => {
-      if (hairCount) { gl.uniform3fv(pHair.u("uHair"), hc); gl.uniform1f(pHair.u("uLash"), 0); gl.drawElements(gl.TRIANGLES, hairCount, gl.UNSIGNED_INT, 0); }
-      gl.uniform3fv(pHair.u("uHair"), hc.map((v) => v * 0.25 + 0.003)); gl.uniform1f(pHair.u("uLash"), 1); gl.drawElements(gl.TRIANGLES, lashCount, gl.UNSIGNED_INT, lashStart * 4);
+    // Natural lashes are darker than the hair on the head. Mascara takes them to black.
+    const paint = p.mascara / 100;
+    gl.useProgram(pLash.p); common(pLash);
+    gl.uniform2f(pLash.u("uBlink2"), expr[1], expr[2]);
+    // Each lash follows its own lid during a one-sided squint or wink.
+    gl.uniform2f(pLash.u("uSq"), lidSquint[0], lidSquint[1]);
+    gl.uniform2f(pLash.u("uSurp2"), ex2[1], ex2[2]);
+    gl.uniform1f(pLash.u("uHeight"), gl.getParameter(gl.VIEWPORT)[3]);
+    gl.uniform3fv(pLash.u("uLash"), hc.map((v, i) => (Math.min(v, .2) * .10 + [.0062, .0044, .0037][i]) * (1 - paint) + .0025 * paint));
+    const cards = (solid: number): void => {
+      if (hairCount) { gl.useProgram(pHair.p); gl.uniform1f(pHair.u("uSolid"), solid); gl.bindVertexArray(hvao); gl.drawElements(gl.TRIANGLES, hairCount, gl.UNSIGNED_INT, 0); }
+      gl.useProgram(pLash.p); gl.uniform1f(pLash.u("uSolid"), solid); gl.bindVertexArray(lashVao); gl.drawElements(gl.TRIANGLES, lashCount, gl.UNSIGNED_INT, 0);
     };
-    gl.uniform1f(pHair.u("uSolid"), 0); gl.colorMask(true, true, true, false); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); cards();
-    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(false, false, false, true); gl.depthFunc(gl.EQUAL); gl.uniform1f(pHair.u("uSolid"), 1);
+    gl.colorMask(true, true, true, false); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); cards(0);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.colorMask(false, false, false, true); gl.depthFunc(gl.EQUAL);
     const bs = [gl.getParameter(gl.BLEND_SRC_RGB), gl.getParameter(gl.BLEND_DST_RGB), gl.getParameter(gl.BLEND_SRC_ALPHA), gl.getParameter(gl.BLEND_DST_ALPHA), gl.getParameter(gl.BLEND_EQUATION_RGB), gl.getParameter(gl.BLEND_EQUATION_ALPHA)];
-    gl.enable(gl.BLEND); gl.blendEquationSeparate(gl.FUNC_ADD, gl.FUNC_ADD); gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); cards();   // Only write alpha to samples that passed strand coverage in the colour pass.
+    gl.enable(gl.BLEND); gl.blendEquationSeparate(gl.FUNC_ADD, gl.FUNC_ADD); gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); cards(1);   // Only write alpha to samples that passed strand coverage in the colour pass.
     gl.blendFuncSeparate(bs[0], bs[1], bs[2], bs[3]); gl.blendEquationSeparate(bs[4], bs[5]);
     gl.colorMask(true, true, true, true); gl.depthFunc(gl.LESS); gl.enable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE);

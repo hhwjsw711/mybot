@@ -5,6 +5,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- People eyes have seven new sliders: Pupil, White of the eye, Eye shine, Lash length, Lash fullness, Lash curl and Mascara. See [People eyes and lashes](prds/people-eyes.md).
+
+- People lashes are separate curved hairs that roll down with the lid. They no longer take on bright hair colors.
+
+- The People iris, tear duct, wet lower lid and reflections are redrawn. The white of the eye no longer turns black at the corners.
+
+- A People or Alloy blink now stops where the lids meet. It used to slide onto the cheek.
+
 - The first dock button now says Pick. A red hand-drawn arrow points to it after the first visit’s intro. Tap Start here to choose an avatar or dismiss the tip with X or Escape.
 
 - A local admin dashboard for voice, chat, calls and search. Convex Auth restricts account creation to two invited usernames. Setup codes expire after 15 minutes. Firecrawl accepts an optional server key and has a separate daily credit cap.

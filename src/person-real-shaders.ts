@@ -1,5 +1,6 @@
 import { ALLOY_FACE } from "./alloy-shaders";
 import { PARTS_GLSL } from "./parts";
+import { RIM_GLSL } from "./person-rim";
 // 1.25.5 Realistic Person shaders, ported from the /workspace/broski-person-real pass-2 preview (raw WebGL2, our own code).
 export const NOISE = /* glsl */ `
 ${PARTS_GLSL}
@@ -50,7 +51,7 @@ uniform float uAlloy; uniform vec4 uMouth; uniform vec3 uCam;
 uniform vec4 uSpeech;
 uniform vec2 uRound;
 uniform vec3 uMouthMove;
-out vec2 vLipUV; out vec3 vAction; out vec3 vRest; out vec3 vP; out vec3 vN; out vec4 vZ0; out vec4 vZ1; out vec4 vZ2;
+out vec2 vLipUV; out vec3 vAction; out vec3 vGrain; out vec3 vRest; out vec3 vP; out vec3 vN; out vec4 vZ0; out vec4 vZ1; out vec4 vZ2;
 uniform highp sampler2DArray uNormals;
 uniform vec2 uFur;
 out vec2 vBeard;
@@ -199,7 +200,10 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
    p.y-=.00072*exp(-dot(padUV,padUV))*muscle*(1.-smoothstep(.02,.26,uExpr.x));
  }
  vAction=vec3(smile,squeeze,sneer);
- vRest=aP;vP=p;vN=aN;vZ0=aZ0;vZ1=aZ1;vZ2=aZ2;
+ vRest=aP;vP=p;vN=aN;
+ // Pores travel with the closing lid. Its folded skin would smear them.
+ vGrain=aP+aBL*uExpr.y+aBR*uExpr.z;
+vZ0=aZ0;vZ1=aZ1;vZ2=aZ2;
  // Match the surface response to each independently animated side.
  if(uFur.x==0. && aP.z>0. && aP.y>-.115){
    vec3 dn=tilt(0,uExpr.x)+tilt(1,uExpr.y)+tilt(2,uExpr.z)+tilt(3,smile)+tilt(4,uBrowUp)
@@ -295,7 +299,7 @@ vec3 p=aP+aJ*uExpr.x+aBL*uExpr.y+aBR*uExpr.z+aS*uExpr.w*s1.x+aU*uBrowUp+aQ*uExpr
 export const SKIN_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uAlloy; uniform vec4 uMouth;
-uniform sampler2D uPortrait; uniform float uComplexion; in vec2 vLipUV; in vec3 vAction; in vec3 vRest; in vec3 vP; in vec3 vN; in vec4 vZ0; in vec4 vZ1; in vec4 vZ2;
+uniform sampler2D uPortrait; uniform float uComplexion; in vec2 vLipUV; in vec3 vAction; in vec3 vGrain; in vec3 vRest; in vec3 vP; in vec3 vN; in vec4 vZ0; in vec4 vZ1; in vec4 vZ2;
 in vec2 vBeard;
 uniform vec3 uCam; uniform vec3 uSkin; uniform vec3 uBrow; uniform vec3 uShirt; uniform float uAge; uniform vec3 uEye; uniform float uEyeR; uniform float uCry;
 uniform float uSilver;
@@ -308,6 +312,7 @@ uniform vec4 uSide2;
 uniform float uLX;
 uniform float uWrinkles;
 uniform vec4 uExpr;
+${RIM_GLSL}
 // Project the view ray onto the teeth in head space, in millimeters.
 // Only fragments enclosed by the moving inner lips can show teeth or tongue.
 vec3 mouthColour(){
@@ -494,7 +499,7 @@ void main(){
   vec3 base=lumS*pow(max(uSkin/lumS,vec3(1e-3)),vec3(mix(0.68,0.59,darkS)));
   // detail texture, triplanar, 2cm tile + 7cm tile for freckle scale
   vec3 w=pow(abs(Ng),vec3(4.0)); w/=w.x+w.y+w.z;
-  vec4 d1=tri(vRest,w,50.0); vec4 d2=tri(vRest+0.37,w,14.0);
+  vec4 d1=tri(vGrain,w,50.0); vec4 d2=tri(vGrain+0.37,w,14.0);
   vec2 t1=d1.xy*2.0-1.0;
   float dist=length(uCam-vP);
   float stz=uSkinX.z; float poreK=clamp(1.0-stz,0.1,1.7)*(0.55+0.5*nose+0.25*cheek-0.4*lips)*(1.0-shirt)*(1.0+uAge*0.6);
@@ -507,7 +512,7 @@ void main(){
   vec3 Nd=normalize(Ng+pert*poreK*0.3); // diffuse sees blurred normal
   vec3 alb=base;
   alb*=1.0+(d1.z-0.5)*0.35+(d2.z-0.5)*0.45;           // micro mottling + freckle-level spots
-  float blood=fbm(vRest*38.);
+  float blood=fbm(vGrain*38.);
   alb*=mix(.91,1.09,blood);
   vec3 redden=vec3(1.0,0.78,0.76);
   float flush=clamp(nose*0.5+ears*0.5+smoothstep(0.15,0.8,cheek)*0.55+lipsW*0.45+lid*0.3+inner*0.8,0.0,1.0);
@@ -567,17 +572,22 @@ void main(){
   // The raised cheek catches light just below the crease of the lower lid.
   float cushion=exp(-pow(abs(trough-.18)*6.5,2.))*socket*vAction.x;
   alb*=1.+vec3(.17,.12,.09)*cushion;
-  float lashRoot=lid*isUp*smoothstep(0.32,0.88,lid);
-  alb*=1.-(0.68+0.23*uGroom.y)*lashRoot;
+  // Millimeters from the moving lid edges. Shading the scanned lid zone
+  // instead stretched into a dark band over the whole lid on a blink.
+  float eyeSide=vP.x>0.?1.:-1., eyeT=(abs(vP.x)-uRimX.x)/uRimX.y;
+  float lidZone=smoothstep(uEye.z+.004,uEye.z+.010,vP.z)*(1.-smoothstep(.98,1.10,abs(eyeT)));
+  float overLid=(vP.y-rim(abs(vP.x),eyeSide,0))*1000., underLid=(rim(abs(vP.x),eyeSide,1)-vP.y)*1000.;
+  float isLid=step(.02,lid)+step(.3,margin)*isUp;
+  float rootLine=lidZone*min(1.,isLid)*exp(-pow(max(0.,overLid)/.55,2.))*smoothstep(-1.02,-.55,eyeT);
+  alb*=1.-vec3(.50,.55,.56)*rootLine;
   alb*=1.-vec3(.18,.27,.24)*socket*isUp*(1.-lid);
   // Warm the lower lash margin, tapering into the surrounding skin.
   alb*=1.-vec3(.05,.20,.19)*socket*(1.-isUp)*smoothstep(.26,.83,lid);
-  alb*=1.-0.56*margin*isUp;
+  alb*=1.-0.40*margin*isUp;
   float hairShade=vZ2.z;
   ao*=1.0-mix(0.56,0.39,darkS)*hairShade;
   alb=mix(alb,base*vec3(0.85,0.55,0.55),margin*0.45);             // moist lid rim
   alb=mix(alb,base*vec3(0.95,0.55,0.58),inner*0.7);               // caruncle
-  alb=mix(alb,uBrow*0.22,smoothstep(0.6,1.0,margin)*isUp*0.75);   // upper lash line base
   float beardArea=beard*(1.0-lipsW)*(1.0-shirt)*uGroom.x;
   float hairSpot=smoothstep(0.53,0.75,vn(vRest*1450.0));
   alb=mix(alb,uHair*0.48,beardArea*(0.32+0.64*hairSpot));
@@ -587,8 +597,13 @@ void main(){
     float roots=mix(.2,hairSpot,detail)*vBeard.x*(.08+.39*uAge);
     alb+=vec3(.16,.15,.14)*roots;
   }
-  float lidLine=smoothstep(0.28,0.83,margin)*mix(0.32,1.0,isUp);
-  alb=mix(alb,vec3(0.012,0.009,0.008),uGroom.y*lidLine);
+  // Eyeliner thickens towards the outer corner. The lower line stays thin.
+  float linerW=(.10+.95*uGroom.y)*(.40+.75*smoothstep(-.8,.6,eyeT))*(1.-.7*smoothstep(.78,1.04,eyeT));
+  float linerAA=max(.20,fwidth(overLid));
+  float upperLine=(1.-smoothstep(linerW-linerAA,linerW+linerAA,overLid))*min(1.,isLid)*smoothstep(-1.,-.72,eyeT);
+  float lowerLine=exp(-pow((underLid-.35)/.42,2.))*.34*smoothstep(-.3,.7,eyeT)*(1.-isUp);
+  float lidLine=lidZone*max(upperLine,lowerLine);
+  alb=mix(alb,vec3(0.012,0.009,0.008),smoothstep(0.,.45,uGroom.y)*(.55+.4*uGroom.y)*lidLine);
   float bm=browMask(vP); alb=mix(alb,uBrow*0.84,bm);
   // Rest-space projection keeps pores on the moving surface. Reject the reference
   // eyes, brows and lip seam so the animated features remain independent.
@@ -900,22 +915,20 @@ void main(){
 
 export const HAIR_VS = /* glsl */ `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec2 aUV; layout(location=3) in vec2 aM;
-layout(location=4) in vec3 aB; layout(location=5) in vec3 aQ; layout(location=6) in vec3 aW; layout(location=7) in vec3 aBend; uniform mat4 uVP; uniform mat4 uM; uniform vec2 uBlink2; uniform vec2 uSq; uniform vec2 uSurp2; uniform float uLash;
+layout(location=4) in vec3 aB; layout(location=5) in vec3 aQ; layout(location=6) in vec3 aW; layout(location=7) in vec3 aBend; uniform mat4 uVP; uniform mat4 uM;
 uniform mat4 uMb; uniform mat4 uHeadToBody; uniform float uLong;
 uniform vec3 uSway, uTrail, uSwing, uShift, uUp; uniform float uSwayAmt;
-out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out float vFade; out vec3 vLock; out vec4 vAcross; out vec3 vRest; out vec3 vBend;
-void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+uLash*(aB*bl+aQ*(aP.x>0.0?uSq.x:uSq.y)+aW*(aP.x>0.0?uSurp2.x:uSurp2.y));
+out vec3 vP; out vec3 vT; out vec2 vUV; flat out vec2 vM; out vec3 vLock; out vec4 vAcross; out vec3 vRest; out vec3 vBend;
+void main(){vec3 p=aP;
   vLock=vec3(max(0.,aW.x),aW.y/clamp(.21*aW.z,1.,52.),abs(aUV.x));
   // Both edges of a scalp ribbon sit either side of its guide, so their
   // difference gives the direction across the lock. w is mm to the tip.
   vec3 across=aP-aB;
-  vAcross=vec4(across*inversesqrt(max(dot(across,across),1e-20))*sign(aUV.x)*(1.-uLash),aW.y);
+  vAcross=vec4(across*inversesqrt(max(dot(across,across),1e-20))*sign(aUV.x),aW.y);
   vRest=aP; vBend=aBend;
-  float upL=step(0.95,aM.y)*uLash; p+=vec3(0.0,-0.0062,0.0018)*aUV.y*bl*upL;   // 1.25.10: upper lashes fold down onto the closed lid
-  vFade=1.0-smoothstep(0.55,0.95,bl)*upL;   // and fade as the lid shuts, so a closed eye reads as one clean lash line
   // Scalp ribbons use aB for the centreline and aQ for the rest tip.
   // Compute motion on that guide, never separately on its two edges.
-  float freeHair=(1.-uLash)*step(-0.5,aM.y)*(1.-step(1.5,aM.y));
+  float freeHair=step(-0.5,aM.y)*(1.-step(1.5,aM.y));
   vec3 guide=aB;
   float arc=1.-aW.y/max(aW.z,.001);
   float t=mix(aUV.y,arc,freeHair*.67), outer=clamp(aM.y,0.,1.);
@@ -973,22 +986,22 @@ void main(){float bl=aP.x>0.0?uBlink2.x:uBlink2.y; vec3 p=aP+uLash*(aB*bl+aQ*(aP
 
 export const HAIR_FS = /* glsl */ `#version 300 es
 precision highp float;
-in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in float vFade; in vec3 vLock; in vec4 vAcross; in vec3 vRest; in vec3 vBend;
-uniform vec3 uCam; uniform vec3 uHair; uniform sampler2D uStr; uniform float uLash; uniform float uSolid; uniform vec4 uHi; uniform float uLong; uniform float uCurl; uniform float uBuzz; uniform float uFringe; out vec4 o;
+in vec3 vP; in vec3 vT; in vec2 vUV; flat in vec2 vM; in vec3 vLock; in vec4 vAcross; in vec3 vRest; in vec3 vBend;
+uniform vec3 uCam; uniform vec3 uHair; uniform sampler2D uStr; uniform float uSolid; uniform vec4 uHi; uniform float uLong; uniform float uCurl; uniform float uBuzz; uniform float uFringe; out vec4 o;
 ${NOISE}
 // 1.25.15 two-lobe strand highlight: sin^128 (R, tight, white) and sin^32 (TRT, broad, pigment tinted) by squaring, no pow()
 vec2 lobes(float r,float trt){vec2 b=max(vec2(0.0),1.0-vec2(r*r,trt*trt)); b*=b; b*=b; b*=b; b*=b; b.x*=b.x; b.x*=b.x; return b;}
 void main(){
-  float t=vUV.y, x=mix(.5+.5*vUV.x/max(.0001,vLock.z),vUV.x,uLash);
+  float t=vUV.y, x=.5+.5*vUV.x/max(.0001,vLock.z);
   // Close up, bend the strands inside each straight quad along the curve
   // through its midpoints, so a turn in the ribbon does not show as a kink.
   float resolved=1.-smoothstep(.6,1.2,fwidth(x)*max(2.,vLock.x*3.65));
   float joint=vBend.z, away=1.-2.*joint;
   float sag=(joint<.5 ? vBend.x/max(1.-joint,.001) : vBend.y/max(joint,.001))*away*away;
-  x-=resolved*(1.-uLash)*clamp(1000.*sag/max(vLock.z,.0001),-.3,.3);
+  x-=resolved*clamp(1000.*sag/max(vLock.z,.0001),-.3,.3);
   float under=1.0-step(-0.5,vM.y), pinned=step(1.5,vM.y), layer=clamp(vM.y-2.0*pinned,0.0,1.0);
-  float lc=max(uLong,uCurl)*(1.0-uLash)*(1.0-under);
-  float loose=uLong*(1.-pinned)*(1.-uLash)*(1.-under);
+  float lc=max(uLong,uCurl)*(1.0-under);
+  float loose=uLong*(1.-pinned)*(1.-under);
   // An irregular parting within each lock, stable under motion. Use more
   // of the atlas for short hair and keep coverage through hanging sections.
   float seed=vM.x, drift=sin(8.0*t+seed*31.0);
@@ -1004,7 +1017,7 @@ void main(){
   float count=max(2.,vLock.x*3.65);
   float strand=u*count+seed*23.;
   float footprint=fwidth(strand);
-  float detail=(1.-smoothstep(.28,1.1,footprint))*(1.-uLash);
+  float detail=(1.-smoothstep(.28,1.1,footprint));
   // Neighbouring fibres wander a fraction of a millimetre along their
   // length. Parallel lines read as the teeth of a comb at close range.
   if(detail>0.){
@@ -1033,9 +1046,9 @@ void main(){
   // is the smallest strand that can be drawn. Thin the strands there and
   // let the ribbons behind show between them. Hair then has depth, and
   // two ribbons that cross blend strand by strand instead of along a line.
-  float near=(1.-smoothstep(.25,.75,footprint))*(1.-uLash);
+  float near=(1.-smoothstep(.25,.75,footprint));
   // Strands under two pixels apart would shimmer if they were thinned.
-  float open=(1.-smoothstep(.3,.55,footprint))*(1.-uLash);
+  float open=(1.-smoothstep(.3,.55,footprint));
   // Keep every drawn strand at least a pixel and a half wide. Narrower
   // lines break into dashes as they cross the pixel grid.
   float thickness=max((.16+.19*n+.28*edge)*mix(1.,.62,open),.75*footprint*open)*smoothstep(0.,.19,end-finish);
@@ -1047,7 +1060,7 @@ void main(){
   thread*=smoothstep(-.08,.08,reach-n)*smoothstep(-.015,.04,end-finish);
   thread*=mix(1.,step(.13,fract(n*41.3)),open);
   thread*=smoothstep(0.,.042,margin);
-  float loneHair=step(1.1,vM.y)*(1.-step(1.5,vM.y))*uLong*(1.-uLash);
+  float loneHair=step(1.1,vM.y)*(1.-step(1.5,vM.y))*uLong;
   // A flyaway too narrow to split is shaded as one round hair.
   float single=loneHair*(1.-near)*(1.-smoothstep(.1,.36,fwidth(x)));
   // Position across the round strand, and how far it faces the viewer.
@@ -1075,7 +1088,7 @@ void main(){
   coverage=mix(coverage,.12+1.08*s.r,loose*layer);
   // Retain a continuous core along exposed locks as atlas gaps shrink.
   float core=1.-smoothstep(.06,.42,abs(x-.5));
-  coverage=max(coverage,uLong*(1.-under)*(1.-uLash)*core*(.66-.23*layer));
+  coverage=max(coverage,uLong*(1.-under)*core*(.66-.23*layer));
   float tip=smoothstep(.04,.92,end+.27*(s.g-.63));
   float gap=end-.13-.58*bundle-.18*(1.-edge);
   float width=smoothstep(-.03,.38,gap)*(.33+.4*edge);
@@ -1102,12 +1115,6 @@ void main(){
   a*=hairCover;
   // Short stubble diffuses into the visible scalp at the hairline.
   a*=mix(1.,0.54,uBuzz);
-  // Each lash is a single tapered fibre. The scalp atlas left gaps at portrait scale.
-  float span=abs(x-0.5), lashRadius=mix(0.26,0.025,t);
-  float lashAA=clamp(fwidth(x)*0.55,0.02,0.42);
-  float la=(1.0-smoothstep(lashRadius-lashAA,lashRadius+lashAA,span))*(1.0-smoothstep(0.66,1.0,t));
-  la*=mix(0.42,0.82,step(0.95,vM.y));
-  a=mix(a,la,uLash)*vFade;
 
   if(a<0.12) discard;
   if(uSolid>0.5){ o=vec4(0.0,0.0,0.0,smoothstep(0.12,0.45,a)); return; }   // 1.25.10: soft alpha (blended "over") so strand edges never add light over the page
@@ -1177,7 +1184,7 @@ void main(){
   float section=smoothstep(.04,.44,t+.09*drift);
   float shortDye=(.19+.81*smoothstep(.02,.58,t))*smoothstep(.12,.82,ridge)*(.22+.58*smoothstep(.48,.92,fiber));
   float longDye=(.14+.86*section)*(.19+.46*ridge)*(.52+.34*fiber)*(1.-.72*wisp);
-  float dye=uHi.w*streak*(1.-uLash)*(1.-under)*mix(shortDye,longDye,loose);
+  float dye=uHi.w*streak*(1.-under)*mix(shortDye,longDye,loose);
   vec3 pigment=mix(sqrt(uHair),sqrt(uHi.rgb),dye);
   vec3 base=pigment*pigment;
   vec3 alb=base*shade*root*mix(1.,0.75,under);
@@ -1185,14 +1192,14 @@ void main(){
   // Scattering in pale hair softens saturation. Retain shaded roots even
   // where the tone mapper would otherwise turn the whole lock gold.
   alb=mix(alb, mix(alb,vec3(dot(alb,vec3(0.30,0.59,0.11))),0.32)*
-    (0.28+0.39*depthTone)*(0.65+0.4*root),lightHair*(1.-uLash));
+    (0.28+0.39*depthTone)*(0.65+0.4*root),lightHair);
   // Pale fibres scatter light into the darker roots beneath each part.
   alb+=base*loose*lightHair*(.09-.07*depthTone)*(1.-.65*section);
   alb*=1.+vec3(0.19,0.13,0.08)*smoothstep(0.53,1.,t)*lc*ends;
   float j=(fiber-0.5)*0.088+(cn-0.5)*0.12+0.042*drift;
   vec3 TR=normalize(T+N*(0.085+j)), TT=normalize(T+N*(-0.155+j*1.4));   // opposite shifts split the two peaks along the strand
   vec3 tint=mix(vec3(0.02),base*1.3,0.92);   /* TRT tint keeps the hair's own depth, not the lifted sqrt */
-  float sm=smoothstep(0.22,0.78,a)*mix(0.55,1.0,depthTone)*mix(1.0,0.12,under)*mix(1.0,0.05,uLash)*mix(1.0,0.72,lc)*root*hairGloss;
+  float sm=smoothstep(0.22,0.78,a)*mix(0.55,1.0,depthTone)*mix(1.0,0.12,under)*mix(1.0,0.72,lc)*root*hairGloss;
   float shine=.020+loose*(.007+.029*smoothstep(.05,.47,base.r));
   // Round the reflection across the lock while keeping the fine glints
   // aligned with its tangent as the head turns.
@@ -1207,9 +1214,9 @@ void main(){
   }
   // Low grazing scatter separates dark flyaways from the underlying locks.
   float grazing=pow(1.0-clamp(abs(dot(N,V)),0.,1.),3.);
-  col+=(0.006+0.17*alb)*grazing*root*(1.-uLash)*(1.-under);
+  col+=(0.006+0.17*alb)*grazing*root*(1.-under);
   // Break the rim into individual reflections on dark, tightly swept locks.
-  float rim=grazing*max(0.,dot(N,L0))*root*pinned*(.30+.70*layer)*(1.-lightHair)*(1.-uLash);
+  float rim=grazing*max(0.,dot(N,L0))*root*pinned*(.30+.70*layer)*(1.-lightHair);
   col+=vec3(.14,.103,.073)*rim*(.25+.75*fiber)*uStudio.z;
   // Broad skylight between the two narrow strand reflections.
   float sky=1.-abs(dot(T,normalize(V+vec3(0.,.9,.4))));

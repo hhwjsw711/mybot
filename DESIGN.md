@@ -186,7 +186,7 @@ Show five named portraits in one row and eight labeled moods in two rows of four
 
 Put **Edit People** below the portraits on desktop and beside Style on phones. Follow Mood with camera framing, studio light and material layers where supported. Keep Expression lines after Skin detail in Edit People → Skin. Keep Full, Face, Eyes and Mouth consistent between Look and the editor.
 
-Open the editor in the panel. Keep Done, Shuffle, Undo, Reset and Share together. Preserve the reset confirmation and saved looks. Group Skin, Face, Eyes, Brows, Mouth, Hair, Glasses, Hat, Age and Body by name. Pair sliders with values and swatches with accessible names.
+Open the editor in the panel. Keep Done, Shuffle, Undo, Reset and Share together. Preserve the reset confirmation and saved looks. Group Skin, Face, Eyes, Brows, Mouth, Hair, Glasses, Hat, Age and Body by name. Pair sliders with values and swatches with accessible names. In Eyes, keep color and shape first, then the eye, then the lashes.
 
 ### Act, State and Settings
 

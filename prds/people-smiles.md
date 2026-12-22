@@ -28,6 +28,7 @@ Moods now has 21 choices. Short phones use six columns where the last row would 
 - `node scripts/people-smile-test.mjs <port>` checks the three settings, both new moods, their release and the voice commands.
 - `node scripts/people-smile-closeup.mjs <port> <out>` saves matched close-ups.
 - The mouth, portrait, speech, lip, motion, Copy face, slider, embed and mood suites pass. The Moods tray fits at ten screen sizes.
+- Wayne checked Delighted, Soft smile and Smirk on an iPhone on mybot.wtf on 2026-12-22.
 
 ## Release
 
@@ -35,4 +36,4 @@ Moods now has 21 choices. Short phones use six columns where the last row would 
 
 ## Limits
 
-- Not checked on a physical iPhone or with a live camera.
+- Not checked with a live camera.

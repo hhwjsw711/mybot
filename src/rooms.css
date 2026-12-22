@@ -62,6 +62,10 @@ label{display:block;min-width:0;font-weight:600;flex:1}
 #share{flex:none}
 #kind{font-size:14px;font-weight:600}
 .duet figure{position:relative;min-width:0;flex:1;border-radius:22px;overflow:hidden;background:white;outline:1px solid #10151f12}
+.duet .speaker{position:absolute;right:6px;top:6px;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}
+.speaker[data-muted=true] .waves,.speaker[data-muted=false] .cross{display:none}
+.speaker[data-muted=true]{background:#18191d;color:white;border-color:transparent}
+.speaker:focus-visible{outline:2px solid #2363ce;outline-offset:2px}
 /* Cap the stage so the caption stays on screen in short windows. */
 .duet canvas{display:block;width:100%;aspect-ratio:4/5;max-height:max(300px,calc(100dvh - 400px));pointer-events:none}
 .duet .speaking{outline:2px solid #18191d;outline-offset:2px}

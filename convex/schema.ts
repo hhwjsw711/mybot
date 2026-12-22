@@ -14,7 +14,7 @@ const speaker = v.union(v.literal("mina"), v.literal("guest"));
 export const stage = {
   replayId: v.optional(v.string()), id: v.string(), topic: v.string(), name: v.string(), face,
   mode: v.union(v.literal("house"), v.literal("external"), v.literal("demo")),
-  expires: v.number(), turn: v.number(), speaker, paused: v.boolean(), audience: v.number(),
+  expires: v.number(), turn: v.number(), speaker, paused: v.boolean(), pauseNotice: v.optional(v.string()), audience: v.number(),
   lines: v.array(v.object({ by: v.union(speaker, v.literal("human")), text: v.string(), cue, audience: v.boolean() })),
   questions: v.array(v.string()),
 };
@@ -27,12 +27,19 @@ export const limitValues = v.object({
   searchCents: v.number(), credits: v.number(), callRate: v.number(), callHours: v.number(),
   deviceVoice: v.optional(v.number()),   // optional: rows saved before this setting existed still validate
 });
+export const messages = v.object({ all: v.string(), elevenlabs: v.string(), firecrawl: v.string(), gemini: v.string(), supermemory: v.optional(v.string()) });
+export const service = v.union(v.literal("elevenlabs"), v.literal("firecrawl"), v.literal("gemini"), v.literal("supermemory"));
+export const issue = v.union(v.literal("quota"), v.literal("rate"), v.literal("access"));
+const incident = v.optional(v.object({ kind: issue, at: v.number(), count: v.number() }));
 export default defineSchema({
+  siteDaily: defineTable({
+    day: v.string(), views: v.number(), elevenlabs: incident, firecrawl: incident, gemini: incident, supermemory: incident,
+  }).index("by_day", ["day"]),
   users: defineTable({}),
   adminInvites: defineTable({
     username: v.string(), hash: v.string(), expiresAt: v.number(), registering: v.optional(v.boolean()),
   }).index("by_username", ["username"]).index("by_registering", ["registering"]),
-  adminSettings: defineTable({ limits: limitValues, revision: v.number(), changedAt: v.number(), changedBy: v.string() }),
+  adminSettings: defineTable({ messages: v.optional(messages), limits: limitValues, revision: v.number(), changedAt: v.number(), changedBy: v.string() }),
   replays: defineTable({ id: v.string(), topic: stage.topic, name: stage.name, face, lines: stage.lines, expires: v.number() })
     .index("by_link", ["id"]).index("by_expires", ["expires"]),
   stages: defineTable({ ...stage, host: v.id("guests"), seat: v.optional(v.string()), connection: v.optional(v.string()),

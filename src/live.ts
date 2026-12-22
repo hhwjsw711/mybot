@@ -1,3 +1,4 @@
+import { serviceError } from "./serviceStatus";
 // 1.15.0: neutral calibration, lip-gap mouth, wide-eye surprise, glare vs smile and blended feelings live in mimic.ts.
 // 1.13.0 Camera mimic (MediaPipe FaceLandmarker, on-device) and listen-and-reply (Web Speech API + a tiny local responder).
 // Camera inference and voice activity detection run locally. Speech clips and chat use the guarded same-origin API.
@@ -722,8 +723,13 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
         method: "POST", body: wav(clip), headers: { "Content-Type": "audio/wav" }, signal: controller.signal,
       });
       if (controller !== pending) return;
-      if (res.status === 429) { micError("Voice limit", "Voice input has reached its limit. Type here or try again later."); return; }
-      if (!res.ok) throw Error("STT unavailable");
+      if (!res.ok) {
+        const { message } = await serviceError(res);
+        if (controller !== pending) return;
+        micError(res.status === 429 ? "Voice limit" : "Voice unavailable",
+          (message || "I couldn't transcribe that. Try again later.") + " You can still type here.");
+        return;
+      }
       const data = await res.json() as { text?: unknown };
       if (controller !== pending) return;
       pending = null;
@@ -1120,11 +1126,12 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     hist.length = 0;
     if (earOn) stopEar();
   });
-  let chatCoolUntil = 0, replySource = "none";
+  let chatCoolUntil = 0, replySource = "none", chatNotice = "";
   interface Brain { reply: string; feeling: FeelingId | null; gesture: GestureId | null; pad: Pad | null; sources: ReplySource[] }
   const FEEL_IDS = FEELINGS.filter(f => !f.manualOnly).map((f) => f.id as string);
-  async function askBrain(text: string): Promise<Brain | null> {
+  async function askBrain(text: string): Promise<Brain | { searchNotice: string } | null> {
     if (performance.now() < chatCoolUntil) return null;
+    chatNotice = "";
     // 1.25.11: 12 s (the server gives the gateway 9 s). A slow or failed call only makes THIS turn local; the next turn asks the model again.
     // Only a rate limit (429, for its retryAfter) or the kill switch (503, one minute) pauses the model for later turns.
     const signal = replyRequest.signal; const ctl = new AbortController();
@@ -1138,15 +1145,18 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const body = JSON.stringify(uf ? { messages, userFace: uf } : { messages }); lastChatBody = body;
       const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body, signal: ctl.signal });
       if (!res.ok) {
-        let retry = 0; try { retry = ((await res.json()) as { retryAfter?: number }).retryAfter ?? 0; } catch { /* not json */ }
+        const { retry, error, message } = await serviceError(res);
         if (signal.aborted) return null;
+        if (error === "search" && message) return { searchNotice: message };
+        chatNotice = message || "AI chat is unavailable right now.";
         if (res.status === 429) chatCoolUntil = performance.now() + Math.min(60, Math.max(5, retry)) * 1000;
         else if (res.status === 503) chatCoolUntil = performance.now() + 60000;
         else if (res.status === 403) chatCoolUntil = performance.now() + 300000;
         logV("model http " + res.status);
         return null;
       }
-      const j = (await res.json()) as { reply?: unknown; feeling?: unknown; gesture?: unknown; pad?: unknown; sources?: unknown };
+      const j = (await res.json()) as { memoryNotice?: unknown; reply?: unknown; feeling?: unknown; gesture?: unknown; pad?: unknown; sources?: unknown };
+      if (!signal.aborted && typeof j.memoryNotice === "string") chatNotice = j.memoryNotice;
       if (typeof j.reply !== "string" || !j.reply.trim()) return null;
       let feeling = typeof j.feeling === "string" && FEEL_IDS.includes(j.feeling) ? (j.feeling as FeelingId) : null;
       // 1.25.13: the model may also give its feeling as a PAD point; with no named feeling, the nearest one is used
@@ -1178,9 +1188,17 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
     let reply = ack, brain: Brain | null = null;
     if (!ack) {
       const chatStart = performance.now();
-      brain = await askBrain(said);
+      const result = await askBrain(said);
       logV("Chat " + Math.round(performance.now()-chatStart) + " ms");
       if (!earOn || my !== turn) { if (my === turn) replyBusy = false; return; }
+      if (result && "searchNotice" in result) {
+        replyBusy = false;
+        domCur = null;
+        backToListening();
+        caption(result.searchNotice + " You can still chat.", "info");
+        return;
+      }
+      brain = result;
       if (brain) {
         reply = brain.reply; intent = { feeling: brain.feeling ?? analyze(brain.reply).feeling, gesture: brain.gesture }; replySource = "ai";
         const f = intent.feeling ?? "calm"; const pad = brain.pad ?? padOfMix({ [f]: 1 });
@@ -1197,7 +1215,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const f = it ? it.feeling : rm.axis !== "neutral" ? rm.feeling : heardMood.feeling;
       scene.setFeeling(f); const g = it ? it.gesture : rm.gesture; if (g) scene.perform(g);
     }
-    await speak(reply, my, capText, brain?.sources);
+    await speak(reply, my, capText, brain?.sources, ack ? "" : chatNotice);
     if (my !== turn) return;            // stopped or replaced while speaking
     endReveal();
     replyBusy = false; domCur = null;
@@ -1207,7 +1225,7 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
   }
   /** Speak with ElevenLabs when it is on and works; otherwise (or on any failure) use the browser's own voice.
    *  Broski stays in "thinking" until sound really starts; only then the caption, the speaking state and the mouth begin together. */
-  async function speak(text: string, my = turn, capText?: string, sources?: ReplySource[]): Promise<void> {
+  async function speak(text: string, my = turn, capText?: string, sources?: ReplySource[], notice = ""): Promise<void> {
     speaking = true; pauseRec(); setEarUi(); setState("thinking"); if (phase !== "off") setPhase("thinking"); else if (stopBtn) stopBtn.hidden = false;
     const stale = (): boolean => my !== turn;
     let quiet = false;   // true when this reply has no sound and shows as a caption only
@@ -1217,7 +1235,10 @@ export function initLive(scene: BroskiScene, chooseStyle: (id: StyleId | "next")
       const shown = capText ?? text;
       caption(shown, "bot");
       setSources(sources);
-      if (quiet) setNote(voice.reason || "Avatar’s voice is unavailable. Replies show as captions for now.");
+      const speechNote = voice.cooling ? voice.reason : quiet ? "Avatar’s voice is unavailable. Replies show as captions for now." : "";
+      const reason = notice && speechNote.startsWith(notice) ? "" : notice;
+      const fallback = notice && replySource === "local" ? "Using built-in replies for now." : "";
+      setNote([reason, speechNote, fallback].filter(Boolean).join(" "));
       startReveal(shown.length, Math.max(900, text.split(/\s+/).length * 330 * 0.92)); setEarUi();
     };
     if (voice.wants()) {

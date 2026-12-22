@@ -485,6 +485,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   }
 
   function setCallMode(duo: boolean): void {
+    resetCopy();
     hooks.duo.setActive(duo);
     if (duo && faceOn) followCallEyes();
     sendData({ t: "mode", duo });
@@ -879,7 +880,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     if (session !== callSession) { tr.close(); return null; }
     if (!created.ok) {
       phase = "idle";
-      toast("Could not start a call room. Try again.");
+      toast(created.error === "rate_limited" ? "Too many new calls. Wait up to 10 minutes and try again." : "Could not start a call room. Try again.");
       syncUi();
       return null;
     }
@@ -976,6 +977,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
 
   function endCall(notify = true): void {
     if (phase === "idle") return;
+    resetCopy();
     callSession++;
     if (notify) {
       sendData({ t: "bye" });
@@ -1022,6 +1024,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     inviteCopy.hidden = role !== "host" || phase !== "waiting" || !roomId;
     callCopyIco.hidden = !inviteCopy.hidden;
     callCopyIco.disabled = !roomId;
+    callCopyBtn.disabled = callCopyDuoBtn.disabled = !roomId;
     callRestore.hidden = !active || !uiHidden;
     callDrawer.hidden = !active || !drawerOpen || uiHidden;
     callDrawerBtn.setAttribute("aria-expanded", String(drawerOpen));
@@ -1067,14 +1070,62 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     dockCallBtn?.setAttribute("aria-pressed", String(active));
   }
 
-  async function copyLink(duo: boolean, explicitId?: string): Promise<void> {
+  const manualLink = document.createElement("input");
+  manualLink.className = "cb-manual";
+  manualLink.readOnly = true;
+  manualLink.setAttribute("aria-label", "Call link to copy");
+  manualLink.onclick = () => manualLink.select();
+  let copyRequest = 0;
+  let copyTimer = 0;
+  let copiedButton: HTMLButtonElement | null = null;
+  let originalLabel = "";
+
+  function resetCopy(): void {
+    copyRequest++;
+    clearTimeout(copyTimer);
+    manualLink.remove();
+    if (!copiedButton) return;
+    delete copiedButton.dataset.copied;
+    const label = copiedButton.querySelector("span");
+    if (label) label.textContent = originalLabel;
+    copiedButton = null;
+  }
+
+  async function copyLink(button: HTMLButtonElement, duo: boolean, explicitId?: string): Promise<void> {
+    if (!explicitId && !roomId) return;
+    resetCopy();
+    const request = copyRequest;
     const href = callLink(duo, explicitId);
     try {
+      // Start the write in the tap handler while Safari still has user activation.
       await navigator.clipboard.writeText(href);
-      toast(duo ? "Duo call link copied." : "Call link copied.");
     } catch {
-      toast("Copy this link: " + href);
+      if (request !== copyRequest) return;
+      manualLink.value = href;
+      if (button === joinCopyBtn) joinNote.before(manualLink);
+      else inviteCopy.before(manualLink);
+      manualLink.focus({ preventScroll: true });
+      manualLink.select();
+      manualLink.setSelectionRange(0, href.length);
+      let copied = false;
+      try { copied = document.execCommand("copy"); } catch { /* Keep the link selected. */ }
+      if (!copied) {
+        toast("Touch and hold the link, then choose Copy.");
+        return;
+      }
+      manualLink.remove();
+      button.focus({ preventScroll: true });
     }
+    if (request !== copyRequest) return;
+    copiedButton = button;
+    button.dataset.copied = "true";
+    const label = button.querySelector("span");
+    if (label) {
+      originalLabel = label.textContent ?? "";
+      label.textContent = "Copied";
+    }
+    toast(duo ? "Duo call link copied." : "Call link copied.");
+    copyTimer = window.setTimeout(resetCopy, 2200);
   }
 
   // ---- Wire DOM controls ----
@@ -1102,9 +1153,11 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
   callDrawerClose.onclick = () => setDrawerOpen(false);
   callHideBtn.onclick = () => setUiHidden(true);
   callRestore.onclick = () => setUiHidden(false);
-  inviteCopy.onclick = callCopyIco.onclick = () => void copyLink(hooks.duo.view.active);
-  callCopyBtn.onclick = () => void copyLink(false);
-  callCopyDuoBtn.onclick = () => void copyLink(true);
+  for (const button of [inviteCopy, callCopyIco]) {
+    button.onclick = () => void copyLink(button, hooks.duo.view.active);
+  }
+  callCopyBtn.onclick = () => void copyLink(callCopyBtn, false);
+  callCopyDuoBtn.onclick = () => void copyLink(callCopyDuoBtn, true);
   callMyStyle.onchange = () => setMyStyle(callMyStyle.value as StyleId);
   callEditMe.onclick = () => {
     setDrawerOpen(false);
@@ -1151,10 +1204,12 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     count.setAttribute("aria-label", joinStyleSel.options[index].text + ", " + count.textContent);
   }
   function hideInvite(): void {
+    resetCopy();
     scene.onInviteFrame = null;
     joinCard.hidden = true;
   }
   function previewMode(duo: boolean): void {
+    resetCopy();
     inviteDuo = duo;
     hooks.duo.setActive(duo);
     joinModeStd.setAttribute("aria-pressed", String(!duo));
@@ -1175,7 +1230,7 @@ export function initCall(scene: BroskiScene, hub: CamHub, hooks: CallHooks): Cal
     scene.onInviteFrame = drawInvite;
     joinStyleSel.focus({ preventScroll: true });
   }
-  joinCopyBtn.onclick = () => void copyLink(inviteDuo, inviteRoom);
+  joinCopyBtn.onclick = () => void copyLink(joinCopyBtn, inviteDuo, inviteRoom);
   function chooseAvatar(): void {
     scene.clearPreview();
     scene.setStyle(joinStyleSel.value as StyleId);

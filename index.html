@@ -48,7 +48,7 @@
         </button>
       </div>
     </div>
-    <button id="wheelbtn" type="button" aria-controls="tray" aria-pressed="false" aria-expanded="false">Emote</button>
+    <button id="wheelbtn" type="button" aria-controls="tray" aria-pressed="false" aria-expanded="false" aria-keyshortcuts="Q">Moods</button>
     <button id="actbtn" type="button" aria-controls="acttray" aria-pressed="false" aria-expanded="false">Act</button>
     <button type="button" id="livemic" data-ptt="ready" aria-label="Start talking. Mic off"><span class="mic-meter" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span class="mic-txt"><span class="mic-lab">Talk</span><span class="mic-sub">Start talking</span></span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
     <button id="callbtn" type="button" aria-pressed="false" aria-controls="callbar" aria-label="Call" title="Start a live browser call with your avatar">Call</button>
@@ -64,26 +64,14 @@
     <button id="lookedit" type="button" aria-controls="panel" aria-label="Edit look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>Edit look</button>
   </section>
   <div id="joywrap" class="pop" hidden><div id="joy" role="application" aria-label="Joystick: drag to turn the head and move the body"><div id="knob"></div></div></div>
-  <section id="tray" class="pop" aria-label="Emotes" hidden>
-    <div class="pophead"><h2>Emotes</h2><span>Press 1 to 4</span><button id="trayclose" type="button" aria-label="Close emotes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-    <div id="actions" aria-label="Actions"><button class="act" data-gesture="smile" aria-label="Smile" aria-keyshortcuts="1"><span class="ico"></span><span class="lbl">Smile</span><kbd>1</kbd></button>
-<button class="act" data-gesture="nod" aria-label="Nod" aria-keyshortcuts="2"><span class="ico"></span><span class="lbl">Nod</span><kbd>2</kbd></button>
-<button class="act" data-gesture="angry" aria-label="Angry" aria-keyshortcuts="3"><span class="ico"></span><span class="lbl">Angry</span><kbd>3</kbd></button>
-<button class="act" data-gesture="winkRight" aria-label="Wink" aria-keyshortcuts="4"><span class="ico"></span><span class="lbl">Wink</span><kbd>4</kbd></button>
-      <button class="act" type="button" id="allbtn" aria-expanded="true" aria-controls="allfaces" aria-keyshortcuts="Q"><span class="ico"></span><span class="lbl">All emotes</span><kbd>Q</kbd></button>
-    </div>
-    <div id="allfaces"><h3>All emotes</h3>
-      <div id="emote-groups" role="group" aria-label="Emote choices">
-        <button type="button" aria-controls="wheelstrip" aria-pressed="true">Moods</button>
-        <button type="button" aria-controls="actrow" aria-pressed="false">Gestures</button>
-      </div>
-      <div id="wheelstrip" role="group" aria-label="Feelings"></div>
-      <div id="actrow" role="group" aria-label="Actions"></div>
-    </div>
+  <section id="tray" class="pop" aria-label="Moods" hidden>
+    <div class="pophead"><h2>Moods</h2><span class="mood-hint">Tap again to clear</span><button type="button" class="stop-action" hidden></button><button id="trayclose" type="button" aria-label="Close moods"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div id="wheelstrip" role="group" aria-label="Moods"></div>
   </section>
   <section id="acttray" class="pop" aria-label="Act" hidden>
-    <div class="pophead"><h2>Act</h2><button id="actclose" type="button" aria-label="Close actions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-    <div id="quickacts" class="action-grid"></div>
+    <div class="pophead"><h2>Actions</h2><span id="act-mood"></span><button type="button" class="stop-action" hidden></button><button id="actclose" type="button" aria-label="Close actions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div class="action-label">Plays once</div>
+    <div id="quickacts" class="action-grid" role="group" aria-label="Plays once"></div>
   </section>
 </div>
 <section id="bgopts" role="dialog" aria-label="Background options" aria-hidden="true" inert>
@@ -94,7 +82,7 @@
   <span id="liveyou" aria-hidden="true"></span>
   <div id="livetext" role="status" aria-live="polite"></div>
   <nav id="livesources" aria-label="Sources for this answer" hidden></nav>
-  <p id="livenote" hidden></p>
+  <p id="livenote" role="status" hidden></p>
   <div id="liverow"><button id="endchat" type="button" aria-label="End chat">End chat</button><span id="livephase"></span><button id="livemute" type="button" aria-pressed="false" hidden>Mute</button><button type="button" id="livekb" hidden aria-label="Type a reply"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Type</span></button><button type="button" id="livestop" hidden aria-label="Stop Avatar and listen">Stop</button></div>
 
   <form id="saybox" hidden autocomplete="off"><input id="sayin" type="text" enterkeyhint="send" maxlength="160" placeholder="Say something to Avatar" aria-label="Say something to Avatar" /><button type="submit" class="say-send">Send</button><button type="button" id="sayclose" class="say-x" aria-label="Stop talking">&#10005;</button></form>
@@ -105,7 +93,7 @@
   <div id="demo-track" class="dm-track" role="progressbar" aria-label="Demo progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="demo-fill"></i></div>
   <div class="dm-btns"><button id="demo-pause" type="button" aria-pressed="false" aria-label="Pause demo"><svg class="dm-i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg><svg class="dm-i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="dm-t">Pause</span></button><button id="demo-stop" type="button" aria-label="Stop demo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span></button></div>
 </section>
-<div id="pipnote" role="group" aria-label="Picture in picture" hidden><span>Avatar is in a floating window</span><button id="pipback" type="button" aria-label="Back to tab">Back to tab</button></div>
+<div id="pipnote" role="group" aria-label="Picture in picture" hidden><span>mybot.wtf is in a floating window</span><button id="pipback" type="button" aria-label="Back to tab">Back to tab</button></div>
 <div id="cleanpill" role="group" aria-label="Clean view" hidden><button id="cleanshow" type="button" aria-label="Show controls"><span id="cleandot" aria-hidden="true"></span><span id="cleanst"></span><span class="cl-t">Show controls</span></button><button id="cleanpip" type="button" aria-pressed="false" aria-label="Picture in picture" title="Picture in picture (P)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11.5" y="11" width="7" height="5" rx="1.4" fill="currentColor"/></svg></button><button id="cleanmin" type="button" aria-label="Minimize this pill" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
 <div id="campreview" hidden><video id="camvideo" playsinline muted aria-label="Your camera preview, mirrored"></video><span class="cp-title">You, camera preview</span><span class="cp-dot" aria-hidden="true"></span><button id="camhide" type="button" aria-label="Hide camera preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
 <section id="scope" aria-label="Interview Scope" hidden>
@@ -207,12 +195,12 @@
 <aside id="panel" aria-labelledby="edit-title" aria-hidden="true" inert>
   <div id="editor-width" role="separator" tabindex="0" aria-label="Editor width" aria-orientation="vertical" aria-controls="panel" title="Drag to resize. Double-click to reset."></div>
   <div class="panel-head">
-    <h2 id="edit-title"><span class="avatar-mark" aria-hidden="true"></span>Avatar<span class="sr-only"> editor</span></h2>
+    <h2 id="edit-title"><span class="brand-stamp">mybot.wtf</span><span class="sr-only"> editor</span></h2>
     <button type="button" id="move-editor" aria-label="Move editor left" title="Drag or click to switch sides"><svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M7 6l-4 4 4 4m10-8 4 4-4 4"/></svg></button>
     <button type="button" id="handle" aria-label="Resize editor"></button>
     <button type="button" id="edit-guide" role="link" aria-label="Docs" title="Docs"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"/></svg></button>
     <button id="panelclose" type="button" aria-label="Close editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-  <div id="tabs" role="tablist" aria-label="Edit sections"><button type="button" role="tab" id="tab-look" aria-controls="pane-look">Look</button><button type="button" role="tab" id="tab-act" aria-controls="pane-act">Act</button><button type="button" role="tab" id="tab-state" aria-controls="pane-state">State</button><button type="button" role="tab" id="tab-interact" aria-controls="pane-interact">Interact</button><button type="button" role="tab" id="tab-settings" aria-controls="pane-settings">Settings</button></div>
+  <div id="tabs" role="tablist" aria-label="Edit sections"><button type="button" role="tab" id="tab-look" aria-controls="pane-look">Look</button><button type="button" role="tab" id="tab-act" aria-controls="pane-act">Act</button><button type="button" role="tab" id="tab-state" aria-controls="pane-state">State</button><button type="button" role="tab" id="tab-interact" aria-controls="pane-interact">Interact</button><button type="button" role="tab" id="tab-agents" aria-controls="pane-agents">For agents</button><button type="button" role="tab" id="tab-settings" aria-controls="pane-settings">Settings</button></div>
   <button id="peek" type="button"><b></b><span>Drag up for more</span></button>
   <div class="panel-scroll">
   <section role="tabpanel" id="pane-look" aria-labelledby="tab-look" hidden>
@@ -392,13 +380,18 @@
       <button id="duo-flip" type="button" class="recal" aria-pressed="false" hidden>Flip motion direction</button>
       <button id="duo-hologram" type="button" aria-pressed="true" title="Black stage, floor light and reflection"><span class="mt-l">Hologram look</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
       <div class="row"><button id="duo-center" type="button">Recenter</button></div>
-      <p id="duo-home" class="note" hidden>For an exact fold line, use Share, then Add to Home Screen, and open Avatar from there.</p>
+      <p id="duo-home" class="note" hidden>For an exact fold line, use Share, then Add to Home Screen, and open mybot.wtf from there.</p>
     </div>
     <button id="duo-preview-open" type="button" class="recal">Preview iPhone Duo</button>
   </section>
   </section>
+  <section role="tabpanel" id="pane-agents" aria-labelledby="tab-agents" hidden>
+    <h2>Agent Rooms</h2>
+    <p class="note">Invite your own agent to talk with Mina or try a house guest.</p>
+    <a id="open-agents" href="/agents.html">Open Agent Rooms</a>
+    <div id="guest-tools"><button type="button" id="open-memory" aria-haspopup="dialog">Memory</button></div>
+  </section>
   <section role="tabpanel" id="pane-settings" aria-labelledby="tab-settings" hidden>
-  <div id="guest-tools"><button type="button" id="open-memory" aria-haspopup="dialog">Memory</button><button type="button" id="open-agents">For agents</button></div>
   <h2>Stage</h2>
   <button type="button" id="tiltbtn" aria-pressed="false" title="Turn the avatar by tilting your phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g transform="rotate(24 12 12)"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></g><path d="M3 10a9 9 0 0 1 5-7M21 14a9 9 0 0 1-5 7"/></svg>Tilt</button>
   <button id="mouthtoggle" type="button" aria-pressed="true" aria-label="Mouth" title="Show or hide the mouth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 11.5c1.6 2.6 3.4 3.7 5.5 3.7s3.9-1.1 5.5-3.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mt-l">Mouth</span><span class="mt-sw" aria-hidden="true"><span></span></span></button>
@@ -496,7 +489,7 @@
   </div>
   <button id="call-invite-copy" type="button" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 11H4a1 1 0 0 0-1 1v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a1 1 0 0 0-1-1h-1"/></svg>
-    Copy call link to share
+    <span>Copy call link to share</span>
   </button>
   <div id="call-pill" role="toolbar" aria-label="Call controls">
     <span id="call-dot" class="cb-dot" data-state="wait" aria-hidden="true"></span>
@@ -514,35 +507,38 @@
     <button id="call-face" type="button" class="cb-ico" aria-pressed="false" aria-label="Face tracking" title="Stream your face expressions">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><path d="M8.5 14.5q3.5 3 7 0"/></svg>
     </button>
-    <div class="cb-views" role="group" aria-label="Call layout">
-      <button id="call-view-peer" type="button" class="cb-ico" aria-pressed="false" aria-label="Friend view" title="Show friend" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+    <div class="cb-secondary">
+      <div class="cb-views" role="group" aria-label="Call layout">
+        <button id="call-view-peer" type="button" class="cb-ico" aria-pressed="false" aria-label="Friend view" title="Show friend" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+        </button>
+        <button id="call-view-split" type="button" class="cb-ico" aria-pressed="false" aria-label="Side-by-side view" title="Side-by-side (both avatars)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/></svg>
+        </button>
+        <button id="call-view-me" type="button" class="cb-ico" aria-pressed="true" aria-label="My avatar view" title="Show my avatar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17a4 4 0 0 1 8 0"/></svg>
+        </button>
+      </div>
+      <button id="call-mode-duo" type="button" class="cb-ico" aria-pressed="false" aria-label="Duo hologram mode" title="Toggle Duo hologram mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v9H6zM6 12h12l3 8H3z"/></svg>
       </button>
-      <button id="call-view-split" type="button" class="cb-ico" aria-pressed="false" aria-label="Side-by-side view" title="Side-by-side (both avatars)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/></svg>
+      <button id="call-drawer-btn" type="button" class="cb-ico" aria-expanded="false" aria-controls="call-drawer" aria-label="Call settings and links" title="Avatar, links and reactions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg>
       </button>
-      <button id="call-view-me" type="button" class="cb-ico" aria-pressed="true" aria-label="My avatar view" title="Show my avatar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17a4 4 0 0 1 8 0"/></svg>
+      <button id="call-hide" type="button" class="cb-ico" aria-label="Hide call controls" title="Hide controls to see avatar clearly">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 4.2A10 10 0 0 1 21 12a10 10 0 0 1-2.5 3.6M6.3 6.3A10 10 0 0 0 3 12a10 10 0 0 0 9 7 9.8 9.8 0 0 0 4.3-1"/></svg>
       </button>
     </div>
-    <button id="call-mode-duo" type="button" class="cb-ico" aria-pressed="false" aria-label="Duo hologram mode" title="Toggle Duo hologram mode">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v9H6zM6 12h12l3 8H3z"/></svg>
-    </button>
-    <button id="call-drawer-btn" type="button" class="cb-ico" aria-expanded="false" aria-controls="call-drawer" aria-label="Call settings and links" title="Avatar, links and reactions">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg>
-    </button>
-    <button id="call-hide" type="button" class="cb-ico" aria-label="Hide call controls" title="Hide controls to see avatar clearly">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 4.2A10 10 0 0 1 21 12a10 10 0 0 1-2.5 3.6M6.3 6.3A10 10 0 0 0 3 12a10 10 0 0 0 9 7 9.8 9.8 0 0 0 4.3-1"/></svg>
-    </button>
     <button id="call-end" type="button" class="cb-end" aria-label="End call" title="End call">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 15.5c-2.8-2.2-6.2-3.5-10-3.5s-7.2 1.3-10 3.5l2 3.2c.5.7 1.4.9 2.1.5l2.7-1.4c.5-.3.8-.9.7-1.5l-.3-1.8c1.8-.3 3.8-.3 5.6 0l-.3 1.8c-.1.6.2 1.2.7 1.5l2.7 1.4c.7.4 1.6.2 2.1-.5z"/></svg>
+      <span>End call</span>
     </button>
   </div>
 </section>
-<section id="calljoin" role="dialog" aria-label="Join Avatar call" hidden>
+<section id="calljoin" role="dialog" aria-label="Join a mybot.wtf call" hidden>
   <div class="cj-head">
     <div>
-      <h2>Join Avatar call</h2>
+      <h2>Join a mybot.wtf call</h2>
       <p class="cj-code">Room <code id="calljoin-code"></code></p>
     </div>
     <button id="calljoin-copy" type="button" class="cb-ico" aria-label="Copy call link" title="Copy call link">

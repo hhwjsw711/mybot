@@ -6,13 +6,14 @@ import { digest, readCookie } from "./guest";
 import { registerStaticRoutes } from "@convex-dev/static-hosting";
 import { components } from "./_generated/api";
 import { httpRouter } from "convex/server";
-import { env, httpAction } from "./_generated/server";
+import { env, httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { getServiceToken } from "convex/server";
 import { LIMITS } from "./tts";
 import { CHAT_LIMITS } from "./chat";
 import { CALL_LIMITS } from "./calls";
-import { answerWeb, GATEWAY, lookup, routeSearch } from "./search";
+import { limitMessage, personalLimit } from "./limits";
+import { providerIssue, SearchLimit, answerWeb, GATEWAY, lookup, routeSearch } from "./search";
 
 const http = httpRouter();
 
@@ -50,6 +51,26 @@ const FORMAT = "mp3_44100_128";
 const json = (status: number, body: Record<string, unknown>, extra: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", vary: "Origin", ...extra } });
 
+http.route({
+  path: "/api/view", method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!ALLOWED_ORIGINS.includes(request.headers.get("origin") ?? "")) return json(403, { error: "origin" });
+    await ctx.runMutation(internal.limits.record, {});
+    return new Response(null, { status: 204 });
+  }),
+});
+
+async function denied(ctx: ActionCtx, service: "elevenlabs" | "gemini",
+  slot: { reason: "daily" | "rate" | "client_daily"; retryAfter: number }) {
+  const message = slot.reason === "daily" ? await limitMessage(ctx, service) : personalLimit(slot.reason, slot.retryAfter);
+  return json(429, { error: slot.reason, message, retryAfter: slot.retryAfter }, { "retry-after": String(slot.retryAfter) });
+}
+
+async function refused(ctx: ActionCtx, service: "elevenlabs" | "gemini", kind: SearchLimit["kind"]) {
+  const message = await limitMessage(ctx, service, kind);
+  return json(kind === "access" ? 503 : 429, { error: kind, message, retryAfter: 60 }, { "retry-after": "60" });
+}
+
 // The mic sends canonical 16 kHz, mono, 16-bit PCM. Reject containers with
 // extra chunks, misleading duration or alternative encodings before billing.
 const MAX_WAV = 44 + 30 * 32000;
@@ -72,15 +93,16 @@ http.route({
     if (request.headers.get("content-type") !== "audio/wav") return json(415, { error: "content_type" });
     if (Number(request.headers.get("content-length")) > MAX_WAV) return json(413, { error: "too_long" });
     const key = process.env.ELEVENLABS_API_KEY;
-    if (!key || process.env.STT_DISABLED === "1" || process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
+    if (process.env.STT_DISABLED === "1" || process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
     const bytes = await request.arrayBuffer();
     if (bytes.byteLength > MAX_WAV) return json(413, { error: "too_long" });
     if (!voiceClip(bytes)) return json(400, { error: "bad_wav" });
     const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
     const client = fwd.split(",")[0].trim() || "unknown";
+    if (!key) return json(503, { error: "unavailable", message: await limitMessage(ctx, "elevenlabs", "access") });
     const seconds = Math.max(2, Math.ceil((bytes.byteLength - 44) / 32000));
     const slot = await ctx.runMutation(internal.tts.reserve, { client, chars: seconds, now: Date.now(), speechInput: true });
-    if (!slot.ok) return json(429, { error: slot.reason }, { "retry-after": String(slot.retryAfter) });
+    if (!slot.ok) return denied(ctx, "elevenlabs", slot);
     // Never persist the recording or transcript, or log the provider response.
     const form = new FormData();
     form.append("model_id", "scribe_v2");
@@ -91,7 +113,10 @@ http.route({
       const up = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
         method: "POST", headers: { "xi-api-key": key }, body: form, signal: ctrl.signal,
       });
-      if (!up.ok) return json(502, { error: "transcription" });
+      if (!up.ok) {
+        const kind = await providerIssue(up);
+        return kind ? refused(ctx, "elevenlabs", kind) : json(502, { error: "transcription" });
+      }
       const result = await up.json() as { text?: unknown };
       if (typeof result.text !== "string") return json(502, { error: "transcription" });
       return json(200, { text: result.text.trim().slice(0, 1000) });
@@ -108,7 +133,7 @@ http.route({
     if (!origin || !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "origin" });
     if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return json(415, { error: "content_type" });
     const key = process.env.ELEVENLABS_API_KEY;
-    if (!key || process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
+    if (process.env.TTS_DISABLED === "1") return json(503, { error: "unavailable" });
     const timed = request.headers.get("accept") === "application/json";
     let text = "";
     try { const b = (await request.json()) as { text?: unknown }; if (typeof b.text === "string") text = b.text; } catch { return json(400, { error: "bad_json" }); }
@@ -117,14 +142,16 @@ http.route({
     if (text.length > LIMITS.maxChars) return json(413, { error: "too_long", max: LIMITS.maxChars });
     const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
     const client = (fwd.split(",")[0] ?? "").trim() || "unknown";
+    if (!key) return json(503, { error: "unavailable", message: await limitMessage(ctx, "elevenlabs", "access") });
     const slot = await ctx.runMutation(internal.tts.reserve, { client, chars: text.length, now: Date.now() });
-    if (!slot.ok) return json(429, { error: slot.reason, retryAfter: slot.retryAfter }, { "retry-after": String(slot.retryAfter) });
+    if (!slot.ok) return denied(ctx, "elevenlabs", slot);
     const give = async (): Promise<void> => { if (slot.hitId) await ctx.runMutation(internal.tts.refund, { hitId: slot.hitId, day: slot.day, chars: text.length }); };
     // 1.24.0: try v4 Turbo; if that call errors (bad status, network error, timeout) try Flash v2.5 once. Only if both fail is the visitor refunded and told 502 (the browser then uses the device voice).
     const voice = process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE;
     // 1.25.11: each attempt gets its own controller (the old shared one was already aborted after a v4 Turbo timeout, so the Flash
     // fallback failed at once). 6 s + 4 s stays under the browser's 12 s.
     let ctl = new AbortController(); let timer = setTimeout(() => ctl.abort(), 6000);
+    let issue: SearchLimit["kind"] | undefined;
     const ask = async (model: string, timing: boolean): Promise<ArrayBuffer | null> => {
       try {
         const up = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voice) + (timing ? "/with-timestamps" : "") + "?output_format=" + FORMAT, {
@@ -132,7 +159,7 @@ http.route({
           headers: { "xi-api-key": key, "content-type": "application/json", accept: timing ? "application/json" : "audio/mpeg" },
           body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
         });
-        if (!up.ok) { console.log("tts upstream status", up.status, model); return null; }
+        if (!up.ok) { issue = await providerIssue(up) ?? issue; return null; }
         return await up.arrayBuffer();
       } catch { console.log("tts upstream error", model); return null; }
     };
@@ -144,7 +171,10 @@ http.route({
         clearTimeout(timer); ctl = new AbortController(); timer = setTimeout(() => ctl.abort(), 4000);
         aligned = false; used = FALLBACK_MODEL; audio = await ask(FALLBACK_MODEL, false);
       }
-      if (!audio) { await give(); return json(502, { error: "upstream" }); }
+      if (!audio) {
+        await give();
+        return issue ? refused(ctx, "elevenlabs", issue) : json(502, { error: "upstream" });
+      }
       return new Response(audio, { status: 200, headers: { "content-type": aligned ? "application/json" : "audio/mpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-tts-model": used, vary: "Origin, Accept" } });
     } finally { clearTimeout(timer); }
   }),
@@ -204,7 +234,7 @@ http.route({
     const fwd = request.headers.get("x-forwarded-for") ?? request.headers.get("cf-connecting-ip") ?? "";
     const client = (fwd.split(",")[0] ?? "").trim() || "unknown";
     const slot = await ctx.runMutation(internal.chat.reserve, { client, now: Date.now() });
-    if (!slot.ok) return json(429, { error: slot.reason, retryAfter: slot.retryAfter }, { "retry-after": String(slot.retryAfter) });
+    if (!slot.ok) return denied(ctx, "gemini", slot);
     const give = async (): Promise<void> => { await ctx.runMutation(internal.chat.refund, { hitId: slot.hitId, day: slot.day }); };
     const t0 = Date.now();
     const search = routeSearch(turns, slot.searchEnabled);
@@ -217,16 +247,20 @@ http.route({
     try {
       if (search) {
         const unavailable = (reply: string) => json(200, { reply, feeling: "unsure", gesture: "tilt", sources: [] });
-        const exhausted = () => unavailable(slot.searchEnabled
-          ? "Today's web search budget is used up. We can still chat, and search resets at midnight UTC."
-          : "Web search is off right now. We can still chat.");
+        if (!slot.searchEnabled) return unavailable("Web search is off right now. We can still chat.");
         try {
-          if (!await ctx.runMutation(internal.chat.reserveWeb, {})) return exhausted();
+          const budget = await ctx.runMutation(internal.chat.reserveWeb, {});
+          if (budget !== true) return json(429, { error: "search", message: await limitMessage(ctx, budget) });
           const hits = await lookup(search.query, ctl.signal, env.FIRECRAWL_API_KEY);
           if (!hits.length) return unavailable("I couldn't find usable web results. Try a different search or try again later.");
           const answer = await answerWeb(token, search.query, hits, ctl.signal);
           if (answer) return json(200, { ...answer, feeling: "curious", gesture: "nod", ms: Date.now() - t0 });
-        } catch { return unavailable("I couldn't reach web search. Try again in a moment."); }
+        } catch (error) {
+          if (error instanceof SearchLimit) return json(error.kind === "access" ? 503 : 429, {
+            error: "search", message: await limitMessage(ctx, error.service, error.kind),
+          });
+          return unavailable("I couldn't reach web search. Try again in a moment.");
+        }
         return unavailable("I couldn't verify that with a source. Could you be more specific?");
       }
       // Search exits above. Only private, ordinary chat may use saved preferences.
@@ -235,11 +269,18 @@ http.route({
         key: await digest(cookie), now: Date.now(),
       }).catch(() => null) : null;
       let facts = memory?.facts.map(f => f.text) ?? [];
+      let memoryNotice: string | undefined;
       if (memory?.space && facts.length && semantic.configured()) {
-        facts = await Promise.race([
-          semantic.rank(ctx, memory.space, turns[turns.length - 1].text, memory.facts).catch(() => facts),
+        // An optional ranking failure must never block the ordinary reply.
+        const ranked = await Promise.race([
+          semantic.rank(ctx, memory.space, turns[turns.length - 1].text, memory.facts).catch((error: unknown) => {
+            const code = error instanceof Error && /Supermemory returned (402|429)/.exec(error.message)?.[1];
+            return code === "429" ? "rate" as const : code === "402" ? "quota" as const : facts;
+          }),
           new Promise<string[]>(resolve => setTimeout(() => resolve(facts), 1200)),
         ]);
+        if (typeof ranked === "string") memoryNotice = await limitMessage(ctx, "supermemory", ranked);
+        else facts = ranked;
       }
       // Keep the reference data and the question in the same turn for providers
       // that collapse consecutive user messages. Never elevate saved text to system.
@@ -248,6 +289,7 @@ http.route({
       if (memory && (memory.name || facts.length)) {
         last.content = JSON.stringify({ savedProfile: { assistantName: memory.name || "Avatar", userFacts: facts }, question: last.content });
       }
+      let issue: SearchLimit["kind"] | undefined;
       for (const model of models) {
         try {
           const ask = (json: boolean): Promise<Response> => fetch(GATEWAY, {
@@ -257,7 +299,7 @@ http.route({
           });
           let up = await ask(true);
           if (up.status === 400) up = await ask(false);   // a model that doesn't take response_format: ask again and parse the JSON out of the text
-          if (!up.ok) { console.log("chat upstream status", up.status, model); continue; }
+          if (!up.ok) { issue = await providerIssue(up) ?? issue; continue; }
           const data = (await up.json()) as { choices?: { message?: { content?: unknown } }[] };
           const raw = data.choices?.[0]?.message?.content;
           if (typeof raw !== "string") continue;
@@ -267,10 +309,11 @@ http.route({
           if (!reply) reply = raw.replace(/[{}"]|reply\s*:/gi, " ");
           reply = clean(reply, 280);
           if (!reply) continue;
-          return json(200, { reply, feeling, gesture, pad, model, memoryApplied: facts.length > 0, ms: Date.now() - t0 });
+          return json(200, { reply, feeling, gesture, pad, model, memoryNotice, memoryApplied: facts.length > 0, ms: Date.now() - t0 });
         } catch { console.log("chat upstream error", model); if (ctl.signal.aborted) break; }
       }
       await give();
+      if (issue) return refused(ctx, "gemini", issue);
       return json(502, { error: "upstream" });
     } finally { clearTimeout(timer); }
   }),

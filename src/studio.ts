@@ -6,7 +6,7 @@ const byId = (id: string) => document.getElementById(id)!;
 const mobile = matchMedia("(max-width: 899px)");
 // Below 440px tall, the dock and sheet header would leave less than two rows.
 const landscape = matchMedia("(min-width: 710px) and (max-height: 500px), (min-width: 540px) and (max-height: 439px)");
-const sideEmotes = matchMedia("(min-width: 540px) and (max-height: 500px)");
+const sideExpressions = matchMedia("(min-width: 540px) and (max-height: 500px)");
 const sheet = () => mobile.matches && !landscape.matches;
 const paths: Record<string, string> = {
   lookbtn: "M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M17 4.5a4 4 0 0 1 0 7M20 15.5a4 4 0 0 1 2 3.5v2",
@@ -20,7 +20,6 @@ const paths: Record<string, string> = {
   gear: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm9 0v16",
   morebtn: "M5 12h.2m6.7 0h.2m6.7 0h.2",
   dockhide: "m6 9 6 6 6-6",
-  allbtn: "M5 5h4v4H5zm10 0h4v4h-4zM5 15h4v4H5zm10 0h4v4h-4z",
   listening: "M6 12a7 7 0 1 1 12 2l-3 3c-1 2 0 4-4 4a3 3 0 0 1-3-3M10 12c-3-5 6-7 6-1m-6 1q4 1 2 3",
   thinking: "M21 12a9 9 0 1 1-9-9",
 };
@@ -137,15 +136,14 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
   const minimize = byId("dockhide"), restore = byId("dockshow");
   const styles = byId("styles"), look = byId("lookbtn");
   const scroll = panel.querySelector<HTMLElement>(".panel-scroll")!;
+  // Leave guest tools out of embedded views and their keyboard navigation.
+  if (window.top !== window.self) {
+    byId("tab-agents").remove();
+    byId("pane-agents").remove();
+  }
   const tabs = [...panel.querySelectorAll<HTMLButtonElement>("#tabs button")];
   const person = byId("person"), gear = byId("gear");
   const tilt = byId("tiltbtn");
-  const groups = byId("emote-groups").querySelectorAll("button");
-  function showGroup(group: HTMLButtonElement) {
-    for (const tab of groups) tab.setAttribute("aria-pressed", String(tab === group));
-    byId("allfaces").classList.toggle("gestures", group.getAttribute("aria-controls") === "actrow");
-  }
-  for (const group of groups) group.onclick = () => showGroup(group);
   let pop: Pop | null = null, open = false, snap = 1;
   scroll.append(person);
   const styleList = byId("style-list"), styleToggle = byId("style-toggle");
@@ -159,7 +157,6 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     if (!paths[b.id]) continue;
     b.innerHTML = icon(b.id) + '<span>' + b.textContent!.trim() + '</span>';
   }
-  byId("allbtn").querySelector(".ico")!.innerHTML = icon("allbtn");
   const shortcuts = ["demobtn","resetbtn","info"].map(id => {
     const target = byId(id), shortcut = document.createElement("button");
     shortcut.innerHTML = target.innerHTML;
@@ -219,9 +216,9 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     pressed(byId("morebtn"), pop === "moremenu" || open);
     byId("morebtn").setAttribute("aria-controls", open ? "panel" : "moremenu");
   }
-  function hidePop(keepAngry = false) {
+  function hidePop() {
     if (!pop) return;
-    if (pop === "tray" && !keepAngry) scene.releaseAngry();
+    if (pop === "acttray") scene.releaseAngry();
     byId(pop).hidden = true;
     if (pop === "looktray") styleList.append(styles);
     pressed(byId(pops[pop]),false);
@@ -257,17 +254,12 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     if (id === "looktray") box.prepend(styles);
     box.hidden = false;
     pressed(trigger,true);
-    if (id === "tray") {
-      showGroup(groups[0]);
-      box.scrollTop = 0;
-      byId("allfaces").hidden = mobile.matches;
-      byId("allbtn").setAttribute("aria-expanded",String(!mobile.matches));
-    }
+    if (id === "tray" || id === "acttray") box.scrollTop = 0;
     const anchor = id === "joywrap" ? (mobile.matches ? byId("morebtn") : gear) : trigger;
     const r = anchor.getBoundingClientRect(), p = box.getBoundingClientRect();
     box.style.transformOrigin = Math.min(p.width, Math.max(0, r.left + r.width/2 - p.left)) + "px bottom";
   }
-  for (const id of ["acttray","moremenu","joywrap","looktray"] as const) {
+  for (const id of ["moremenu","joywrap","looktray"] as const) {
     byId(pops[id]).addEventListener("click", () => {
       if (id === "moremenu" && open) panelState(false);
       else if (pop === id) hidePop();
@@ -315,11 +307,6 @@ export function initStudio(scene: BroskiScene, editor: PersonDebug) {
     if (scene.styleId === "person") editor.open();
     if (!e.detail) (editor.isOpen() ? person.querySelector<HTMLElement>(".pc-done")! : tabs[0]).focus({preventScroll:true});
   }
-  byId("allbtn").onclick = () => {
-    const all = byId("allfaces");
-    all.hidden = !all.hidden;
-    byId("allbtn").setAttribute("aria-expanded",String(!all.hidden));
-  };
   byId("actclose").onclick = () => hidePop();
   tilt.addEventListener("click", () => hidePop());
   byId("trayclose").onclick = () => hidePop();
@@ -528,21 +515,20 @@ function initStatus(scene: BroskiScene) {
 // Keep the renderer's original zoom, framing and pointer math for Type and recording.
 function frameStage(scene: BroskiScene) {
   const body = document.body;
-  const stage = byId("stage"), emotes = byId("tray"), topbar = byId("topbar");
+  const stage = byId("stage"), moodTray = byId("tray"), topbar = byId("topbar");
   const actions = byId("acttray"), dock = byId("dock"), panel = byId("panel");
   let ownsFrame = false;
   function frame() {
-    const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideEmotes.matches);
+    const sideTray = body.dataset.pop === "tray" && (!mobile.matches || sideExpressions.matches);
     const baymax = scene.styleId === "baymax";
-    const sideAct = baymax && body.dataset.pop === "acttray" && sideEmotes.matches;
+    const sideAct = body.dataset.pop === "acttray" && (!mobile.matches || sideExpressions.matches);
     const inset = body.matches(".panel-open:not(.clean)") && !sheet() ? panel.offsetWidth + (mobile.matches ? 24 : 32) :
-      sideAct ? stage.clientWidth - actions.offsetLeft :
-      sideTray ? (mobile.matches ? stage.clientWidth - emotes.offsetLeft : Math.max(0, 1240 - innerWidth)) : 0;
+      sideAct || sideTray ? (mobile.matches ? stage.clientWidth - (sideAct ? actions : moodTray).offsetLeft : Math.max(0, 1240 - innerWidth)) : 0;
     const onLeft = body.matches(".panel-open.editor-left:not(.clean)");
     scene.setSideInset(onLeft ? -inset : inset, matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (body.matches(".typing,.emote-on")) { ownsFrame = false; return; }
     const sheetOpen = sheet() && body.classList.contains("panel-open");
-    const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el === emotes || sideAct && el === actions) && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
+    const tray = ["looktray","tray","acttray","demobar","livebar","scope","reports"].map(byId).find(el=>!(sideTray && el === moodTray || sideAct && el === actions) && !el.hidden && el.offsetHeight && (sheet() || !["scope","reports"].includes(el.id)));
     // Measure the open space in canvas coordinates, independent of page scroll
     // and the scale animation used when a tray first opens.
     const bottom = sheetOpen ? stage.clientHeight - panel.offsetHeight + parseFloat(panel.style.getPropertyValue("--offset")) :

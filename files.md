@@ -1,11 +1,29 @@
 # files.md
+- [Mobile editor labels](prds/mobile-editor-labels.md) covers the People and Visi styles in `src/studio.css`. `scripts/mobile-editor-test.mjs` checks label visibility, slider spacing and access above the dock.
 - [Visi controls](prds/visi-controls.md) explains how `src/visi-ui.ts` follows the shared mood and how `src/main.ts` positions Copy look link. Browser checks live in `scripts/visi-controls-test.mjs`.
 - [Pick builds](prds/pick-and-film.md) use `scripts/about-docs.ts` and `vite.config.ts` to detect local film assets. `scripts/social-card.ts` and `scripts/social-card-test.mjs` generate and check Open Graph and X previews from `public/og.png`.
+- `src/main.ts` places the shared link controls at the bottom of Look for Visi and below the style picker for other avatars.
+- [Visi controls](prds/visi-controls.md) covers activity and gesture handling in `src/visi-ui.ts`, panel styles in `src/studio.css`, and browser checks in `scripts/visi-controls-test.mjs`. [Material breakdown restoration patch](prds/material-breakdown.restore.patch) keeps the retired editor and guide outside the app.
+- The Look and Settings tabs in `index.html` use `src/share-look.ts` for separate link and embed copy messages and manual selection.
 - [First picks](prds/pick-first-visit.md) covers the people icon and per-style editor history in `src/studio.ts`.
-
+- [Move and desktop trays](prds/move-and-trays.md) covers the Settings button in `index.html`, joystick focus in `src/studio.ts` and tray placement in `src/studio.css`.
 - [Pick and homepage sound](prds/pick-and-film.md) covers portrait selection in `src/studio.css` and the audio fallback in `src/intro.ts`. The playback checks live in `scripts/launch-film-test.mjs`.
 
-- [Pick on the first visit](prds/pick-first-visit.md) uses the arrow in `index.html`, layout in `src/studio.css` and the intro check in `src/intro.ts`. `scripts/launch-film-test.mjs` checks the picker, dismissal and return visits.
+- [Moods and Act](prds/moods-and-act.md) covers the two dock trays in `index.html`, shared expression controls in `src/main.ts`, responsive framing in `src/studio.ts` and `src/studio.css`, and the BrowserBear checks in `scripts/emote-release-test.mjs`.
+
+- [Admin design patterns](.interface-design/system.md) records the shared layout, chart selection, limit states and mobile checks for future admin screens.
+
+- [Admin dashboard](prds/admin-dashboard.md) uses `src/adminDashboard.ts` for eight synchronized charts and five daily limits. `admin.html` links to Home and both admin views. `src/adminView.ts` switches views. Both use `src/adminStats.ts` and `src/admin.css`.
+
+- [Agent Rooms audio](prds/room-audio.md) covers the portrait buttons in `agents.html`, playback in `src/rooms.ts` and touch targets in `src/rooms.css`.
+
+- [Site usage and notices](prds/admin-usage.md) covers the charts in `src/adminStats.ts`, anonymous load counts in `src/pageView.ts`, and service notices in `convex/limits.ts` and `src/serviceStatus.ts`. `scripts/service-limits-test.mjs` checks provider failures and fallback behavior.
+
+- [For agents in Edit](prds/edit-for-agents.md) uses the tab, Agent Rooms link and Memory button in `index.html`. `src/studio.ts` handles keyboard navigation and hides the tab in embeds. `src/studio.css` sizes the labels to the editor width.
+
+- [mybot.wtf link previews](prds/avatar-share-preview.md) use `scripts/og.mjs` to draw `public/og.png` from five launch takes. `scripts/social-card.ts` generates the page metadata and versions the image for the homepage, Agent Rooms and the guide. `scripts/social-card-test.mjs` checks built pages and public crawler responses.
+
+- [Too close!](prds/launch-film.md) lives in `launch/`. Its Remotion timeline combines Avatar performances, the editor, captions and dialogue. `launch/ui/p318.jpg` keeps Sam in the closing montage independently of the Cry shot. `src/intro.ts` selects one video from `public/demo/`, handles mobile playback and opens the homepage replay at `/?intro=1`. `scripts/launch-film-test.mjs` checks both cuts, audio, playback, retry, dismissal and repeat visits.
 
 - `public/favicon.svg` supplies the face for `public/favicon.ico` and `public/apple-touch-icon.png`.
 
@@ -21,7 +39,7 @@
 
 ## Call invites
 
-- `src/call.ts` switches between the host invite button and the compact copy icon in `index.html`. Both use the current Call or Duo link. Styles live in `src/studio.css`.
+- [Mobile call controls](prds/mobile-call-controls.md) use `src/call.ts` for Call and Duo links, copy feedback and manual selection. `index.html` and `src/studio.css` keep End call visible. `scripts/mobile-call-test.mjs` checks tap targets and hangup with two local peers.
 
 ## Editor placement and Interact
 
@@ -61,8 +79,8 @@
 
 ## Docs pages and credits
 
-- [README.md](README.md) links to the live docs and avatar examples on mybot.wtf.
-- [Docs pages](prds/docs-pages.md) covers the move from the About modal. [The guide](src/about.html) is the one source. Each top-level section is a page. Keep it current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change.
+- [README.md](README.md) introduces the mybot.wtf demo, lists the stack and credits, and links to the guide and launch film.
+- [Docs pages](prds/docs-pages.md) covers the move from the About modal. [The guide](src/about.html) is the one source. Each top-level section is a page. Getting started links to the private GitHub repository. Keep it current when controls change and [credits and sources](src/sources.html) current when references, assets or licenses change.
 - [The Vite plugin](scripts/about-docs.ts) builds `docs.html`, six pages under `docs/`, `about.md`, `llms.txt` and `llmst.txt` from that source. Add a page by adding a section and a row in `PAGES`. `src/docs.css` is inlined into every page.
 - `src/about.ts` opens the docs from the three info buttons and forwards old section links.
 - `public/docs/img/` holds the Layers screenshots. [The capture script](scripts/docs-shots.mjs) retakes them with BrowserBear.
@@ -72,6 +90,8 @@
 - [DESIGN.md](DESIGN.md) defines the Portrait inspector colors, Figtree styles and control states. [Portrait inspector](prds/portrait-inspector.md) records responsive sizing, app integration and acceptance checks.
 
 ## src/
+
+- [Pick on the first visit](prds/pick-first-visit.md) uses the arrow in `index.html`, layout in `src/studio.css` and the intro check in `src/intro.ts`. `scripts/launch-film-test.mjs` checks the picker, dismissal and return visits.
 
 - [Cry](prds/cry.md) covers the shared mood in `src/engine.ts` and People eye and cheek reflections in `src/person-real-shaders.ts`.
 

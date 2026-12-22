@@ -5,16 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Admin · Avatar</title>
+<title>Admin | mybot.wtf</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/src/admin.css">
 </head>
 <body>
-<header><a href="/"><img src="/favicon.svg" width="36" height="36" alt="">Avatar</a><span>Admin</span>
+<header><a href="/"><img src="/favicon.svg" width="36" height="36" alt="">mybot.wtf</a><span>Admin</span>
+<nav hidden id="adminViews" aria-label="Admin views">
+<a href="/"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9 10 2l8 7M4 8v10h4v-6h4v6h4V8"/></svg>Home</a>
+<a href="#settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>Usage and limits</a>
+<a href="#dashboard"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17V9m7 8V3m7 14V6"/></svg>Dashboard</a>
+</nav>
 <button hidden id="logout">Sign out</button></header>
 <main>
 <section id="access">
-<h1>Sign in to Avatar</h1>
+<h1>Sign in to mybot.wtf</h1>
 <p id="intro">Manage voice, chat and search limits.</p>
 <form id="login" method="post">
 <label>Email username<input required type="email" name="username" autocomplete="username" autocapitalize="off"></label>
@@ -26,13 +31,47 @@
 <p role="status" id="authStatus">Connecting to Convex…</p>
 </section>
 <section hidden id="workspace">
-<div class="heading"><div><p id="date"></p><h1>Usage and limits</h1></div><button id="refresh">Refresh usage</button></div>
-<nav aria-label="Settings"><a href="#voice">Voice</a><a href="#chat">Chat</a><a href="#search">Search</a><a href="#calls">Calls</a><a href="#account">Account</a></nav>
+<div class="heading"><div><p id="date"></p><h1 id="viewTitle" tabindex="-1">Usage and limits</h1></div><button id="refresh">Refresh usage</button></div>
+<div id="analytics" hidden>
+<p id="dashboardStatus" role="status"></p>
+<section id="trends" aria-labelledby="period">
+<div class="timeline">
+<div class="trendHeading"><h2 id="period" aria-live="polite">Today</h2><span id="range"></span></div>
+<div id="days" role="group" aria-label="Select a day in UTC"></div>
+</div>
+<div id="series"></div>
+<p>Each row uses its own scale. Page loads include repeat visits. A dash means no data.</p>
+</section>
+<aside aria-label="Current limits and balances">
+<div class="trendHeading"><h2>Today’s limits</h2><a href="#settings">Edit limits</a></div>
+<div id="daily"></div>
+<div id="warnings"></div>
+<div id="accounts"></div>
+<a href="#messages">Edit visitor messages</a>
+</aside>
+</div>
+<div id="settingsView">
+<nav aria-label="Settings"><a href="#voice">Voice</a><a href="#chat">Chat</a><a href="#search">Search</a><a href="#calls">Calls</a><a href="#messages">Messages</a><a href="#account">Account</a></nav>
+<section id="overview" aria-label="Site activity">
+<div id="stats"></div>
+<div class="plot"><div class="heading"><h2>Last 7 days</h2><label>Show <select id="metric" aria-label="Chart metric"></select></label></div>
+<p id="scale"></p><div id="chart"></div><div id="todayMeter"></div></div>
+<div id="alerts" role="status"></div>
+</section>
+<section class="group" id="providers"><div><h2>Provider credits</h2>
+<p>Account balances include other apps on the same plan. Saving a site limit here never changes your plan.</p>
+<button type="button" id="checkCredits">Check balances</button></div>
+<div><div id="balances"></div><p role="status" id="checked"></p></div></section>
 <form id="editor">
 <div id="groups"></div>
+<section class="group" id="messages"><div><h2>Limit messages</h2>
+<p>Visitors see the shared message when the site or a provider hits a limit. Leave a service blank to use the shared text. Short waits on one network get a retry time.</p>
+<p>Public text, up to 240 characters per message.</p></div>
+<div id="copyFields"></div></section>
 <footer><span id="notice" role="status"></span><button type="button" id="discard">Discard</button><button class="primary" disabled>Save changes</button></footer>
 </form>
 <section id="account"><h2>Admin account</h2><p id="identity"></p><p id="updated"></p></section>
+</div>
 </section>
 </main>
 <script type="module" src="/src/admin.ts"></script>

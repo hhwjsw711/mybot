@@ -162,7 +162,7 @@ Use the title style for the desktop header and the section style for the phone h
 
 ## Layout
 
-**Desktop.** Float the inspector on the right. Center the avatar, status and dock in the remaining stage. Keep the Avatar mark, book, close button and Look, Act, State and Settings tabs in place as the body scrolls. Give the dock room to contract before it reaches the inspector.
+**Desktop.** Float the inspector on the right. Center the avatar, status and dock in the remaining stage. Keep the Avatar mark, book, close button and Look, Act, State, Interact, For agents and Settings tabs in place as the body scrolls. Give the dock room to contract before it reaches the inspector.
 
 **Phone.** Start the sheet at its middle height. Keep the face above the handle and the dock above the safe area. Let people tap, drag or use the arrow keys on the handle to move between peek, middle and expanded. At peek, keep hidden controls out of the tab order. Leave enough room at the end of the scroller for the last row to clear the dock.
 
@@ -178,6 +178,8 @@ Give floating surfaces the larger corner radius and controls the smaller radius.
 
 ## Components
 
+For signed-in admin screens, follow the [admin design patterns](.interface-design/system.md). They cover the shared date selector, chart rows, limit meters, account balances and responsive layouts.
+
 ### Look and Edit People
 
 Start with the active style in a disclosure. Expand to a labeled preview grid. Respect shared links and saved styles, with Feelings as the fresh start. Show portrait controls only for People. Other styles keep their own options for color, material, light and movement.
@@ -190,7 +192,7 @@ Open the editor in the panel. Keep Done, Shuffle, Undo, Reset and Share together
 
 ### Act, State and Settings
 
-Use two columns for actions and assistant states. Keep Head bob, Sway and Bounce together under Party. Mark a running loop with a stop square. Tapping it again stops it, and choosing another move switches directly. Keep the dock tray in sync.
+Use two columns for actions and assistant states. Group Sleep with Head bob, Sway and Bounce under Stays on until stopped or replaced. Mark a running loop with a stop square. Tapping it again stops it, and choosing another move switches directly. Keep the dock tray in sync.
 
 A second tap clears a manual mood or returns a manual state to Idle. A cleared mood stays clear during automatic blinking. Keep a required choice such as Style selected. Show the current caption under the state choices.
 
@@ -198,9 +200,11 @@ Lead Settings with Mouth and Background. Explain a locked control beside it. Rev
 
 ### Dock and trays
 
-Keep Pick, Move, Emote, Act, Talk, Type, Scope, Copy face, Edit and Hide in that order on desktop. On phones keep Pick, Emote, Act, Talk, Type, More and Hide. Put Edit, Move, Tilt, Scope, Copy face, Demo, Reset and About in More where supported. Keep Show controls and Fit view reachable when needed.
+Keep Pick, Move, Moods, Act, Talk, Call, Scope, Copy face, Edit and Hide in that order on desktop. On phones keep Pick, Moods, Act, Talk, Call, More and Hide. Put Edit, Move, Tilt, Scope, Copy face, Demo, Reset and About in More where supported. Keep Show controls and Fit view reachable when needed.
 
 Keep all nine avatar names visible in Pick. Place Edit look or Edit People last. Use one row on desktop and two rows of five at 710 px and below. Frame the selected portrait and bold its name. When the keyboard focus ring surrounds that button, omit the inner frame.
+
+Show all 21 moods on open. Keep Angry in Moods and the temporary Scowl in Act. Give the chosen mood a neutral outline and use a dark fill for a playing action. Keep Stop within reach in both trays.
 
 Match each tray to its trigger and clear the trigger when the tray closes. Keep Talk transparent at rest and after cancellation. Highlight it only while held, latched or live. Pair activity with the mic label or waveform. Preserve hold, cancel and hands-free behavior when the layout changes.
 

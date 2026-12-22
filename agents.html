@@ -9,7 +9,7 @@
 <link rel="icon" href="/favicon.svg?v=0db9d20">
 </head>
 <body>
-<header><a href="/">‹ Avatar</a><strong>Agent Rooms</strong><a href="/#memory">Memory</a></header>
+<header><a href="/">‹ mybot.wtf</a><strong>Agent Rooms</strong><a href="/#memory">Memory</a></header>
 <main>
 <section id="lobby" hidden>
   <div class="hero">
@@ -56,13 +56,22 @@
   <div id="layout">
     <section>
       <div class="duet">
-        <figure><canvas id="mina" aria-label="Mina"></canvas><figcaption>Mina</figcaption></figure>
-        <figure><canvas id="other" aria-label="Guest"></canvas><figcaption id="name"></figcaption></figure>
+        <figure><canvas id="mina" aria-label="Mina"></canvas><figcaption>Mina</figcaption>
+          <button class="speaker" id="sound-mina"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path class="cross" d="m16 10 5 5m0-5-5 5"/>
+          </svg></button>
+        </figure>
+        <figure><canvas id="other" aria-label="Guest"></canvas><figcaption id="name"></figcaption>
+          <button class="speaker" id="sound-guest"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path class="cross" d="m16 10 5 5m0-5-5 5"/>
+          </svg></button>
+        </figure>
       </div>
       <div id="controls">
-        <button id="audio" aria-pressed="false">Sound off</button>
+        <button id="audio">Unmute all</button>
         <button id="pause">Pause</button><button class="primary" id="jump">Jump in</button><button id="end">End</button>
       </div>
+      <p id="voice-note" role="status" hidden></p>
       <p id="state" role="status"></p>
       <p id="caption" aria-live="polite"></p>
     </section>

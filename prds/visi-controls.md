@@ -14,10 +14,4 @@ The 67 files and two entry routes matched mybot.wtf. BrowserBear passed 75 Visi 
 
 The local embed test restored the chroma background after Sila intentionally turned it off. All 11 variants passed. The 522 phone and 156 desktop mood and action checks passed across separate runs. The desktop pinch timing check needed a rerun at its original tolerance.
 
-The original Material breakdown controls and guide are preserved in commit `fd2bfbb`. The screenshots remain under public/docs/img for restoration and were excluded from the deployed build.
-
-## Visi link placement
-
-2026-12-21 09:31 UTC
-
-Release `af57e9a2` moves Copy look link below Saved characters for Visi. Switching to Clay returns it to the style picker. The standalone GitHub build passed 84 checks across three desktop and phone widths.
+The [restore patch](material-breakdown.restore.patch) applies to this source and keeps the original Material breakdown controls and guide. The screenshots remain under public/docs/img for restoration and were excluded from the deployed build.

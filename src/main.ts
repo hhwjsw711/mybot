@@ -1,3 +1,4 @@
+import "./pageView";
 import { initMemory } from "./memory";
 import { initIntro } from "./intro";
 import { compactPicker } from "./inspector";
@@ -138,7 +139,7 @@ function chooseMood(id: FeelingId): void {
   scene.setFeeling(next);
   syncActions();
 }
-// Prioritize the inspector's first two rows without changing Emote shortcuts.
+// Prioritize the inspector's first two rows without changing the dock order.
 const feelBtns = new Map<FeelingId, HTMLButtonElement>();
 const firstMoods: FeelingId[] = ["calm", "warm", "curious", "delighted", "thinking", "startled", "angry", "bashful"];
 const moods = new Map(FEELINGS.map(f => [f.id, f]));
@@ -182,7 +183,7 @@ const baymaxRows = ["blurb", "quickacts", "panelacts"].map(id => {
   body.type = "button"; body.textContent = "Full body";
   body.onclick = () => scene.showBody(!scene.showingBody);
   row.append(body);
-  $(id).before(row);
+  (id === "quickacts" ? $("acttray").querySelector(".action-label")! : $(id)).before(row);
   return { row, body };
 });
 
@@ -278,6 +279,7 @@ function syncControls(): void {
   }
   if (lastMood !== scene.selectedMood) {
     lastMood = scene.selectedMood;
+    $("act-mood").textContent = "Mood · " + (lastMood ? moods.get(lastMood)!.label : "None");
     syncMoodGrid();
   }
   const name = styleBtns.get(scene.styleId)!.textContent!;
@@ -354,18 +356,35 @@ for (const [id, b] of styleBtns) {
 initAbout();
 
 // Quick actions light up only while the gesture plays. The mood row owns lasting selections.
-const ACTIONS: { id: GestureId; key: string }[] = [{ id: "smile", key: "1" }, { id: "nod", key: "2" }, { id: "angry", key: "3" }, { id: "winkRight", key: "4" }];
-const actBtns = [...document.querySelectorAll<HTMLButtonElement>("#actions .act[data-gesture]")];
+const ACTIONS: { id: GestureId; label: string; key?: string }[] = [
+  { id: "smile", label: "Smile", key: "1" }, { id: "nod", label: "Nod", key: "2" },
+  { id: "angry", label: "Scowl", key: "3" }, { id: "winkRight", label: "Wink", key: "4" },
+  { id: "blink", label: "Blink" }, { id: "doubleBlink", label: "Double blink" },
+  { id: "tilt", label: "Tilt" }, { id: "shake", label: "Shake" },
+  { id: "lookAround", label: "Look around" }, { id: "surprised", label: "Surprised" },
+  { id: "think", label: "Think" }, { id: "squint", label: "Squint" }, { id: "listen", label: "Listen" },
+];
+const sustained: { id: GestureId; label: string }[] = [{ id: "sleep", label: "Sleep" }, ...PARTY_ACTIONS];
+const stopButtons = document.querySelectorAll<HTMLButtonElement>(".stop-action");
+// Only offer Stop for a manual action. Speech and automatic blinks can also drive the face.
+let manualAction: GestureId | null = null;
 function fire(g: GestureId): void {
   if (g !== "spin" && !BAYMAX_ACTIONS.some(action => action.id === g)) takeFaceControl();
   scene.toggleGesture(g);
+  if (g !== "spin") manualAction = g;
   syncActions();
 }
-for (const b of actBtns) {
-  b.addEventListener("click", () => fire(b.dataset.gesture as GestureId));
-}
+for (const button of stopButtons) button.onclick = () => {
+  if (manualAction && scene.activeGestures(false).includes(manualAction)) fire(manualAction);
+};
 function syncActions(): void {
   const active = new Set(scene.activeGestures(false));
+  if (manualAction && !active.has(manualAction)) manualAction = null;
+  const current = manualAction && actionLabels.get(manualAction);
+  for (const button of stopButtons) {
+    if (button.hidden !== !current) button.hidden = !current;
+    if (current && button.textContent !== "Stop " + current) button.textContent = "Stop " + current;
+  }
   for (const b of actionButtons) {
     const on = active.has(b.dataset.gesture!);
     if (b.getAttribute("aria-pressed") === String(on)) continue;
@@ -375,8 +394,6 @@ function syncActions(): void {
   const task = $("task");
   if (task.getAttribute("aria-pressed") !== String(scene.taskActive)) task.setAttribute("aria-pressed", String(scene.taskActive));
 }
-
-// Emote wheel: gestures and shared moods. Drag to an item and release, or tap to open then tap an item.
 
 // Mood tokens for the feelings bar: a small face glyph (eyes + mouth) per feeling, drawn in currentColor.
 const eye = (cx: number, kind: "dot" | "happy" | "wide" | "angry" | "sad" | "half" | "up" | "raised"): string => {
@@ -417,119 +434,73 @@ const FEEL_GLYPH: Record<FeelingId, string> = {
   bashful: face("half", "happy", M.soft), flirty: face("raised", "dot", M.smile), smitten: face("up", "up", M.smile),
   softSmile: face("dot", "dot", M.soft), smirk: face("dot", "raised", M.smirk),
 };
-type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };
-const WHEEL_GESTURES: WheelItem[] = [
-  { label: "Blink", gesture: "blink" }, { label: "Double blink", gesture: "doubleBlink" }, { label: "Tilt", gesture: "tilt" },
-  { label: "Shake", gesture: "shake" }, { label: "Look around", gesture: "lookAround" }, { label: "Surprised", gesture: "surprised" },
-  { label: "Think", gesture: "think" }, { label: "Squint", gesture: "squint" }, { label: "Listen", gesture: "listen" }, { label: "Sleep / wake", gesture: "sleep" },
-];
-// All three action lists use the same commands, including keyboard and drag selection.
-const wheelBtn = $("wheelbtn");
-const actionButtons = [...actBtns, ...document.querySelectorAll<HTMLButtonElement>(".baymax-actions [data-gesture]")];
+const moodButtons: HTMLButtonElement[] = [];
+const actionLabels = new Map([...ACTIONS, ...sustained, ...BAYMAX_ACTIONS].map(a => [a.id, a.label]));
+function actionButton(id: GestureId, label: string, key?: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.gesture = id;
+  button.textContent = label;
+  if (key) {
+    button.setAttribute("aria-keyshortcuts", key);
+    button.title = label + " (" + key + ")";
+  }
+  button.onclick = () => fire(id);
+  return button;
+}
+// The dock and inspector share the same commands and playback state.
 for (const id of ["quickacts", "panelacts"]) {
+  const group = $(id);
+  for (const action of ACTIONS) group.append(actionButton(action.id, action.label, action.key));
+  const spin = actionButton("spin", "Spin");
+  spin.className = "lumi-act";
+  spin.hidden = scene.styleId !== "lumi";
+  group.append(spin);
   const row = document.createElement("div");
   row.className = "action-grid party-actions";
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Party");
+  row.setAttribute("aria-label", "Stays on");
   const label = document.createElement("strong");
-  label.textContent = "Party";
+  label.textContent = "Stays on until stopped or replaced";
   row.append(label);
-  for (const action of PARTY_ACTIONS) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.gesture = action.id;
-    button.textContent = action.label;
-    button.onclick = () => fire(action.id);
-    row.append(button);
-    actionButtons.push(button);
-  }
-  $(id).after(row);
+  for (const action of sustained) row.append(actionButton(action.id, action.label));
+  group.after(row);
 }
-const wheelItems: HTMLButtonElement[] = [];
-const gestures = [FEEL_GLYPH.calm, FEEL_GLYPH.warm, FEEL_GLYPH.curious, FEEL_GLYPH.unsure,
-  FEEL_GLYPH.thinking, FEEL_GLYPH.startled, FEEL_GLYPH.listening, FEEL_GLYPH.angry,
-  FEEL_GLYPH.calm, FEEL_GLYPH.deflated];
-for (const group of ["quickacts", "panelacts"]) {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "lumi-act"; b.textContent = "Spin"; b.dataset.gesture = "spin";
-  b.hidden = scene.styleId !== "lumi";
-  b.onclick = () => fire("spin");
-  $(group).append(b); actionButtons.push(b);
-}
-actionButtons.push($<HTMLButtonElement>("lumi-spin"));
-for (const item of WHEEL_GESTURES) {
-  for (const group of ["actrow", "quickacts", "panelacts"]) {
-    const b = document.createElement("button");
-    b.textContent = item.label; b.dataset.gesture = item.gesture;
-    if (group === "actrow") {
-      b.insertAdjacentHTML("afterbegin",gestures[wheelItems.length]); wheelItems.push(b);
-    }
-    b.addEventListener("click", () => pick(b));
-    $(group).append(b); actionButtons.push(b);
-  }
-}
+const actionButtons = document.querySelectorAll<HTMLButtonElement>("#acttray [data-gesture], #pane-act [data-gesture], #pane-look [data-gesture]");
 syncActions();
 setInterval(syncActions, 80); // Also update when a timed gesture finishes on its own.
 for (const f of FEELINGS) {
   const b = document.createElement("button");
   b.className = "wi feel"; b.dataset.feeling = f.id; b.setAttribute("aria-pressed", "false");
   b.innerHTML = FEEL_GLYPH[f.id] + "<span>" + f.label + "</span>";
-  b.addEventListener("click", () => pick(b));
-  $("wheelstrip").append(b); wheelItems.push(b);
+  b.addEventListener("click", () => chooseMood(f.id));
+  $("wheelstrip").append(b); moodButtons.push(b);
   const chip = feelBtns.get(f.id)!;
   chip.insertAdjacentHTML("afterbegin", FEEL_GLYPH[f.id]);
 }
-const quickFaces: Record<string,string> = {
-  smile: FEEL_GLYPH.delighted, nod: face("half","half",M.smile),
-  angry: FEEL_GLYPH.angry, winkRight: face("dot","half",M.smile),
-};
-for (const b of actBtns) b.querySelector(".ico")!.innerHTML = quickFaces[b.dataset.gesture!];
-let wheelPointer: number | null = null, hot: HTMLButtonElement | null = null, movedAway = false;
-function openWheel(): void {
-  studio.show("tray");
-  syncWheel();
-}
-function syncWheel(): void {
-  const cur = stripTokens().find(b => b.dataset.feeling === scene.selectedMood);
-  markSelected(cur ?? null);
-}
-function closeWheel(): void { studio.hidePop(); setHot(null); }
-
-// Feelings bar: selection state, edge fades, keyboard (arrows or [ ] move, Enter selects).
-let selTok: HTMLButtonElement | null = null;
 const strip = $("wheelstrip");
+let selTok: HTMLButtonElement | null = null;
+function syncWheel(): void {
+  const current = moodButtons.find(button => button.dataset.feeling === scene.selectedMood) ?? null;
+  if (current === selTok) return;
+  selTok?.classList.remove("sel");
+  selTok?.setAttribute("aria-pressed", "false");
+  selTok = current;
+  current?.classList.add("sel");
+  current?.setAttribute("aria-pressed", "true");
+}
 syncWheel();
-// Voice and camera input can change the mood while the emote tray is open.
+// Voice and camera input can change the mood while the tray is open.
 scene.onChange = () => {
   syncControls();
-  if ((selTok?.dataset.feeling ?? null) !== scene.selectedMood) syncWheel();
+  syncWheel();
 };
-function markSelected(b: HTMLButtonElement | null): void {
-  if (selTok) { selTok.classList.remove("sel"); selTok.setAttribute("aria-pressed", "false"); }
-  selTok = b;
-  if (!b) return;
-  b.classList.add("sel"); b.setAttribute("aria-pressed", "true");
-  b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-  // Only move the row. On mobile scrollIntoView can shift the whole stage.
-  if (strip.scrollWidth > strip.clientWidth) {
-    const chip = b.getBoundingClientRect(), rail = strip.getBoundingClientRect();
-    if (chip.left < rail.left || chip.right > rail.right)
-      strip.scrollLeft += chip.left - rail.left + (chip.width - rail.width) / 2;
-  }
-}
-function stripTokens(): HTMLButtonElement[] { return [...strip.querySelectorAll<HTMLButtonElement>(".wi")]; }
-function updateFades(): void {
-  const max = strip.scrollWidth - strip.clientWidth;
-  strip.classList.toggle("fade-l", strip.scrollLeft > 4);
-  strip.classList.toggle("fade-r", strip.scrollLeft < max - 4);
-}
-strip.addEventListener("scroll", updateFades, { passive: true });
 window.addEventListener("keydown", (e) => {
   if (!strip.offsetWidth || document.body.classList.contains("emote-on")) return;
   const t = e.target as HTMLElement;
   if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
   const k = e.key;
-  const toks = stripTokens(); if (!toks.length) return;
+  const toks = moodButtons;
   const cur = toks.indexOf(t instanceof HTMLButtonElement && strip.contains(t) ? t : selTok ?? toks[0]);
   const step = k === "ArrowLeft" || k === "[" ? -1 : k === "ArrowRight" || k === "]" ? 1 : 0;
   if (step) {
@@ -537,48 +508,45 @@ window.addEventListener("keydown", (e) => {
     toks[Math.max(0, Math.min(toks.length - 1, cur + step))].focus({preventScroll:true});
   }
 }, true);
-function setHot(b: HTMLButtonElement | null): void { if (hot) hot.classList.remove("hot"); hot = b; if (hot) hot.classList.add("hot"); }
-function pick(b: HTMLButtonElement, fromDrag = false): void {
-  if (b.dataset.gesture) fire(b.dataset.gesture as GestureId);
-  else if (b.dataset.feeling) { chooseMood(b.dataset.feeling as FeelingId); return; }
-  // 1.11.1: a tap on an action keeps the tray open; only a drag-release from Emotes closes it.
-  if (fromDrag) { studio.hidePop(true); setHot(null); }
+// Drag from either dock button or tap to browse. A cancelled drag never selects a tile.
+let dragPointer: number | null = null;
+let hot: HTMLButtonElement | null = null;
+function setHot(button: HTMLButtonElement | null): void {
+  hot?.classList.remove("hot");
+  hot = button;
+  hot?.classList.add("hot");
 }
-function itemAt(x: number, y: number): HTMLButtonElement | null {
-  let best: HTMLButtonElement | null = null, bd = 46;
-  for (const b of wheelItems) {
-    if (!b.offsetWidth || b.disabled) continue;
-    const r = b.getBoundingClientRect();
-    const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-    if (d < bd) { bd = d; best = b; }
-  }
-  return best;
+function expressionTray(trigger: HTMLElement, id: "tray" | "acttray"): void {
+  const tray = $(id);
+  const toggle = () => tray.hidden ? studio.show(id) : studio.hidePop();
+  trigger.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0 || dragPointer !== null) return;
+    e.preventDefault();
+    dragPointer = e.pointerId;
+    trigger.setPointerCapture(e.pointerId);
+    toggle();
+  });
+  trigger.addEventListener("pointermove", e => {
+    if (dragPointer !== e.pointerId || tray.hidden) return;
+    const target = document.elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLButtonElement>("button[data-feeling], button[data-gesture]");
+    setHot(target && tray.contains(target) && !target.disabled ? target : null);
+  });
+  const finish = (e: PointerEvent) => {
+    if (dragPointer !== e.pointerId) return;
+    dragPointer = null;
+    if (trigger.hasPointerCapture(e.pointerId)) trigger.releasePointerCapture(e.pointerId);
+    const target = hot;
+    setHot(null);
+    if (e.type === "pointerup" && !tray.hidden && target && tray.contains(target)) target.click();
+  };
+  trigger.addEventListener("pointerup", finish);
+  trigger.addEventListener("pointercancel", finish);
+  trigger.addEventListener("lostpointercapture", finish);
+  trigger.addEventListener("click", e => { if (e.detail === 0) toggle(); });
 }
-wheelBtn.addEventListener("pointerdown", (e) => {
-  e.preventDefault();
-  wheelPointer = e.pointerId; movedAway = false;
-  wheelBtn.setPointerCapture(e.pointerId);
-  if ($("tray").hidden) openWheel(); else closeWheel();
-});
-wheelBtn.addEventListener("pointermove", (e) => {
-  if (e.pointerId !== wheelPointer || $("tray").hidden) return;
-  const b = itemAt(e.clientX, e.clientY);
-  if (b) movedAway = true;
-  setHot(b);
-});
-const wheelUp = (e: PointerEvent): void => {
-  if (e.pointerId !== wheelPointer) return;
-  wheelPointer = null;
-  if (wheelBtn.hasPointerCapture(e.pointerId)) wheelBtn.releasePointerCapture(e.pointerId);
-  const target = hot;
-  setHot(null);
-  if (e.type === "pointerup" && !$("tray").hidden && target && !target.disabled && movedAway) pick(target, !target.dataset.feeling);
-};
-wheelBtn.addEventListener("pointerup", wheelUp); wheelBtn.addEventListener("pointercancel", wheelUp);
-wheelBtn.addEventListener("lostpointercapture", wheelUp);
-wheelBtn.addEventListener("click", e => {
-  if (e.detail === 0) $("tray").hidden ? openWheel() : closeWheel();
-});
+expressionTray($("wheelbtn"), "tray");
+expressionTray($("actbtn"), "acttray");
 
 // Desktop keyboard: WASD / arrows = joystick, 1-4 = actions, Q = wheel, Esc = close
 const held = new Set<string>();
@@ -597,15 +565,15 @@ window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k in KEYMAP) { e.preventDefault(); if (!held.has(k)) { held.add(k); applyKeys(); } return; }
   const act = ACTIONS.find((a) => a.key === k);
-  if (act) { if (!e.repeat) fire(act.id); return; }
-  if (k === "q" && !e.repeat) { if ($("tray").hidden) openWheel(); else closeWheel(); return; }
+  if (act) { if (!e.repeat && !document.body.classList.contains("demo-on")) fire(act.id); return; }
+  if (k === "q" && !e.repeat) $("wheelbtn").click();
 
 });
 window.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (held.delete(k)) applyKeys(); });
 function releaseInputs(): void {
   scene.releaseAngry();
   if (held.size) { held.clear(); applyKeys(); }
-  wheelPointer = null;
+  dragPointer = null;
   setHot(null);
 }
 window.addEventListener("blur", releaseInputs);
@@ -615,7 +583,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) relea
 // Hover never starts an emote or a state.
 const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #dock, #acttray, #moremenu, #joywrap, #actions, #wheel, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope, #callbar, #calljoin, #call-restore";
+const CONTROL_SEL = "button, input, select, textarea, label, a, summary, [role=radio], #topbar, #dock, #acttray, #moremenu, #joywrap, #tray, #bgopts, #panel, #emote, #livebar, #saybox, #campreview, #scope, #callbar, #calljoin, #call-restore";
 const view = document.getElementById("view");
 document.addEventListener("pointerover", (e) => {
   if (e.pointerType !== "mouse" || !finePointer.matches) return;
@@ -758,8 +726,6 @@ initTooltips();
 const personEditor = initPerson(scene);
 const studio = initStudio(scene, personEditor);
 initMemory(chooseStyle);
-$("open-agents").onclick = () => location.assign("/agents.html");
-$("allbtn").addEventListener("click", () => { if (!$("allfaces").hidden) syncWheel(); });
 initPanelAvailability(scene);
 initPortraitLight(scene);
 initClips(scene, live.voice, personEditor);

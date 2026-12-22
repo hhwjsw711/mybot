@@ -1,5 +1,6 @@
 // node scripts/emote-release-test.mjs http://127.0.0.1:45878/
 // Inspect a real app frame with BrowserBear. No mic, camera or conversation requests.
+import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
@@ -10,8 +11,8 @@ const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "ag
 async function checkEmotes(phone) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const find = selector => document.querySelector(selector);
-  const b = window.broski, tray = find("#tray"), more = find("#allfaces");
-  const quick = find("#actions [data-gesture=angry]");
+  const b = window.broski, tray = find("#tray"), act = find("#acttray");
+  const quick = find("#quickacts [data-gesture=angry]");
   const held = () => b.activeGestures().includes("angry");
   const face = () => b.faceState().id;
   const pressed = () => quick.matches(".press,.sel,.playing,[aria-pressed=true]");
@@ -19,11 +20,10 @@ async function checkEmotes(phone) {
   const check = (name, condition) => { if (!condition) throw Error(name); count++; };
   let count = 0;
 
-  // Look and Emotes share a toggle state. Calm is a real mood too.
+  // Look and Moods share a toggle state. Calm is a real mood too.
   const moods = {calm:"calm", warm:"warm", listening:"listen", curious:"curious", thinking:"think",
     unsure:"unsure", delighted:"joy", startled:"surprise", angry:"anger", deflated:"sad",
-    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid", bashful:"bashful", flirty:"flirty", smitten:"smitten", cry:"cry",
-    softSmile:"softSmile", smirk:"smirk"};
+    stern:"stern", furious:"furious", scream:"scream", skeptical:"skeptical", afraid:"afraid", bashful:"bashful", flirty:"flirty", smitten:"smitten", cry:"cry", softSmile:"softSmile", smirk:"smirk"};
   const rows = [find("#feelbtns"),find("#wheelstrip")];
   const selectedMood = mood => b.selectedMood===mood && rows.every((row,i) =>
     row.children.length===Object.keys(moods).length && [...row.children].every(btn => {
@@ -35,14 +35,14 @@ async function checkEmotes(phone) {
     find("#gear").click();
     find("#tab-look").click();
   };
-  const emotes = () => {
-    find("#wheelbtn").click();
-    if (phone) find("#allbtn").click();
-    find("#emote-groups [aria-controls=wheelstrip]").click();
-  };
+  const openMoods = () => find("#wheelbtn").click();
+  const openAct = () => find("#actbtn").click();
+  check("Separate dock labels", find("#wheelbtn").textContent.trim()==="Moods" && find("#actbtn").textContent.trim()==="Act");
+  check("Each command has one dock location", !tray.querySelector("[data-gesture]") && !act.querySelector("[data-feeling]") &&
+    new Set([...act.querySelectorAll("[data-gesture]")].map(b=>b.dataset.gesture)).size===act.querySelectorAll("[data-gesture]").length);
   b.setFeeling(null);
   for (const [i,row] of rows.entries()) {
-    if (i) emotes(); else panel();
+    if (i) openMoods(); else panel();
     check(row.id+" is available", row.offsetWidth>0);
     for (const [mood,expression] of Object.entries(moods)) {
       const button = row.querySelector("[data-feeling="+mood+"]");
@@ -55,7 +55,7 @@ async function checkEmotes(phone) {
   }
   panel();
   find("#feelbtns [data-feeling=startled]").click();
-  emotes();
+  openMoods();
   find("#wheelstrip [data-feeling=startled]").click();
   check("Switching surfaces can clear Startled", selectedMood(null) && face()==="neutral");
   find("#trayclose").click();
@@ -168,17 +168,30 @@ async function checkEmotes(phone) {
   }
   check("Framing leaves People and saved looks intact", appearance()===before);
 
-  // The old quick button selected a lasting Angry mood and collapsed More on phones.
   b.setFeeling("warm");
-  find("#wheelbtn").click();
-  if (phone) find("#allbtn").click();
+  openAct();
+  check("Scowl has a separate name and shortcut", quick.textContent==="Scowl" && quick.getAttribute("aria-keyshortcuts")==="3");
   quick.click();
   await wait(300);
-  check("Quick Angry is active", held() && pressed() && face()==="anger" && b.faceState().brow > .5);
+  check("Scowl is active", held() && pressed() && face()==="anger" && b.faceState().brow > .5);
   check("No permanent mood change", b.feeling==="warm" && find("#wheelstrip .sel")?.dataset.feeling==="warm");
-  check("Expanded emotes remain open", !tray.hidden && !more.hidden);
+  check("Act shows the selected mood", !act.hidden && tray.hidden && find("#act-mood").textContent.includes("Warm"));
   await wait(1600);
   check("Button and face release", !pressed() && !held() && face()==="warm" && b.faceState().brow < .1);
+
+  find("#acttray [data-gesture=sway]").click();
+  openMoods();
+  const stop = find("#tray .stop-action");
+  check("Sway continues under Moods", !stop.hidden && stop.textContent==="Stop Sway" && act.hidden && !tray.hidden);
+  stop.click();
+  check("Stop leaves the mood alone", stop.hidden && selectedMood("warm") && !b.activeGestures(false).length);
+  openAct();
+  find("#acttray [data-gesture=sleep]").click();
+  find("#acttray [data-gesture=headBob]").click();
+  check("Head bob takes over from sleep", !b.isAsleep() && b.activeGestures(false).join()==="headBob");
+  openMoods();
+  find("#wheelstrip [data-feeling=cry]").click();
+  check("Choosing Cry stops the loop", selectedMood("cry") && stop.hidden && !b.activeGestures(false).length);
 
   if (phone) {
     // Exercise Safari-sized viewports, including a changing bottom inset.
@@ -193,18 +206,27 @@ async function checkEmotes(phone) {
       await wait(450);
       window.scrollTo(0,117);
       const label = width+"×"+height+" ";
-      const box = tray.getBoundingClientRect(), dock = find("#dock").getBoundingClientRect();
-      const head = b.headBox();
       check(label+"footer stays clear", scrollY===0 && !find("#below") && document.documentElement.scrollHeight===innerHeight && find("#stage").offsetHeight===innerHeight);
-      check(label+"safe dock", box.bottom<=dock.top && dock.bottom<=innerHeight-bottom+1);
-      check(label+"portrait visible", head.y-head.ry>=top && (width>height ? head.x+head.rx<box.left : head.y+head.ry<box.top));
-      for (const id of ["actrow","wheelstrip"]) {
-        const tab = find("#emote-groups [aria-controls="+id+"]"), group = find("#"+id);
-        tab.click();
-        check(label+id+" active", tab.getAttribute("aria-pressed")==="true" && group.children.length===(id==="actrow" ? 10 : Object.keys(moods).length) && group.scrollWidth<=group.clientWidth+1);
-        for (const button of group.children) {
+      for (const [menu,trigger,selector,total] of [[act,openAct,"[data-gesture]",17],[tray,openMoods,"[data-feeling]",21]]) {
+        if (menu.hidden) trigger();
+        await wait(480);
+        const box = menu.getBoundingClientRect(), dock = find("#dock").getBoundingClientRect();
+        const head = b.headBox();
+        check(label+menu.id+" safe dock", box.bottom<=dock.top && dock.bottom<=innerHeight-bottom+1);
+        check(label+menu.id+" portrait visible", head.y-head.ry>=top && (width>height ? head.x+head.rx<box.left : head.y+head.ry<box.top));
+        if (menu===act) {
+          b.setFeeling("delighted");
+          find("#quickacts [data-gesture=lookAround]").click();
+          const close = find("#actclose");
+          check(label+" long labels fit", close.offsetWidth>=44 && close.offsetHeight>=44 &&
+            find("#act-mood").offsetWidth && menu.scrollWidth<=menu.clientWidth+1);
+          find("#acttray .stop-action").click();
+        }
+        const tiles = [...menu.querySelectorAll(selector)].filter(b=>b.offsetWidth);
+        check(label+menu.id+" complete", tiles.length===total && menu.scrollWidth<=menu.clientWidth+1);
+        for (const button of tiles) {
           const r = button.getBoundingClientRect();
-          check(label+id+" "+button.innerText, r.width>=44 && r.height>=44 &&
+          check(label+menu.id+" "+button.innerText, r.width>=44 && r.height>=44 &&
             r.left>=box.left && r.right<=box.right && r.top>=box.top && r.bottom<=box.bottom &&
             button.scrollWidth<=button.clientWidth+1 && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
         }
@@ -219,27 +241,29 @@ async function checkEmotes(phone) {
   check("Selected mood is in view", chip.left>=row.left-1 && chip.right<=row.right+1);
   b.setFeeling("warm");
 
+  openAct();
   quick.click();
   quick.click();
   check("Second tap releases immediately", !held() && face()==="warm");
   quick.click();
-  find("#actions [data-gesture=smile]").click();
+  find("#quickacts [data-gesture=smile]").click();
   check("Next gesture replaces Angry", !held() && b.activeGestures().includes("smile"));
-  quick.click();
+  find("#quickacts [data-gesture=nod]").click();
+  openMoods();
   find("#wheelstrip [data-feeling=curious]").click();
-  check("Mood choice wins", !held() && b.feeling==="curious" && face()==="curious");
+  check("Mood choice wins", !b.activeGestures(false).length && b.feeling==="curious" && face()==="curious");
+  openAct();
   quick.click();
-  find("#trayclose").click();
-  check("Close releases Angry", tray.hidden && !held() && face()==="curious");
+  find("#actclose").click();
+  check("Close releases Scowl", act.hidden && !held() && face()==="curious");
 
   // Synthetic pointers are not registered with the OS, so stub acquisition only.
-  const wheel = find("#wheelbtn");
+  let wheel = find("#wheelbtn");
   wheel.setPointerCapture = () => {};
   const drag = (type, point) => wheel.dispatchEvent(new PointerEvent(type, {
-    pointerType: "touch", pointerId: 80, ...point,
+    pointerType: "touch", pointerId: 80, isPrimary: true, ...point,
   }));
   drag("pointerdown");
-  if (more.hidden) find("#allbtn").click();
   await wait(250);
   const warm = find("#wheelstrip [data-feeling=warm]");
   const rect = warm.getBoundingClientRect();
@@ -249,6 +273,21 @@ async function checkEmotes(phone) {
   check("Cancelled drag clears highlight without picking a mood", !find("#tray .hot") && b.feeling==="curious");
   delete wheel.setPointerCapture;
   find("#trayclose").click();
+  wheel = find("#actbtn");
+  wheel.setPointerCapture = () => {};
+  drag("pointerdown");
+  await wait(250);
+  const sway = find("#acttray [data-gesture=sway]").getBoundingClientRect();
+  const point = {clientX:sway.x+sway.width/2,clientY:sway.y+sway.height/2};
+  drag("pointermove",point);
+  drag("pointerup",point);
+  delete wheel.setPointerCapture;
+  check("Drag from Act plays Sway once", b.activeGestures(false).join()==="sway" && !find("#acttray .hot"));
+  find("#acttray .stop-action").click();
+  find("#actclose").click();
+  key("q");
+  check("Q opens the full mood list", !tray.hidden && find("#wheelstrip [data-feeling=cry]").offsetWidth>0);
+  key("q");
 
   key("3");
   key("3", true);
@@ -262,11 +301,12 @@ async function checkEmotes(phone) {
   document.dispatchEvent(new Event("visibilitychange"));
   check("Switching apps releases Angry", !held());
 
-  find("#wheelbtn").click();
+  openAct();
   quick.dispatchEvent(new PointerEvent("pointerdown",{pointerType:"touch",pointerId:81}));
   quick.dispatchEvent(new PointerEvent("pointercancel",{pointerType:"touch",pointerId:81}));
   await wait(160);
   check("Cancelled touches stay off", !held() && !pressed());
+  openMoods();
   find("#wheelstrip [data-feeling=angry]").click();
   await wait(1700);
   check("Persistent Angry mood is distinct", b.feeling==="angry" && face()==="anger" && !pressed() && !held());
@@ -278,7 +318,7 @@ async function checkEmotes(phone) {
       if (owner==="demo") document.body.classList.toggle("demo-on",on);
       else find("#cambtn").setAttribute("aria-pressed",String(on));
     };
-    quick.click();
+    if (owner==="camera") quick.click();
     lock(true);
     await wait(70);
     key("3");
@@ -341,15 +381,24 @@ for (const [width,height] of [[390,844],[1440,900]]) {
     })()`);
     assert.equal(ready,"true","People is unavailable");
     const test = JSON.stringify("("+checkEmotes+")("+(width===390)+")");
-    const count = run(`(async()=>{
+    // The phone matrix takes longer than a single BrowserBear evaluation.
+    run(`window.outcome=null; (async()=>{
       const saved=["broski-person","broski-person-slots"].map(k=>[k,localStorage.getItem(k)]);
       try { return await app.contentWindow.eval(${test}); }
       finally {
         app.remove();
         for (const [k,value] of saved) if (value===null) localStorage.removeItem(k); else localStorage.setItem(k,value);
       }
-    })()`);
-    assert.ok(Number(count)>=32,count);
-    console.log(width+"×"+height, count, "emote checks passed");
+    })().then(count=>window.outcome={count},err=>window.outcome={error:String(err)});void 0`);
+    let outcome;
+    for (let i=0;i<90 && !outcome;i++) {
+      await sleep(500);
+      outcome = JSON.parse(run("window.outcome || false"));
+    }
+    assert.ok(outcome, "Browser checks timed out");
+    assert.ifError(outcome.error);
+    const { count } = outcome;
+    assert.ok(count>=32);
+    console.log(width+"×"+height, count, "mood and action checks passed");
   } finally { bear("close",id); }
 }

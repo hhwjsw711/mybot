@@ -245,7 +245,7 @@ async function suite(phone){
     await check("choosing a style folds the grid","!vis('styles') && el('style-name').textContent==='Feelings' && document.activeElement===el('style-toggle')");
     await act("key('Escape')");
     await click("wheelbtn");
-    await check("emotes","vis('tray') && actions.querySelectorAll('[data-gesture]').length===4 && !/\\p{Extended_Pictographic}/u.test(tray.textContent)");
+    await check("emotes","vis('tray') && wheelstrip.children.length===19 && !tray.querySelector('[data-gesture]') && !/\\p{Extended_Pictographic}/u.test(tray.textContent)");
     await shot(phone?"m9-emote":"d2-emote");
     await click("dockhide");
     await check("hide closes tray","!vis('tray') && !vis('dock') && canTap(dockshow) && vis('statusword')");
@@ -258,7 +258,7 @@ async function suite(phone){
     for(const group of ["quickacts","panelacts"]){
       if(group==="panelacts")await click("tab-act");
       await act(`played.length=0;[...el('${group}').children].filter(b=>!b.hidden).forEach(b=>b.click())`,80);
-      await check(group,"new Set(played).size===10");
+      await check(group,"new Set(played).size===13");
       await act("if(broski.isAsleep())original('sleep');key('Escape')");
       if(group==="quickacts"){
         if(phone){
@@ -356,7 +356,7 @@ async function suite(phone){
       }
     }
     await click("mood-toggle");
-    await check("Edit exposes every Emote mood",`(()=>{
+    await check("Edit exposes every dock mood",`(()=>{
       const moods = new Set([...wheelstrip.children].map(b=>b.dataset.feeling));
       return moods.has("cry") && feelbtns.children.length===moods.size && [...feelbtns.children].every(b=>{
         b.click();
@@ -414,7 +414,6 @@ async function suite(phone){
     await act("grantOldCamera()");
     await check("late permission keeps the new session","broskiLive.camera()==='on' && broskiLive.hub.stream?.active && broskiLive.hub.userList.join()==='mimic'");
     await click("wheelbtn");
-    if(phone)await click("allbtn");
     await check("a manual mood takes over from Copy face in one tap",`(() => {
       const neutral={facialTransformationMatrixes:[{data:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],faceBlendshapes:[{categories:[]}]};
       const now=performance.now();
@@ -452,7 +451,7 @@ async function suite(phone){
       await shot("d8-scope");
     }
     await click("wheelbtn");
-    await check("Scope keeps tracking with a usable Emote tray",await until("broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && vis('tray') && canTap(actions.querySelector('[data-gesture=smile]'))"));
+    await check("Scope keeps tracking with a usable Moods tray",await until("broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && vis('tray') && canTap(wheelstrip.querySelector('[data-feeling=warm]'))"));
     await click("trayclose");
     await act(`click('reportsopen');broskiReplay.load({durationSec:4,moments:[{t:0,end:3,kind:'smile_asym'}]},'test')`);
     await check("browsing reports leaves Scope running","broskiScope.phase()==='on' && !vis('scope') && vis('reports') && broskiReplay.state().open");
@@ -469,7 +468,6 @@ async function suite(phone){
     await act("startDelayedScope()",0);
     await check("Scope waits for permission",await until("!!window.oldMic && broskiScope.phase()==='starting'"));
     await click("wheelbtn");
-    if(phone)await click("allbtn");
     await act("wheelstrip.querySelector('[data-feeling=warm]').click();oldMic()");
     await check("late Scope startup respects a manual expression",await until(
       "broskiScope.phase()==='on' && broskiLive.hub.userList.includes('scope') && broskiLive.camera()==='off' && broski.selectedMood==='warm'"));
@@ -524,7 +522,7 @@ async function suite(phone){
     await check("Demo","vis('demobar')");await act("click('demobtn');click('resetbtn')");
     await check("reset","!vis('demobar') && broski.cam.tYaw===0");
     await act("click('demobtn');click('wheelbtn')");
-    await check("Emote takes over from Demo","!vis('demobar') && vis('tray')");
+    await check("Moods takes over from Demo","!vis('demobar') && vis('tray')");
     await click("trayclose");
     if(phone){
       await resize(844,390);await menu("gear");

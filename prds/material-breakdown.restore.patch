@@ -1,0 +1,335 @@
+--- a/index.html
++++ b/index.html
+@@ -252,6 +252,20 @@
+         <div id="studio-pad" aria-hidden="true"></div>
+       </div>
+     </fieldset>
++    <button id="breakdown" type="button" aria-expanded="false" aria-controls="layers">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
++      Material breakdown<span aria-hidden="true"></span>
++    </button>
++    <div id="layers" hidden>
++      <div id="passes" role="group" aria-label="Material views"></div>
++      <div id="part-names" hidden></div>
++      <div id="layer-control" hidden>
++        <label for="layer-mix" id="layer-label">Parts colour</label>
++        <input type="range" min="0" max="100" value="100" id="layer-mix">
++        <output for="layer-mix" id="layer-value">100%</output>
++      </div>
++      <p class="note" id="passinfo"></p>
++    </div>
+   </section>
+   <section id="visi-options" hidden></section>
+   <section id="visor-options" hidden>
+--- a/src/panel.ts
++++ b/src/panel.ts
+@@ -29,3 +29,128 @@
+   }
+   update();
+ }
++
++// The layer numbers match the shared shader in person-real-shaders.ts.
++const layers = [
++  ["Final", "All layers combined on the moving avatar."],
++  ["Mesh", "Drag to see how the triangles move with the face and neck."],
++  ["Normals", "Surface direction, including skin texture and strand shape."],
++  ["Colour", "Pigment before studio lighting and reflections."],
++  ["Shadows", "Contact shadows around the eyes, hairline and jaw."],
++  ["Light", "Light reflected by skin, eyes and hair."],
++  ["Parts", "Drag to blend the coloured parts with the finished avatar."],
++] as const;
++
++const partsIndex = layers.length - 1;
++function partNames(scene: BroskiScene): void {
++  const style = scene.styleId;
++  const labels = style === "sila" ? ["Light spikes", "Mirror floor", scene.silaOptions.waves && scene.silaOptions.chamber !== "off" ? "Wall waves" : "", "Pool and rings", "", scene.silaOptions.chamber === "off" ? "" : "Chamber"] : [
++    "Head", style === "lumi" ? "" : style === "person" ? "Clothing" : "Body",
++    style === "visor" ? "Display and lenses" : "Eyes",
++    style === "baymax" ? "Chest light" : scene.mouthOn ? "Mouth" : "",
++    style === "person" ? "Hair" : style === "baymax" ? "Limbs" : style === "visi" ? "Accents" : "",
++    style === "person" ? "Accessories" : style === "alloy" ? "Joints" : style === "visor" ? "Housing" : style === "lumi" && scene.lumiOptions.glow ? "Edge glow" : style === "baymax" ? "Trim" : "",
++  ];
++  const colours = ["#f5d9ab", "#1aada0", "#298afa", "#ff5c45", "#faab29", "#384759"];
++  el("part-names").replaceChildren(...labels.flatMap((label, i) => {
++    if (!label) return [];
++    const chip = document.createElement("span");
++    chip.style.setProperty("--chip", colours[i]);
++    chip.textContent = label;
++    return [chip];
++  }));
++}
++
++export function initMaterials(scene: BroskiScene): void {
++  const toggle = el("breakdown") as HTMLButtonElement, box = el("layers");
++  const play = document.createElement("button");
++  let layer = 0, interval = 0;
++  const amount = el("layer-mix") as HTMLInputElement;
++  amount.oninput = () => {
++    pause();
++    el("layer-value").textContent = amount.value + "%";
++    if (layer === partsIndex) scene.setMaterial(0, false, amount.valueAsNumber / 100);
++    if (layer === 1) {
++      scene.setMaterial(1);
++      scene.material.meshReveal = amount.valueAsNumber / 100;
++    }
++  };
++  const choices = layers.map(([name], i) => {
++    const button = document.createElement("button");
++    button.type = "button";
++    button.textContent = name;
++    if (i === partsIndex) button.id = "parts-view";
++    button.onclick = () => {
++      // A tap pins the current slide during playback. A repeat returns to Final.
++      const next = !interval && layer === i ? 0 : i;
++      pause();
++      select(next);
++    };
++    el("passes").append(button);
++    return button;
++  });
++  function select(i: number, animate = false) {
++    layer = i;
++    const parts = i === partsIndex;
++    el("part-names").hidden = !parts;
++    el("layer-control").hidden = !parts && i !== 1;
++    if (parts || i === 1) {
++      amount.value = "100";
++      el("layer-label").textContent = parts ? "Parts colour" : "Mesh reveal";
++      el("layer-value").textContent = "100%";
++      if (parts) partNames(scene);
++    }
++    scene.setMaterial(parts ? 0 : i, animate && !parts, parts ? 1 : 0);
++    el("passinfo").textContent = layers[i][1];
++    choices.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
++  }
++  function pause() {
++    clearInterval(interval); interval = 0;
++    play.textContent = "Play breakdown";
++    play.setAttribute("aria-pressed", "false");
++  }
++  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
++  function advance() { select((layer + 1) % layers.length, !reduced.matches); }
++  function start() {
++    play.textContent = "Pause breakdown";
++    play.setAttribute("aria-pressed", "true");
++    advance();
++    interval = window.setInterval(advance, 2800);
++  }
++  play.type = "button";
++  play.onclick = () => { if (interval) { pause(); select(layer); } else start(); };
++  box.append(play);
++  toggle.onclick = () => {
++    box.hidden = !box.hidden;
++    toggle.setAttribute("aria-expanded", String(!box.hidden));
++    pause(); select(0);
++    if (!box.hidden) {
++      const detailed = scene.styleId === "person";
++      play.hidden = !detailed;
++      choices.forEach((b, i) => { b.hidden = !detailed && i !== 0 && i !== partsIndex; });
++      el("passes").classList.toggle("compact", !detailed);
++      if (!detailed) select(partsIndex);
++      else if (reduced.matches) select(1);
++      else start();
++    }
++  };
++  // Don't leave a diagnostic pass running after leaving the inspector.
++  const reset = () => { if (!box.hidden) toggle.click(); };
++  el("person").addEventListener("editoropen", reset);
++  const observer = new MutationObserver(() => {
++    if (el("pane-look").hidden || !document.body.classList.contains("panel-open")) reset();
++  });
++  observer.observe(el("pane-look"), {attributes:true, attributeFilter:["hidden"]});
++  observer.observe(document.body, {attributes:true, attributeFilter:["class"]});
++  function ready() {
++    toggle.disabled = scene.isPortrait && !scene.realActive();
++    toggle.title = toggle.disabled ? "Waiting for the detailed portrait model" : "";
++  }
++  const available = new MutationObserver(ready);
++  available.observe(el("view"), {attributes:true, attributeFilter:["data-loading-person"]});
++  available.observe(el("materials"), {attributes:true, attributeFilter:["data-style"]});
++  new MutationObserver(() => {
++    if (layer === partsIndex) partNames(scene);
++  }).observe(el("mouthtoggle"), {attributes:true, attributeFilter:["aria-pressed"]});
++  ready();
++}
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -20,7 +20,7 @@
+ import { initScope } from "./scope";
+ import { initToast, toast } from "./modes";
+ import { initReplay } from "./replay";
+-import { initPanelAvailability } from "./panel";
++import { initMaterials, initPanelAvailability } from "./panel";
+ import { initPortraitLight } from "./portrait-light";
+ import { initPerson } from "./person-ui";
+ import { applyLook, initShareLook, sharedStyle } from "./share-look";
+@@ -232,8 +232,11 @@
+     polish.value = String(scene.getNum("gloss"));
+   }
+   $("portrait-light").hidden = !scene.isPortrait;
+   const materials = $("materials");
+-  if (materials.dataset.style !== scene.styleId) materials.dataset.style = scene.styleId;
++  if (materials.dataset.style !== scene.styleId) {
++    if (!$("layers").hidden) $("breakdown").click();
++    materials.dataset.style = scene.styleId;
++  }
+   $("camfit").hidden = !scene.isPortrait;
+   const edit = $("lookedit"), label = people ? "Edit People" : "Edit look";
+   edit.lastChild!.textContent = label;
+@@ -716,6 +721,7 @@
+ const studio = initStudio(scene, personEditor);
+ initMemory(chooseStyle);
+ initPanelAvailability(scene);
++initMaterials(scene);
+ initPortraitLight(scene);
+ initClips(scene, live.voice, personEditor);
+ // Needs the dock and panel in place: it measures them to keep controls off the fold.
+--- a/src/portrait-light.ts
++++ b/src/portrait-light.ts
+@@ -82,6 +82,7 @@
+   }
+   sweep.onclick = () => {
+     if (frame || reduced.matches) { stop(); return; }
++    if (!el("layers").hidden) el("breakdown").click();
+     const start = performance.now(), phase = Math.asin(azimuth / 90);
+     function tick(now: number) {
+       aim(90 * Math.sin(phase + (now - start) * .00047), elevation, true);
+@@ -92,6 +93,7 @@
+     frame = requestAnimationFrame(tick);
+   };
+   toggle.onclick = () => {
++    if (!el("layers").hidden) el("breakdown").click();
+     light.enabled = !light.enabled;
+     options.hidden = !light.enabled;
+     toggle.setAttribute("aria-pressed", String(light.enabled));
+@@ -111,6 +113,7 @@
+   observer.observe(el("view"), { attributes: true, attributeFilter: ["data-loading-person"] });
+   observer.observe(el("materials"), { attributes: true, attributeFilter: ["data-style"] });
+   // Keep the chosen light, but never animate it behind another tool.
++  el("breakdown").addEventListener("click", stop);
+   el("person").addEventListener("editoropen", stop);
+   const visibility = new MutationObserver(() => {
+     if (el("pane-look").hidden || !document.body.classList.contains("panel-open")) stop();
+--- a/scripts/about-docs.ts
++++ b/scripts/about-docs.ts
+@@ -6,6 +6,7 @@
+ // and the same sections make about.md, so the pages and the Markdown can't drift apart.
+ const PAGES = [
+   { id: "ab-start", file: "docs.html", title: "Getting started", blurb: "Watch the 34-second tour, choose a face and start talking to your bot.", icon: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" },
++  { id: "ab-layers", file: "docs/layers.html", title: "Layers", blurb: "Take the avatar apart with Material breakdown.", icon: "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" },
+   { id: "ab-backgrounds", file: "docs/backgrounds.html", title: "Backgrounds", blurb: "Turn on a backdrop, tune it and share a seed.", icon: "M3 5h18v14H3zM7 15l4-4 4 4 2-2 4 4M15 9h.3" },
+   { id: "ab-voice", file: "docs/camera-voice.html", title: "Camera and voice", blurb: "Copy face, calls, Chat, memory and Agent Rooms.", icon: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8" },
+   { id: "share", file: "docs/share.html", title: "Share or embed", blurb: "Copy a look link or an embed and estimate costs.", icon: "M3 4h18v16H3zM14 4v16" },
+--- a/src/about.ts
++++ b/src/about.ts
+@@ -2,6 +2,7 @@
+ // and forwards the section links the old About modal used.
+ const pages: Record<string, string> = {
+   about: "docs.html", docs: "docs.html", "ab-start": "docs.html",
++  layers: "docs/layers.html", "ab-layers": "docs/layers.html",
+   "ab-backgrounds": "docs/backgrounds.html",
+   "ab-voice": "docs/camera-voice.html",
+   share: "docs/share.html", costs: "docs/share.html#costs",
+--- a/src/sources.html
++++ b/src/sources.html
+@@ -21,6 +21,7 @@
+ <li><a href="https://github.com/azakhary/humanoit/blob/577032eaa47d7a0e7d3e17f314a07f1b88553ba8/src/hair-studio/locks/portrait-strands.js#L65-L104" target="_blank" rel="noopener">Humanoit</a> informed how individual strands follow the curve of a lock.</li>
+ <li><a href="https://github.com/vibegameengine/mesh-2-hair" target="_blank" rel="noopener">mesh-2-hair</a> inspired how loose hair follows a turn and settles against the shoulders.</li>
+ <li><a href="https://github.com/CharlieDreemur/Anyone3D/releases/tag/sam-showcase-v2" target="_blank" rel="noopener">Anyone3D’s Sam V2</a> was a visual reference for checking a portrait from several angles.</li>
++<li>The assembly viewer in <a href="https://github.com/earthtojake/text-to-cad" target="_blank" rel="noopener">text-to-cad</a> inspired the Parts view in Material breakdown.</li>
+ <li>Baymax from <i>Big Hero 6</i> inspired the white inflatable robot. WebGL draws the figure, bends the arms and lights the chest port as the voice changes.</li>
+ <li>Sila draws inspiration from the light chamber of The Algorithm on Apple TV+. Custom WebGL2 shaders draw the spikes, reflections and wall waves.</li>
+ <li>Alloy takes inspiration from the expressive androids in <i>I, Robot</i>. Its silver faceplate uses the People rig. WebGL draws the blue optics, jointed neck and smooth shoulder shell.</li>
+--- a/src/studio.css
++++ b/src/studio.css
+@@ -400,7 +400,7 @@
+ #bgrow {padding:0}
+ #bghead {position:static;display:flex;align-items:center;gap:8px;padding:0}
+ #bgrow.off>:not(#bghead),#bgrow.off #bghead>:not(#bgswitch) {display:none}
+-#panel #mouthtoggle,#panel #bgswitch,#pane-settings>details>summary {
++#panel #mouthtoggle,#panel #bgswitch,#panel #breakdown,#pane-settings>details>summary {
+   display:flex; flex:1 0 auto; width:100%; min-height:48px; align-items:center; justify-content:flex-start;
+   gap:12px; padding:0 4px; color:var(--ink); font-size:15px; font-weight:400;
+ }
+@@ -548,7 +548,7 @@
+ @media (hover:hover) and (pointer:fine) {
+   :is(#hud,#panel,#livebar) button:where(:not(:disabled,.on,.lit,.playing,.sel,.held,[aria-pressed=true])):hover {background-color:var(--fill-hover)}
+   #hud #dock button:not(:disabled):not([aria-pressed=true]):not(.held):not([data-ptt=live]):not([data-ptt=latched]):hover {background-color:var(--fill)}
+-  #panel :is(#style-toggle,#studio-light,.picker-title button):hover,#pane-settings>details>summary:hover {background-color:var(--fill)}
++  #panel :is(#style-toggle,#breakdown,#studio-light,.picker-title button):hover,#pane-settings>details>summary:hover {background-color:var(--fill)}
+   #panel #personedit:hover {background:color-mix(in srgb,var(--ink) 86%,white)}
+   #panel #tabs [aria-selected=true]:hover {background-color:var(--paper)}
+ }
+@@ -724,6 +724,22 @@
+ #person .pc-inactive :is(.pc-ends,output) {display:none}
+ #person .pc-inactive input,#pickers input:disabled {opacity:.38;cursor:default}
+ #panel .note {margin:6px 0 10px}
++
++#breakdown span {width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin-left:auto}
++#breakdown[aria-expanded=true] span {transform:rotate(225deg)}
++#passes {display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:10px 0}
++#passes.compact {grid-template-columns:repeat(2,minmax(0,1fr))}
++#passes:not(.compact) #parts-view {grid-column:1 / -1}
++#part-names {display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px}
++#part-names span {display:inline-flex;align-items:center;gap:6px}
++#part-names span::before {content:"";width:12px;height:12px;border-radius:4px;background:var(--chip);box-shadow:inset 0 0 0 1px #0002}
++#layer-control {display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
++#layer-mix {min-width:0;flex:1;height:44px;accent-color:var(--accent);margin:0}
++#layer-value {font-variant-numeric:tabular-nums;text-align:right;min-width:5ch}
++#panel #layers button {height:44px;background:var(--fill);font-size:13px}
++#panel #layers button[aria-pressed=true] {background:var(--selection);box-shadow:var(--press)}
++#layers>button {width:100%}
++#passinfo {min-height:2.6em}
+ 
+ /* Keep the selected mood visible while a temporary action plays. */
+ #hud :is(#tray,#acttray) {padding:12px}
+--- a/src/about.html
++++ b/src/about.html
+@@ -44,8 +44,46 @@
+   <p>Choose <strong>Customize your bot → Portraits → Hana</strong> to try <strong>Long fringe</strong>. In <strong>Mouth</strong>, adjust lipstick coverage and gloss separately. Gloss also works on bare lips.</p>
+   <p>In <strong>Customize your bot → Mouth → Smile</strong>, try <strong>Closed</strong>, <strong>Natural</strong> or <strong>Broad</strong>. Watch the cheeks lift and the eyes narrow as the smile forms. Choose <strong>Detail</strong> for a close look, then adjust <strong>Teeth brightness</strong> on an open smile.</p>
+   <p>In <strong>Customize your bot → Mouth → Speaking style</strong>, <strong>Soft</strong> gives the lips and jaw less movement and <strong>Expressive</strong> gives them more. <strong>Natural</strong> sits in between. All three follow the same voice timing in Talk and Record. <strong>Preview speech</strong> plays a silent example.</p>
+-  <p><a href="/?style=people&amp;bg=cyc&amp;backdrop=1&amp;b_tone=3&amp;b_glow=0&amp;b_window=false&amp;mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyc0MAECMjIyMjJG&amp;l=r" target="_blank" rel="noopener">Try Zuri in the studio</a> or choose <strong>Customize your bot → Portraits → Zuri</strong>. Find <strong>Low bun</strong> in Hair and <strong>Umber</strong> in the Studio Cove background options.</p>
++  <p><a href="/?style=people&amp;bg=cyc&amp;backdrop=1&amp;b_tone=3&amp;b_glow=0&amp;b_window=false&amp;mood=none#p=AQo3HwAyODIqLjYyGwE2MjABAQAdMypHQ08AEQAAAAAAAAAfMgIAAEdWADIgJyc0MAECMjIyMjJG&amp;l=r" target="_blank" rel="noopener">Try Zuri in the studio</a> or choose <strong>Customize your bot → Portraits → Zuri</strong>. Find <strong>Low bun</strong> in Hair and <strong>Umber</strong> in the Studio Cove background options. Open <strong>Edit → Look → Material breakdown → Mesh</strong> and drag <strong>Mesh reveal</strong> to compare a smile with its moving wireframe. <a href="/docs/layers.html">Layers</a> walks through every view.</p>
++  <p>Choose <strong>Parts</strong> under <strong>Material breakdown</strong> to see the pieces of any style. Drag <strong>Parts colour</strong> to compare them with the finished avatar.</p>
+   <p>On phones, find <strong>Copy face</strong> and <strong>Edit</strong> under <strong>More</strong>. Choose <strong>Edit → Settings → Stage tools → Move</strong> for the joystick at the lower left. <strong>Hide</strong> tucks away the dock and keeps the joystick available. Choose <strong>Controls</strong> to bring the dock back.</p>
++</section>
++<section id="ab-layers">
++  <h1>Layers</h1>
++  <p>Material breakdown takes the avatar apart one layer at a time while it keeps moving. Use it to see how a face is built or to check a look before you share it. People has all seven views. The other styles have Final and Parts.</p>
++  <figure class="doc-shot"><img src="/docs/img/layers-desktop.webp" alt="Edit open on Look with Material breakdown showing seven layer buttons beside a People portrait drawn as a wireframe" width="1280" height="813"><figcaption>Edit → Look → Material breakdown with Mesh selected</figcaption></figure>
++  <h3>Open the breakdown</h3>
++  <ol>
++    <li>Open <strong>Pick</strong> and choose <strong>People</strong>. Wait for the detailed portrait to load. The button stays off until it does.</li>
++    <li>Open <strong>Edit</strong>. On a phone, tap <strong>More</strong>, then <strong>Edit</strong>.</li>
++    <li>On the <strong>Look</strong> tab, scroll down and choose <strong>Material breakdown</strong>.</li>
++    <li>People starts playing through the layers, one every 2.8 seconds. With reduced motion on, it opens on Mesh and waits for you.</li>
++    <li>Tap a layer to hold it. The note under the buttons says what you’re looking at.</li>
++    <li>Tap the selected layer again to return to Final. Choose <strong>Play breakdown</strong> to restart the sequence and <strong>Pause breakdown</strong> to stop on the current layer.</li>
++    <li>Choose <strong>Material breakdown</strong> again to close it. It also closes when you switch styles, leave the Look tab or close Edit.</li>
++  </ol>
++  <h3>What each layer shows</h3>
++  <div class="doc-grid">
++    <figure><img src="/docs/img/layer-final.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Final</figcaption></figure>
++    <figure><img src="/docs/img/layer-mesh.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Mesh</figcaption></figure>
++    <figure><img src="/docs/img/layer-normals.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Normals</figcaption></figure>
++    <figure><img src="/docs/img/layer-colour.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Colour</figcaption></figure>
++    <figure><img src="/docs/img/layer-shadows.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Shadows</figcaption></figure>
++    <figure><img src="/docs/img/layer-light.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Light</figcaption></figure>
++    <figure><img src="/docs/img/layer-parts.webp" alt="" width="480" height="480" loading="lazy"><figcaption>Parts</figcaption></figure>
++  </div>
++  <ul>
++    <li><strong>Final</strong> is every layer combined on the moving avatar.</li>
++    <li><strong>Mesh</strong> draws the triangles. Drag <strong>Mesh reveal</strong> to wipe between the wireframe and the finished face and watch them move together.</li>
++    <li><strong>Normals</strong> colours the surface by the direction it faces, including skin texture and strand shape.</li>
++    <li><strong>Colour</strong> is pigment before studio lighting and reflections.</li>
++    <li><strong>Shadows</strong> shows the contact shadows around the eyes, hairline and jaw.</li>
++    <li><strong>Light</strong> is the light reflected by skin, eyes and hair.</li>
++    <li><strong>Parts</strong> paints each piece a flat colour and names it. Drag <strong>Parts colour</strong> to blend the colours with the finished avatar.</li>
++  </ul>
++  <h3>Parts on other styles</h3>
++  <p>On any style except People, Material breakdown opens straight on Parts. The labels change with the style. People lists Head, Clothing, Eyes, Mouth, Hair and Accessories. Baymax adds Chest light, Limbs and Trim. Sila lists its light spikes, mirror floor, wall waves, pool and chamber.</p>
++  <figure class="doc-shot phone"><img src="/docs/img/layers-phone.webp" alt="The Edit sheet on a phone with Parts selected on Baymax and six coloured part labels under the layer buttons" width="390" height="780" loading="lazy"><figcaption>Parts on Baymax, on a phone</figcaption></figure>
+ </section>
+ <section id="ab-backgrounds">
+   <h1>Backgrounds</h1>

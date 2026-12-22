@@ -17,7 +17,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 - A People or Alloy blink now stops where the lids meet. It used to slide onto the cheek.
 
+- A Home link in both admin views returns to the main app.
+
+
 - The first dock button now says Pick. A red hand-drawn arrow points to it after the first visit’s intro. Tap Start here to choose an avatar or dismiss the tip with X or Escape.
+
+- The [admin dashboard](https://mybot.wtf/admin#dashboard) shows all eight usage charts for the same seven days. Pick a day to compare activity or open a daily limit in the existing editor without losing drafts. The [admin design guide](.interface-design/system.md) covers the shared patterns for future screens.
+
+- New Agent Rooms start with both voices on. Listeners can mute each agent independently. Links open muted and replays allow a restarted line to finish.
+
+- Admin shows seven days of traffic and usage, previews daily limits, and checks ElevenLabs and Firecrawl balances. Visitors see a shared limit message or the message saved for that service.
 
 - A local admin dashboard for voice, chat, calls and search. Convex Auth restricts account creation to two invited usernames. Setup codes expire after 15 minutes. Firecrawl accepts an optional server key and has a separate daily credit cap.
 
@@ -28,7 +37,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Copy a link beside any saved People look and bookmark that version without loading it.
 
 - The guide has its own pages: /docs.html and six more under /docs/. See [docs pages](prds/docs-pages.md). Each one has a page menu, previous and next links and a Back link to the look you left. They work on phones.
-- A Layers page walks through Material breakdown with nine screenshots.
 - Copy look link and Copy embed code are in Edit → Settings → Share.
 
 - [How Avatar works](docs/how-avatar-works.md) traces a double blink and a spoken reply. The offline figure lets you step through both blinks.
@@ -50,8 +58,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Move is now a tile beside Docs in Stage tools.
 - Visi shows Copy look link below Saved characters. Other styles show it under the picker. Visi previews yield to live activity. Move is in Stage tools and the People button says Customize your bot. Material breakdown is archived.
 - Builds without the launch film show the Pick hint on first visit. The guide uses the Open Graph image and links to the tour on mybot.wtf.
-- Pick has a people icon. New visitors see the editor the first time they pick each style.
+- Visi now shows Copy look link below Saved characters at the bottom of Look.
+- Visi shows the current activity and groups character, expression, colours, speech accents and saved slots in Look. Preview stops for live activity. Loading a character no longer restores a saved speaking state.
+- The People editor button now reads “Customize your bot”. Move sits under Stage tools in Settings. Copy look link is in Look, while Copy embed code stays in Settings.
 - Moved Wrinkle detail from Look to Edit People → Skin and renamed it Expression lines.
+
+- Pick has a people icon. New visitors see the editor the first time they pick each style.
+
+- Move now opens from Edit → Settings. Act and Moods share the same right edge on desktop.
+- For agents now has its own tab in Edit, between Interact and Settings. Memory moved from Settings to For agents, below Open Agent Rooms.
+
+- The mybot.wtf README now gives a short overview of the demo, its stack and open-source credits. It links to the guide and launch film for the walkthrough.
+
+- Getting started introduces Avatar as a demo and links to the private repository. Credits and sources keeps the stack details without the site attribution.
 
 - When a reply has no voice, a short note under the caption says why, for example that the daily ElevenLabs limit was reached.
 - Avatar speaks with ElevenLabs only. When the voice is unavailable or over its limit, the reply shows as a caption instead of the browser voice. Admins can turn the device voice back on under What Avatar says.
@@ -76,8 +95,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 - Removed Inez and Cora from both Portraits lists. Zuri takes Inez’s spot in the first five.
 
+### Removed
+- Retired Material breakdown and its Layers guide. Studio light remains available.
+
+- Removed the floating Powered by Convex badge from the homepage.
+
 ### Fixed
+- Admin dashboard bars and chart points show their recorded values again. The page's security policy was dropping their heights.
+
+- Customize your bot shows each slider name beside its value again. Sliders have a larger touch area, and Style fits beside Customize your bot on narrow screens.
+
 - A saved camera setting no longer hides the homepage video. On iPhone and iPad the player loads one MP4 for local playback. If loading fails, the poster stays visible with a Retry button. Getting started links back to the homepage player.
+
+- Taps on the call invite now reach the button instead of the avatar. The button shows Copied after success. On phones, End call stays visible without swiping.
 
 - People follows the ElevenLabs playback clock in Talk. The mouth no longer repeats the first syllable during a delayed start. Talk and Record keep vowels open across word breaks when the voice is still audible.
 
@@ -102,6 +132,22 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 - Pick shows larger portraits on one white surface. A frame marks the current avatar. All nine names stay visible on phones.
 - The homepage film tries to play with sound. If the browser blocks audio, tap Sound on. If it blocks playback, tap Play to start with sound.
+
+## [Release 9b2b3575] - 2026-12-21
+
+### Changed
+
+- [Moods and Act](prds/moods-and-act.md) open separately on phones and desktop. Moods shows all 19 choices. Act groups one-time gestures and sustained actions. Scowl lasts 1.5 seconds. Angry stays selected until you change or clear it.
+
+## [mybot.wtf launch] - 2026-12-21
+
+### Added
+
+- A 34-second film plays once on the homepage, muted with captions. Wide displays get the widescreen cut and portrait phones get the square cut. Esc, X and Skip close it immediately. Shared looks and calls open directly. Getting started has both versions and a transcript.
+
+### Changed
+
+- The app and guide now use the mybot.wtf name. The editor and guide header share the film’s lime wordmark. Five faces from the film appear on the new Open Graph and X card.
 
 ## [Release 63957149] - 2026-12-20
 

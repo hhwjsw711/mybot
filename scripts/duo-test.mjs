@@ -245,7 +245,7 @@ const parts = {
       }
       q("#panelclose").click(); await wait(250);
       if (sheet) for (const [button, tray] of [["#wheelbtn", "#tray"], ["#actbtn", "#acttray"], ["#lookbtn", "#looktray"]]) {
-        q(button).click(); if (tray === "#tray" && q("#allfaces").hidden) q("#allbtn").click();
+        q(button).click();
         await wait(450); const top = q(tray).getBoundingClientRect().top;
         expect(top >= fold + 19, `${name}: ${tray} is ${Math.round(top - fold)} px from the fold`);
       }

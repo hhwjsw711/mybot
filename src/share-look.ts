@@ -92,7 +92,7 @@ function lookUrl(scene: AvatarScene, bg: BgLayer, embed: boolean, shareVisi: Sha
 
 function embedCode(url: URL): string {
   const frame = document.createElement("iframe");
-  frame.title = "Avatar";
+  frame.title = "mybot.wtf avatar";
   frame.src = url.href;
   frame.loading = "lazy";
   frame.referrerPolicy = "no-referrer";

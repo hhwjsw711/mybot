@@ -9,7 +9,7 @@ export function initPanelAvailability(scene: BroskiScene): void {
     const chat = document.body.classList.contains("chat-on");
     const demo = document.body.classList.contains("demo-on");
     const note = demo ? "Stop the demo to preview expressions." : "Choosing an expression or state turns off Copy face.";
-    for (const b of document.querySelectorAll<HTMLButtonElement>("#feelbtns button, #tray [data-feeling], #actions [data-gesture=angry]")) b.disabled = demo;
+    for (const b of document.querySelectorAll<HTMLButtonElement>("#feelbtns button, #tray [data-feeling], #acttray [data-gesture], #pane-act [data-gesture]")) b.disabled = demo;
     el("moodnote").hidden = !camera && !demo;
     el("moodnote").textContent = note;
     for (const b of document.querySelectorAll<HTMLButtonElement>("#pane-state [data-state]")) b.disabled = demo || chat;

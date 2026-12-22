@@ -15,17 +15,18 @@ const DAY = 24 * 60 * 60 * 1000;
 // on timeout. The ordinary chat counter and existing UTC rows remain compatible.
 export const reserveWeb = internalMutation({
   args: {},
-  returns: v.boolean(),
+  returns: v.union(v.literal(true), v.literal("gemini"), v.literal("firecrawl")),
   handler: async (ctx) => {
     const day = new Date().toISOString().slice(0, 10);
     const row = await ctx.db.query("chatDaily").withIndex("by_day", q => q.eq("day", day)).unique();
     const webMilliUsd = (row?.webMilliUsd ?? 0) + WEB_RESERVE;
     const limits = await limitsFor(ctx);
     const fireCredits = (row?.fireCredits ?? 0) + (env.FIRECRAWL_API_KEY ? 2 : 0);
-    if (webMilliUsd > limits.searchCents * 10 || (env.FIRECRAWL_API_KEY && fireCredits > limits.credits)) return false;
+    if (webMilliUsd > limits.searchCents * 10) return "gemini" as const;
+    if (env.FIRECRAWL_API_KEY && fireCredits > limits.credits) return "firecrawl" as const;
     if (row) await ctx.db.patch("chatDaily", row._id, { webMilliUsd, fireCredits });
     else await ctx.db.insert("chatDaily", { day, calls: 0, webMilliUsd, fireCredits });
-    return true;
+    return true as const;
   },
 });
 

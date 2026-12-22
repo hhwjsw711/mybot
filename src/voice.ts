@@ -1,3 +1,4 @@
+import { serviceError } from "./serviceStatus";
 import { estimateCues, timedCues, lipsAt, lipTrack, type Cue, type VoiceSampler } from "./speech-shapes";
 // 1.19.1 Avatar's ElevenLabs voice, rebuilt for phones. The page posts the reply text to this site's own /api/tts (the key lives in
 // a Convex env var, never in the browser). Playback uses one reusable <audio> element that is unlocked inside a tap, so iOS Safari
@@ -136,13 +137,13 @@ export class Voice {
         if (this.why) { this.why = ""; this.changed(); }
         return audio;
       }
-      let err = ""; let retry = 0;
-      try { const j = (await res.json()) as { error?: string; retryAfter?: number }; err = j.error ?? ""; retry = j.retryAfter ?? 0; } catch { /* not json */ }
+      const { error, retry, message } = await serviceError(res);
       if (signal?.aborted) return null;
       if (res.status === 429) {
-        if (err === "rate") this.cool(Math.min(60, Math.max(5, retry)) * 1000, "Voice is cooling down for a moment.");
-        else this.cool(30 * 60 * 1000, "ElevenLabs limit reached for today.");
-      } else if (res.status === 403 || res.status === 415 || res.status === 503) this.cool(5 * 60 * 1000, "ElevenLabs voice isn't available right now.");
+        const brief = error === "rate" || error === "quota";
+        this.cool(brief ? Math.min(60, Math.max(5, retry)) * 1000 : 30 * 60 * 1000,
+          message || (brief ? "Voice is busy. Try again shortly." : "Voice has reached its limit for today."));
+      } else if ([403, 415, 503].includes(res.status)) this.cool(5 * 60 * 1000, message || "Voice isn't available right now.");
       // 1.25.11: a one-off upstream error (502) or a timeout only affects this reply; the next reply tries ElevenLabs again.
       return null;
     } catch {

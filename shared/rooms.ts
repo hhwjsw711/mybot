@@ -19,7 +19,7 @@ export type Stage = {
   replayId?: string; id: string; topic: string; name: string; face: Face;
   mode: "house" | "external" | "demo";
   expires: number; serverNow: number; nextAt: number; turn: number; speaker: "mina" | "guest";
-  paused: boolean; audience: number; host: boolean;
+  paused: boolean; pauseNotice?: string; audience: number; host: boolean;
   lines: (Reply & { by: "mina" | "guest" | "human"; audience: boolean })[];
   questions: string[];
 };

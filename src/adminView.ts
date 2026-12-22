@@ -1,7 +1,9 @@
-import { controls, keys, validate, type Control, type Limits, type Dashboard } from "../shared/limits";
+import { meter, setupChart, selectLimit, renderStats, renderBalances } from "./adminStats";
+import { setupDashboard } from "./adminDashboard";
+import { serviceLabels, messageLength, messageKeys, validateMessages, type Balances, type Messages, controls, keys, validate, type Control, type Limits, type Dashboard } from "../shared/limits";
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-export const focusStyles = () => document.querySelectorAll("a,button,input,select").forEach(e => e.classList.add("t-focus-ring"));
+export const focusStyles = () => document.querySelectorAll("a,button,input,select,textarea").forEach(e => e.classList.add("t-focus-ring"));
 const groups = [
   ["voice", "What visitors say", ["inputRate", "inputClient", "inputSite"]],
   ["speech", "What Avatar says", ["outputRate", "outputClient", "outputSite", "deviceVoice"]],
@@ -12,31 +14,15 @@ const groups = [
 const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 const field = (k: Control) => element<HTMLInputElement>(k);
 
-function meter(label: string, value: number, max: number) {
-  const reading = document.createElement("div");
-  reading.className = "reading";
-  const count = document.createElement("b");
-  count.textContent = max ? number(value) + " of " + number(max) : "Off";
-  reading.append(label, count);
-  const track = document.createElement("div");
-  track.className = "track";
-  track.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 32; i++) {
-    const bar = document.createElement("i");
-    bar.style.setProperty("--used", Math.min(100, Math.max(0, ((max ? value / max : 0) * 32 - i) * 100)) + "%");
-    track.append(bar);
-  }
-  return [reading, track];
-}
-
-function usage(data: Dashboard) {
-  const { usage: u, limits: l, providers: p } = data;
+function usage(data: Dashboard, limits: Limits) {
+  const u = data.history.at(-1)!, l = limits, p = data.providers;
+  renderStats(data, l);
   element("date").textContent = data.day + " · Site totals reset at 00:00 UTC";
   element("identity").textContent = data.username;
   element("updated").textContent = data.updated
     ? "Last saved by " + data.updated.by + " on " + new Date(data.updated.at).toLocaleString() : "Using deployment defaults.";
   element("voiceInfo").textContent = (p.input ? "ElevenLabs Scribe" : "Transcription unavailable") + " · " + number(u.recordings) + " recordings";
-  element("voiceUsage").replaceChildren(...meter("Minutes", Math.round(u.seconds / 6) / 10, l.inputSite));
+  element("voiceUsage").replaceChildren(...meter("Minutes", u.seconds / 60, l.inputSite));
   element("speechInfo").textContent = (p.output ? "ElevenLabs" : "Hosted speech unavailable") + " · " + number(u.replies) + " replies";
   element("speechUsage").replaceChildren(...meter("Characters", u.characters, l.outputSite));
   element("chatInfo").textContent = p.chat ? "Talk, Type and Agent Rooms share this limit." : "Chat is disabled on this deployment.";
@@ -47,8 +33,11 @@ function usage(data: Dashboard) {
   element("callsInfo").textContent = "Applies to new call links. Existing calls keep their expiry.";
 }
 
-export function dashboard(load: () => Promise<Dashboard>, save: (limits: Limits, revision: number) => Promise<void>) {
+export function dashboard(load: () => Promise<Dashboard>, save: (limits: Limits, revision: number, messages: Messages) => Promise<void>,
+  balances: () => Promise<Balances>) {
   const form = element<HTMLFormElement>("editor");
+  const analytics = setupDashboard();
+  const views = element("adminViews");
   const notice = element("notice");
   const submit = form.querySelector<HTMLButtonElement>(".primary")!;
   const discard = element<HTMLButtonElement>("discard");
@@ -56,6 +45,42 @@ export function dashboard(load: () => Promise<Dashboard>, save: (limits: Limits,
   let current: Dashboard | undefined;
   let busy = false;
   let dirty = false;
+  let showingCharts = false;
+  const report = (message: string) => {
+    notice.textContent = message;
+    element("dashboardStatus").textContent = message === "All changes saved" ? "" : message;
+  };
+  // Both views share the authenticated session, draft and provider check.
+  function route() {
+    if (!current) return;
+    showingCharts = location.hash === "#dashboard";
+    element("analytics").hidden = !showingCharts;
+    element("settingsView").hidden = showingCharts;
+    element("workspace").classList.toggle("charts", showingCharts);
+    element("viewTitle").textContent = showingCharts ? "Dashboard" : "Usage and limits";
+    for (const link of views.querySelectorAll("a")) {
+      if (link.hash === (showingCharts ? "#dashboard" : "#settings")) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (showingCharts) {
+      element("warnings").append(element("alerts"));
+      element("accounts").append(element("providers"));
+      const draft = read();
+      analytics.render(current, validate(draft) ? current.limits : draft);
+    } else {
+      element("overview").append(element("alerts"));
+      form.before(element("providers"));
+    }
+    const target = element(location.hash.slice(1));
+    if (!showingCharts && target && element("settingsView").contains(target)) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: target instanceof HTMLInputElement ? "center" : "start" });
+    } else {
+      window.scrollTo(0, 0);
+      element("viewTitle").focus({ preventScroll: true });
+    }
+  }
+  window.addEventListener("hashchange", route);
   const read = () => Object.fromEntries(keys.map(k => [k, field(k).value === "" ? NaN : Number(field(k).value)])) as Limits;
   element("groups").innerHTML = groups.map(([id, title, fields]) =>
     '<section class="group" id="' + id + '"><div><h2>' + title + '</h2><p id="' + id + 'Info"></p><div id="' + id + 'Usage"></div></div><div class="fields">' +
@@ -65,60 +90,114 @@ export function dashboard(load: () => Promise<Dashboard>, save: (limits: Limits,
       if (max === 1) return '<label>' + label + '<select id="' + k + '"><option value="0">Off</option><option value="1">On</option></select></label>';
       return '<label>' + label + '<input required type="number" inputmode="numeric" id="' + k + '" min="' + min + '" max="' + max + '" step="' + (k === "credits" ? 2 : 1) + '"></label>';
     }).join("") + "</div></section>").join("");
+  const messageField = (key: keyof Messages) => element<HTMLTextAreaElement>("message-" + key);
+  element("copyFields").innerHTML = messageKeys.map(key => '<label>' +
+    (key === "all" ? "Shared message" : serviceLabels[key] + " override") +
+    '<textarea id="message-' + key + '" rows="' + (key === "all" ? 4 : 2) + '" maxlength="' + messageLength + '"></textarea></label>').join("");
+  const messages = () => Object.fromEntries(messageKeys.map(key => [key, messageField(key).value])) as Messages;
+  const creditButton = element<HTMLButtonElement>("checkCredits");
+  let session = 0;
+  creditButton.onclick = async () => {
+    const start = session;
+    creditButton.disabled = true;
+    element("checked").textContent = "Checking balances…";
+    try {
+      const result = await balances();
+      if (!current || start !== session) return;
+      renderBalances(result, current.providers);
+      element("checked").textContent = "Checked at " + new Date().toLocaleTimeString();
+      focusStyles();
+    } catch {
+      if (start === session) element("checked").textContent = "Could not check balances. Try again later.";
+    } finally { if (start === session) creditButton.disabled = false; }
+  };
+  setupChart(check);
   focusStyles();
   function check() {
     if (!current) return;
-    const next = read();
+    const next = read(), text = messages();
     const changed = keys.filter(k => next[k] !== current!.limits[k]);
-    dirty = changed.length > 0;
+    const edits = messageKeys.filter(k => text[k] !== current!.messages[k]);
+    const count = changed.length + edits.length;
+    dirty = count > 0;
+    const error = validate(next) ?? validateMessages(text);
+    const limits = validate(next) ? current.limits : next;
+    usage(current, limits);
+    if (showingCharts) analytics.render(current, limits);
+    for (const k of messageKeys) messageField(k).classList.toggle("dirty", edits.includes(k));
     for (const k of keys) field(k).classList.toggle("dirty", changed.includes(k));
     discard.disabled = !dirty || busy;
-    submit.disabled = !dirty || busy || !!validate(next);
+    submit.disabled = !dirty || busy || !!error;
     refresh.disabled = busy;
-    notice.textContent = validate(next) ?? (dirty ? changed.length + " unsaved " + (changed.length === 1 ? "change" : "changes") : "All changes saved");
+    report(error ?? (dirty ? count + " unsaved " + (count === 1 ? "change" : "changes") : "All changes saved"));
   }
   function fill(data: Dashboard) {
+    const opening = !current;
     current = data;
-    usage(data);
     for (const k of keys) field(k).value = String(data.limits[k]);
+    for (const k of messageKeys) messageField(k).value = data.messages[k];
     check();
+    if (opening) {
+      views.hidden = false;
+      requestAnimationFrame(route);
+      creditButton.click();
+    }
   }
-  form.oninput = check;
+  form.oninput = event => {
+    if (event.target instanceof HTMLInputElement) selectLimit(event.target.id);
+    check();
+  };
   discard.onclick = () => { if (current) fill(current); };
-  refresh.onclick = async () => {
-    refresh.disabled = true;
+  let refreshing = false;
+  async function reload() {
+    if (refreshing || busy || !current) return;
+    const before = current;
+    refreshing = refresh.disabled = true;
     try {
       const data = await load();
+      if (busy || current !== before) return;
       if (!dirty) fill(data);
-      else if (current?.revision === data.revision) usage(data);
-      else notice.textContent = "Settings changed elsewhere. Discard edits and refresh to reload.";
-    } catch { notice.textContent = "Could not refresh. Your edits are still here."; }
-    finally { refresh.disabled = false; }
-  };
+      else if (current.revision === data.revision) { current = data; check(); }
+      else report("Settings changed elsewhere. Discard edits and refresh to reload.");
+    } catch { if (current === before) report("Could not refresh. Your edits are still here."); }
+    finally { refreshing = false; refresh.disabled = busy; }
+  }
+  refresh.onclick = reload;
+  window.setInterval(() => { if (!document.hidden) void reload(); }, 60000);
   form.onsubmit = async e => {
     e.preventDefault();
-    if (!current || busy || !dirty || validate(read())) return;
+    if (!current || busy || !dirty || validate(read()) || validateMessages(messages())) return;
+    const start = session;
     busy = true;
     check();
     for (const k of keys) field(k).disabled = true;
-    notice.textContent = "Saving…";
+    for (const k of messageKeys) messageField(k).disabled = true;
+    report("Saving…");
     let message = "";
     try {
-      await save(read(), current.revision);
+      await save(read(), current.revision, messages());
       message = "Saved. Refresh to load the latest settings.";
-      fill(await load());
+      const updated = await load();
+      if (start === session) fill(updated);
       message = "Changes saved";
     } catch {
       message ||= "Could not save. Refresh to check for changes.";
     } finally {
       busy = false;
       for (const k of keys) field(k).disabled = false;
+      for (const k of messageKeys) messageField(k).disabled = false;
       check();
-      notice.textContent = message;
+      report(message);
     }
   };
   window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
   return { fill, clear() {
+    session++;
+    views.hidden = true;
+    showingCharts = false;
+    analytics.clear();
+    creditButton.disabled = false;
+    for (const id of ["stats", "chart", "todayMeter", "scale", "alerts", "balances", "checked", "date", "notice"]) element(id).replaceChildren();
     current = undefined;
     dirty = false;
     form.reset();

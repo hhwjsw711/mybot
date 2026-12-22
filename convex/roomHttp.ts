@@ -3,7 +3,8 @@ import { httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { digest, readCookie } from "./guest";
 import { components } from "./_generated/api";
-import { GATEWAY } from "./search";
+import { limitMessage, personalLimit } from "./limits";
+import { GATEWAY, providerIssue, type SearchLimit } from "./search";
 import { faces } from "../shared/memory";
 import { cues, type Reply, lengths, defaultMinutes, viewerQuestion, type Stage } from "../shared/rooms";
 
@@ -36,11 +37,13 @@ export function parseReply(raw: string): Reply {
   return { text: "" };
 }
 
-async function generate(ctx: ActionCtx, r: Stage, client: string): Promise<Reply> {
+async function generate(ctx: ActionCtx, r: Stage, client: string): Promise<Reply & { message?: string }> {
   if (r.mode === "demo") return { text: demo(r) };
   if (process.env.CHAT_DISABLED === "1") return { text: "" };
   const slot = await ctx.runMutation(internal.chat.reserve, { client, now: Date.now() });
-  if (!slot.ok) return { text: "" };
+  if (!slot.ok) return { text: "", message: slot.reason === "daily"
+    ? await limitMessage(ctx, "gemini") : personalLimit(slot.reason, slot.retryAfter) };
+  let issue: SearchLimit["kind"] | undefined;
   const controller = new AbortController();
   const signal = controller.signal;
   const timeout = setTimeout(() => controller.abort(), 9500);
@@ -69,7 +72,7 @@ async function generate(ctx: ActionCtx, r: Stage, client: string): Promise<Reply
       const res = await fetch(GATEWAY, { method: "POST", signal, headers: {
         authorization: "Bearer " + token, "content-type": "application/json",
       }, body: JSON.stringify({ model, messages, max_tokens: 120, temperature: 0.7 }) });
-      if (!res.ok) continue;
+      if (!res.ok) { issue = await providerIssue(res) ?? issue; continue; }
       const body = await res.json() as { choices?: { message?: { content?: unknown } }[] };
       const text = body.choices?.[0]?.message?.content;
       if (typeof text === "string") {
@@ -79,7 +82,8 @@ async function generate(ctx: ActionCtx, r: Stage, client: string): Promise<Reply
     }
   } catch { /* A failed turn pauses the room. Never substitute another speaker. */ }
   finally { clearTimeout(timeout); }
-  return { text: "" };
+  await ctx.runMutation(internal.chat.refund, { hitId: slot.hitId, day: slot.day });
+  return issue ? { text: "", message: await limitMessage(ctx, "gemini", issue) } : { text: "" };
 }
 
 export function stageEndpoint(origins: string[]) {
@@ -125,8 +129,9 @@ export function stageEndpoint(origins: string[]) {
       const r = await ctx.runMutation(internal.rooms.claim, { id, key, turn });
       if (!r) return answer(false, 409);
       const client = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
-      const reply = await generate(ctx, r, client).catch(() => ({ text: "" }));
-      const accepted = await ctx.runMutation(internal.rooms.finish, { id, key, turn, ...reply });
+      const { message, ...reply } = await generate(ctx, r, client).catch(() => ({ text: "", message: undefined }));
+      const accepted = await ctx.runMutation(internal.rooms.finish, { id, key, turn, ...reply, pauseNotice: message });
+      if (message) return answer({ message }, 429);
       return answer(accepted, !reply.text ? 503 : accepted ? 200 : 409);
     }
     if (op === "ask" || op === "jump" || op === "pause" || op === "resume" || op === "end" || op === "dismiss") {

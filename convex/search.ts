@@ -68,12 +68,36 @@ export function formatAnswer(raw: string, citations: unknown[], model: string): 
   return { reply: cleaned, sources, model };
 }
 
+// Keep only the category. Some providers report exhausted credits as 401.
+export async function providerIssue(response: Response) {
+  if (response.status === 402) return "quota" as const;
+  if (![400, 401, 403, 429].includes(response.status)) return;
+  const body = (await response.text().catch(() => "")).slice(0, 4096);
+  if (/quota[_ -]?exceeded|insufficient[_ -]?(credits|quota|balance)|out of credits|credit limit|payment required/i.test(body)) return "quota" as const;
+  if (response.status === 429) return "rate" as const;
+  if (response.status !== 400) return "access" as const;
+}
+
+export class SearchLimit extends Error {
+  readonly service: "firecrawl" | "gemini";
+  readonly kind: "quota" | "rate" | "access";
+  constructor(service: SearchLimit["service"], kind: SearchLimit["kind"]) {
+    super(service);
+    this.service = service;
+    this.kind = kind;
+  }
+}
+
 export async function lookup(query: string, signal: AbortSignal, apiKey?: string): Promise<Hit[]> {
   const response = await fetch("https://api.firecrawl.dev/v2/search", {
     method: "POST", headers: { "Content-Type": "application/json", ...(apiKey ? { Authorization: "Bearer " + apiKey } : {}) }, redirect: "error", signal,
     body: JSON.stringify({ query, limit: 5, sources: ["web"], timeout: 3500 }),
   });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    const kind = await providerIssue(response);
+    if (kind) throw new SearchLimit("firecrawl", kind);
+    throw Error("Search unavailable");
+  }
   const result = await response.json() as { data?: { web?: unknown } };
   return searchHits(result.data?.web);
 }
@@ -96,7 +120,11 @@ export async function answerWeb(token: string, query: string, hits: Hit[], signa
     method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, signal,
     body: JSON.stringify({ model, messages, max_tokens: 140, temperature: 0.1, provider: { max_price } }),
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    const kind = await providerIssue(response);
+    if (kind) throw new SearchLimit("gemini", kind);
+    throw Error("Answer unavailable");
+  }
   const data = await response.json() as { choices?: { message?: { content?: unknown } }[] };
   const content = data.choices?.[0]?.message?.content;
   return typeof content === "string" ? formatAnswer(content, hits, model) : null;

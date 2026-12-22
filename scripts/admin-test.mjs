@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { build } from "esbuild";
-import { defaults, validate } from "../shared/limits.ts";
+import { defaults, defaultMessages, validate } from "../shared/limits.ts";
 import { lookup } from "../convex/search.ts";
 
 async function load(name) {
@@ -61,7 +62,7 @@ try {
   process.env.FIRECRAWL_API_KEY = crypto.randomUUID();
   assert.equal(await reserveWeb._handler({db},{}),true);
   assert.equal(chat.fireCredits,2);
-  assert.equal(await reserveWeb._handler({db},{}),false);
+  assert.equal(await reserveWeb._handler({db},{}),"firecrawl");
   globalThis.fetch = async (url, options) => {
     assert.equal(url,"https://api.firecrawl.dev/v2/search");
     assert.equal(options.headers.Authorization,"Bearer " + process.env.FIRECRAWL_API_KEY);
@@ -94,3 +95,40 @@ assert.equal(result.limits.inputRate,42);
 assert.equal(result.revision,2);
 assert.ok(!JSON.stringify(result).includes(process.env.FIRECRAWL_API_KEY));
 console.log("Simulated admin save, conflict, invalid update and secret redaction checks passed.");
+
+const { publicMessage } = await load("limits");
+assert.deepEqual(result.messages, defaultMessages);
+assert.equal(result.history.length,7);
+assert.deepEqual(result.usage, result.history.at(-1));
+assert.equal(result.history.at(-1).day, result.day);
+assert.equal(new Date(result.day) - new Date(result.history[0].day), 6 * 86400000);
+const copy = { ...defaultMessages, all: "Check back later.", elevenlabs: "Voice is resting." };
+for (const messages of [{ ...copy, all: "   " }, { ...copy, firecrawl: "a".repeat(241) }])
+  await assert.rejects(signed.save._handler(writer, { revision: 2, limits: defaults, messages }));
+await signed.save._handler(writer, { revision: 2, limits: defaults, messages: copy });
+assert.equal(await publicMessage._handler(writer, { service: "elevenlabs" }), copy.elevenlabs);
+assert.equal(await publicMessage._handler(writer, { service: "gemini" }), copy.all);
+const { balances, authorizeBalances } = await load("admin");
+await assert.rejects(authorizeBalances._handler(visitor, {}));
+await assert.rejects(balances._handler({runQuery: async () => { throw Error("denied"); }}, {}));
+process.env.ELEVENLABS_API_KEY = crypto.randomUUID();
+try {
+  const ctx = {runQuery: async () => null};
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.redirect, "error");
+    if (url === "https://api.elevenlabs.io/v1/user/subscription") {
+      assert.equal(options.headers["xi-api-key"], process.env.ELEVENLABS_API_KEY);
+      return Response.json({ character_count: 20, character_limit: 80, private: true });
+    }
+    assert.equal(url, "https://api.firecrawl.dev/v2/team/credit-usage");
+    assert.equal(options.headers.Authorization, "Bearer " + process.env.FIRECRAWL_API_KEY);
+    return Response.json({ data: { remainingCredits: 110, planCredits: 100, private: true } });
+  };
+  assert.deepEqual(await balances._handler(ctx, {}), { elevenlabs: { remaining: 60, total: 80 }, firecrawl: { remaining: 110, total: 100 } });
+  globalThis.fetch = async () => new Response("", {status: 403});
+  assert.deepEqual(await balances._handler(ctx, {}), { elevenlabs: null, firecrawl: null });
+} finally { globalThis.fetch = previous; }
+console.log("Seven UTC days, shared copy, overrides, admin-only balances and failure handling passed.");
+// The /admin CSP drops inline style attributes. Set dynamic styles through the DOM.
+for (const file of ["admin.html", "src/adminDashboard.ts", "src/adminStats.ts", "src/adminView.ts", "src/admin.ts"])
+  assert.doesNotMatch(readFileSync(file, "utf8"), /\sstyle=/, file + " has a style attribute the admin CSP blocks");

@@ -35,6 +35,34 @@ export type Dashboard = {
   revision: number;
   limits: Limits;
   updated: { by: string; at: number } | null;
-  usage: { seconds: number; recordings: number; characters: number; replies: number; chats: number; milliUsd: number; credits: number };
+  messages: Messages;
+  history: Day[];
+  usage: Day;
   providers: { firecrawl: boolean; voice: boolean; chat: boolean; input: boolean; output: boolean };
+};
+
+export const serviceLabels = { elevenlabs: "ElevenLabs", firecrawl: "Firecrawl", gemini: "Gemini and AI Gateway", supermemory: "Supermemory" };
+export type Service = keyof typeof serviceLabels;
+export const services = Object.keys(serviceLabels) as Service[];
+export const defaultMessages = {
+  all: "Everything’s fine on your end. We’ve hit an API limit and the admin needs to raise it. Ping @waynesutton on X or come back later.",
+  elevenlabs: "", firecrawl: "", gemini: "", supermemory: "",
+};
+export type Messages = typeof defaultMessages;
+export const messageKeys = ["all", ...services] as const;
+export const messageLength = 240;
+export function validateMessages(messages: Messages) {
+  if (!messages.all.trim()) return "Enter a shared message.";
+  if (messageKeys.some(key => messages[key].length > messageLength))
+    return "Keep each message within " + messageLength + " characters.";
+}
+
+export type Balance = { remaining: number; total: number } | null;
+export type Balances = Record<"elevenlabs" | "firecrawl", Balance>;
+export type Issue = "quota" | "rate" | "access";
+export type Day = {
+  day: string; views: number | null;
+  seconds: number; recordings: number; characters: number; replies: number;
+  chats: number; milliUsd: number; credits: number;
+  incidents: Partial<Record<Service, { kind: Issue; at: number; count: number }>>;
 };

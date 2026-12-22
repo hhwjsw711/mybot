@@ -11,7 +11,7 @@ const DEBOUNCE_MS = 160, MAXWAIT_MS = 380, MIN_REFIRE_MS = 450;
 const IDLE_MS = 1500, IDLE_KEEP_MS = 450, TAIL_MS = 1500, CLIP_MAX_MS = 15000;
 const MAX_ENTRIES = 3000;
 const SITE = location.origin;
-const SHARE_LINE = "I animated a line of text with Avatar. Try it here.";
+const SHARE_LINE = "I made my avatar react to a line of text on mybot.wtf.";
 
 export interface Entry { t: number; text: string; mood: string; expression: Expression | null; fire: boolean }
 interface Clip { blob: Blob; url: string; name: string; type: string }

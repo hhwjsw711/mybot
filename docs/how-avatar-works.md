@@ -4,7 +4,7 @@ Follow one gesture from a button to a frame, then see which parts of a conversat
 
 ## Run the editor
 
-With Node.js 22 and npm, follow [Run locally](../README.md#run-locally). Open Gloss and choose **Emote → Gestures → Double blink** on desktop. Leave Copy face off so you can see the gesture on its own. You can try this without a microphone, camera or backend.
+With Node.js 22 and npm, follow [Run locally](../README.md#run-locally). Open Gloss and choose **Act → Double blink**. Leave Copy face off so you can see the gesture on its own. You can try this without a microphone, camera or backend.
 
 ![Two shutters halfway closed at 40 ms. The blue curve peaks at 80 and 368 ms.](blink.svg)
 

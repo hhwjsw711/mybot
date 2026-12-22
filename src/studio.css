@@ -189,25 +189,18 @@ body.fit-page:not(.typing) {
 #hud .pophead button {margin-left:auto;width:44px;height:44px;margin-block:-6px;color:var(--mut)}
 #hud .pophead button:hover {background:var(--fill);color:var(--ink)}
 
-#actions,#wheelstrip,#actrow,.action-grid,#styles,#feelbtns,#staterow,#morestates,#bgpick {
+#wheelstrip,.action-grid,#styles,#feelbtns,#staterow,#morestates,#bgpick {
   all:unset; box-sizing:border-box; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px;
 }
-#actions,.action-grid {margin-top:14px}
+.action-grid {margin-top:14px}
 .action-grid.party-actions {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .party-actions strong {grid-column:1/-1;font-size:13px}
 #hud .party-actions button,#panel .party-actions button {padding-inline:2px}
-#actions {display:flex; gap:14px}
-#actions .act {flex:1}
-#actions .ico,#actions .lbl,#actions kbd,.wi>span {all:unset;display:flex}
-#actions kbd {font:inherit;opacity:.65}
-#actions .ico svg,#wheelstrip svg,#actrow svg,#feelbtns button>svg {width:30px;height:30px}
-#actions .ico,#actions .ico svg {color:var(--ink)}
-#wheelstrip,#actrow {margin-top:8px}
-#hud :is(#wheelstrip,#actrow,#actions) button,#panel #styles button {
+.wi>span {all:unset;display:flex}
+#feelbtns button>svg {width:30px;height:30px}
+#panel #styles button {
   flex-direction:column; gap:4px; min-height:58px; font-size:13px; line-height:1.1; background:var(--fill);
 }
-
-#hud #actions button {flex-direction:row}
 #hud .action-grid button,#panel :where(.action-grid,#morestates,#staterow,.utility,.row,details) button,#livebar button {
   min-height:44px; background:var(--fill); padding:0 10px; font-size:13px;
 }
@@ -280,18 +273,23 @@ body.fit-page:not(.typing) {
   display:flex; align-items:center; gap:10px; margin:0 auto 0 0;
   font:700 22px/1.2 "Figtree",system-ui,sans-serif; color:var(--ink); letter-spacing:-.035em; text-transform:none;
 }
-.avatar-mark {
-  width:1.06em; height:1.14em; border-radius:50%;
-  background:radial-gradient(ellipse .095em .123em at 32% 48%,white 94%,transparent),
-    radial-gradient(ellipse .095em .123em at 68% 48%,white 94%,transparent),var(--ink);
+.brand-stamp {
+  display:inline-block; padding:.08em .29em .12em; border-radius:.22em; transform:rotate(-3deg);
+  color:#08090d; background:#e1ff36; font-weight:900; letter-spacing:-.035em; white-space:nowrap;
 }
 #panel .panel-head button {width:44px;height:44px;color:var(--copy)}
 #panel button {touch-action:manipulation}
-#tabs {display:flex; flex:none; background:var(--fill); padding:4px; border-radius:14px}
+#tabs {display:flex; flex:none; container-type:inline-size; background:var(--fill); padding:4px; border-radius:14px}
 #panel #tabs button {flex:1 0 auto;padding:0 3px;font-size:13px; min-height:36px; border-radius:10px; color:var(--copy)}
-@media (max-width:360px), (max-width:899px) and (max-height:500px) {
+@container (max-width:320px) {
   #panel #tabs button {font-size:12px;padding:0 2px}
 }
+#panel #open-agents {
+  display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;
+  background:var(--ink);color:var(--paper);font-size:15px;font-weight:600;text-decoration:none;
+}
+#panel #open-agents:hover {background:#2b2d34}
+#panel #open-agents:focus-visible {outline:2px solid var(--ink);outline-offset:2px}
 #panel #tabs button::before {content:"";position:absolute;inset:-4px 0}
 #panel #tabs [aria-selected=true] {background:var(--paper);color:var(--ink);box-shadow:var(--seg-thumb);transform:none;font-weight:700}
 .panel-scroll {
@@ -381,6 +379,8 @@ body.fit-page:not(.typing) {
 #pickers input::-moz-color-swatch {border:0; border-radius:50%}
 #panel .slide {color:inherit; margin:0; min-height:44px; font-weight:400}
 #panel input {accent-color:var(--accent)}
+/* Give the whole row height to the touch target without thickening the track. */
+#panel input[type=range] {height:44px;margin-block:0}
 #panel .slide input {max-width:68%; appearance:auto; background:none}
 #panel .row button {flex:1;font-size:13px}
 #panel .check,#panel .note,#panel details,#panel .voicestat,#panel .seedstat,#panel a {color:var(--copy);font-size:13px}
@@ -393,7 +393,7 @@ body.fit-page:not(.typing) {
   content:"";width:10px;height:12px;margin-left:auto;background:currentColor;
   clip-path:polygon(0 0,100% 50%,0 100%,0 0,14% 20%,14% 80%,76% 50%,14% 20%);
 }
-#panel .party-actions {margin-top:20px}
+#panel .party-actions {margin-top:20px;grid-template-columns:repeat(2,minmax(0,1fr))}
 #panel .party-actions strong {font-size:17px;letter-spacing:-.02em;margin-bottom:6px}
 #panel .party-actions button {justify-content:center;text-align:center;padding-inline:2px}
 #captionnow {margin:0;padding:16px;border-radius:10px;background:var(--fill);font-size:17px;font-weight:700}
@@ -435,7 +435,10 @@ body.fit-page:not(.typing) {
 .person-edit #pane-look {display:none}
 #person {position:static;display:flex; padding:18px 0 0; width:100%; max-height:none; height:auto; overflow:visible;
   transform:none;opacity:1; background:none; box-shadow:none; border:0; backdrop-filter:none; color:var(--ink); --pc-dim:var(--mut)}
-#person :is(.pc-head,.pc-lab,.pc-label,.pc-title,.pc-v,.pc-ends,.pc-slots,.pc-row,.pc-caption,.pc-sec,.pc-slot,.pc-val,.pc-tabs,.pc-focus),
+#person .pc-lab {color:var(--ink);column-gap:8px}
+#person .pc-ends {color:var(--copy);font-size:13px;margin:0}
+#person .pc-slider {gap:0}
+
 #visi-options {margin:16px 0}
 #visi-options .picker-title {min-height:44px}
 #visi-activity {margin-left:auto;background:var(--fill);padding:5px 10px;border-radius:12px;text-transform:capitalize;color:var(--copy)}
@@ -504,6 +507,9 @@ body.sila #livebar[data-kind=warn] #livetext {color:#ffd9bf}
 .clean #livesources,#livebar:not([data-kind=bot]) #livesources {display:none}
 /* Says why a reply has no sound, so a silent caption never looks like a bug. */
 #livenote {order:2;max-width:100%;margin:0;padding:6px 12px;border-radius:15px;font-size:13px;line-height:1.35}
+#livebar[data-kind=info] #livetext,#livenote {
+  max-height:32dvh;overflow:auto;overflow-wrap:anywhere;pointer-events:auto;mask-image:none;font-size:14px;
+}
 .clean #livenote,#livebar:not([data-kind=bot]) #livenote {display:none}
 .kb-open #livebar:has(#livesources:not([hidden])) #liveyou {display:none}
 @media (max-height:430px) {
@@ -601,22 +607,10 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   body {--lower:calc(100px + var(--safe-b))}
   .panel-open {--shift:0px}
   #hud :is(#acttray,#tray) {width:auto;left:calc(10px + var(--safe-l));right:calc(10px + var(--safe-r));transform:none;padding:16px 14px}
-  #actions {gap:5px}
-  #hud #actions button {flex-direction:column; min-width:0;min-height:52px}
-  #actions kbd,.pophead span {display:none}
+  .pophead span {display:none}
   /* Keep the stage and dock together when Safari changes toolbar height. */
   #stage,#hud {height:100dvh}
   #hud .pop:not(button),.panel-scroll {overscroll-behavior:contain}
-  #quickacts {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #hud #quickacts button {padding:0 2px}
-  #hud #acttray:has(.baymax-actions:not([hidden])) {
-    max-height:calc(100dvh - var(--lower) - max(158px + var(--safe-t),34dvh));
-    padding:10px;
-  }
-  #hud .baymax-actions:not([hidden]) + #quickacts {
-    grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px
-  }
-  #hud .baymax-actions:not([hidden]) + #quickacts button {font-size:clamp(11px,3vw,13px);line-height:1.1}
   #bgpick {grid-template-columns:repeat(3,minmax(0,1fr))}
   #bgopts {right:12px;top:58px}
   #campreview {width:136px;height:102px;left:calc(14px + var(--safe-l))}
@@ -632,7 +626,12 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   #panel #style-toggle {min-height:44px;gap:8px;padding-left:0}
   #look-library {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;margin-top:8px}
   #style-list,#portrait-library,#style-toggle {grid-column:1/-1}
+  #look-library:has(#personedit:not([hidden])) {container:people-picker / inline-size}
   #look-library:has(#personedit:not([hidden])) #style-toggle {grid-column:1}
+  @container people-picker (max-width:304px) {
+    #panel #style-toggle {font-size:13px;gap:4px}
+    #panel #style-toggle svg {display:none}
+  }
   #panel #personedit {grid-column:2;grid-row:1;margin:0}
   #portrait-grid {column-gap:10px}
   #panel #feelbtns button {min-height:52px;gap:3px}
@@ -671,7 +670,6 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
   .panel-open #hud #dock {width:min(427px,100% - var(--editor-width,310px) - 36px - var(--safe-l) - var(--safe-r));flex-wrap:wrap}
   #hud #moremenu {left:calc(158px + var(--safe-l));right:auto}
   #hud :is(#tray,#acttray) {max-height:calc(100dvh - 130px)}
-  #quickacts {grid-template-columns:repeat(5,minmax(0,1fr))}
   body {--lower:calc(80px + var(--safe-b))}
 }
 @media (min-width:540px) and (max-width:661px) and (max-height:439px) {
@@ -756,79 +754,74 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 #person .pc-inactive input,#pickers input:disabled {opacity:.38;cursor:default}
 #panel .note {margin:6px 0 10px}
 
-
-
-/* Keep the face visible while trying expressions. */
-#hud #tray {padding:13px}
-#tray #actions {margin-top:9px;gap:4px}
-#hud #tray h2 {font-size:15px}
-#hud #tray h3,#tray #actions kbd {display:none}
-#hud #tray :is(#actions,#actrow,#wheelstrip) button {min-height:50px;font-size:12px;padding:3px 0;gap:3px}
-#hud #tray :is(#actions,#actrow,#wheelstrip) button:not(.on,.sel,.hot,.lit,.playing,[aria-pressed=true]) {background:var(--fill)}
-#hud #tray :is(#actions,#actrow,#wheelstrip) svg {height:21px;width:21px}
-#hud #tray #actions button {flex-direction:column;min-width:0}
-#allbtn .lbl {font-size:0}
-#allbtn .lbl::after {content:"More";font-size:12px}
-#allbtn[aria-expanded=true] .lbl::after {content:"Less"}
-#allfaces {border-top:1px solid var(--hairline);margin-top:9px}
-#emote-groups {display:none}
+/* Keep the selected mood visible while a temporary action plays. */
+#hud :is(#tray,#acttray) {padding:12px}
+:is(#tray,#acttray) .pophead {gap:8px;min-height:32px}
+:is(#tray,#acttray) .pophead span {display:block;font-size:12px}
+#tray:has(.stop-action:not([hidden])) .mood-hint {display:none}
+#hud .pophead .stop-action {
+  width:auto; padding:0 9px; font-size:12px; font-weight:650;
+  color:var(--ink); text-decoration:underline; text-underline-offset:3px;
+}
+#hud .stop-action:not([hidden]) + button {margin-left:0;flex:none}
+#hud #dock :is(#wheelbtn,#actbtn) {touch-action:none}
+#tray #wheelstrip {gap:4px;margin-top:8px}
+#hud #wheelstrip button {
+  min-width:0;min-height:54px;flex-direction:column;padding:2px 0;gap:3px;
+  font-size:12px;line-height:1.1;touch-action:manipulation;
+}
+#hud #wheelstrip button:not(.sel,.hot) {background:var(--fill)}
+#hud #wheelstrip button svg {height:22px;width:22px}
+#acttray .action-label,#acttray .party-actions strong {font-size:13px;font-weight:500;color:var(--copy)}
+#acttray .action-label {margin:6px 0}
+#acttray .baymax-actions {margin:0 0 6px}
+#quickacts {display:flex;flex-wrap:wrap;margin:0;gap:4px}
+#hud #quickacts button {flex:1 1 18%;padding:0 2px;line-height:1.1}
+#hud #quickacts button:nth-child(-n+4),#hud #quickacts:not(:has(.lumi-act:not([hidden]))) button:nth-child(-n+8) {flex-basis:22%}
+#acttray .party-actions {grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px;gap:4px}
+#hud #acttray .party-actions button {gap:4px;line-height:1.1}
+@media(min-width:900px) {
+  #hud :is(#tray,#acttray) {animation:none;left:auto;right:calc(18px + var(--safe-r));bottom:var(--lower);transform:none;width:360px;border-radius:20px}
+  #hud #acttray .action-grid button {font-size:13px;white-space:normal}
+}
 @media(max-width:899px) {
-  #hud #tray {padding:10px 12px; max-height:calc(100dvh - var(--lower) - max(146px + var(--safe-t),32dvh))}
-  #tray #allfaces {border:0; margin-top:6px}
-  #emote-groups {display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--fill);border-radius:14px;padding:3px}
-  #hud #emote-groups button {min-height:44px;font-weight:500;font-size:13px;touch-action:manipulation}
-  #hud #emote-groups button[aria-pressed=true] {
-    background:var(--paper); font-weight:700; box-shadow:0 1px 4px #1b1c1826; transform:none;
-  }
-  #tray :is(#actrow,#wheelstrip) {grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
-  #allfaces.gestures #wheelstrip,#allfaces:not(.gestures) #actrow {display:none}
-  #hud #tray :is(#wheelstrip,#actrow) button {
-    min-width:0; min-height:54px; padding:2px 0; gap:2px; font-size:clamp(11px,3.15vw,12px); touch-action:manipulation;
-  }
+  #hud :is(#tray,#acttray) {max-height:calc(100dvh - var(--lower) - max(146px + var(--safe-t),32dvh))}
+  #hud #wheelstrip button {font-size:clamp(11px,3.1vw,12px)}
+  #hud #acttray .action-grid button {font-size:clamp(11px,3.2vw,13px)}
 }
-@media(max-width:360px) {
-  #hud #tray {padding-inline:7px;left:6px;right:6px}
+@media(max-width:366px) {
+  #hud :is(#tray,#acttray) {padding-inline:7px;left:6px;right:6px}
+  #hud #wheelstrip button {font-size:10.5px;letter-spacing:-.25px}
+  #acttray:has(.stop-action:not([hidden])) h2 {display:none}
 }
-@media(max-width:899px) and (max-height:700px) {
-  #hud #tray {padding-block:7px}
-  #tray #actions,#tray #allfaces,#tray :is(#actrow,#wheelstrip) {margin-top:4px}
-  #hud #tray #actions button {min-height:44px}
-  #hud #tray :is(#wheelstrip,#actrow) button {min-height:48px;font-size:11px;gap:1px;padding:1px 0}
-  #hud #tray :is(#wheelstrip,#actrow) svg {width:19px;height:19px}
-  #emote-groups {padding:0}
+@media(max-width:899px) and (max-height:780px) {
+  #hud :is(#tray,#acttray) {padding-block:7px}
+  #tray #wheelstrip {margin-top:4px;gap:3px}
+  #hud #wheelstrip button {min-height:44px;gap:1px;padding:1px 0}
+  #hud #wheelstrip button svg {height:19px;width:19px}
+  #acttray .action-label,#acttray .party-actions {margin:3px 0}
 }
 @media(min-width:540px) and (max-width:899px) and (max-height:500px) {
-  #hud #acttray:has(.baymax-actions:not([hidden])) {
-    left:auto;right:calc(10px + var(--safe-r));width:clamp(288px,48%,348px);
-    max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px);
+  #hud :is(#tray,#acttray) {
+    left:auto;right:calc(10px + var(--safe-r));width:clamp(310px,48%,348px);
+    max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px);padding-inline:8px;
   }
-  #hud #acttray .baymax-actions button {font-size:12px}
-  #hud #tray {left:auto;right:calc(10px + var(--safe-r));width:clamp(310px,48%,348px);max-height:calc(100dvh - var(--lower) - var(--safe-t) - 8px)}
-  #hud #tray :is(#wheelstrip,#actrow) button {font-size:11px}
+  #hud #wheelstrip button {font-size:10.5px}
+  #hud #acttray :is(.action-grid,.baymax-actions) button {font-size:11px}
+  #acttray:has(.stop-action:not([hidden])) h2 {display:none}
 }
-@media(max-width:899px) and (max-height:600px) {
-  #hud #tray #wheelstrip button {min-height:44px}
-}
-/* On short landscape screens put Close alongside the quick actions. */
 @media(min-width:540px) and (max-width:899px) and (max-height:420px) {
-  body[data-pop=tray] {--lower:calc(72px + var(--safe-b))}
-  body[data-pop=tray] #hud #dock {bottom:calc(8px + var(--safe-b))}
-  body[data-pop=tray] #hud #dock button {height:44px}
-  #hud #tray {padding:6px 8px}
-  #tray .pophead {position:absolute;top:6px;right:6px}
-  #tray .pophead h2 {display:none}
-  #hud #trayclose {margin:0}
-  #tray #actions {margin:0 46px 0 0;gap:2px}
-  #hud #tray #actions button {font-size:11px}
+  body:is([data-pop=tray],[data-pop=acttray]) {--lower:calc(72px + var(--safe-b))}
+  body:is([data-pop=tray],[data-pop=acttray]) #hud #dock {bottom:calc(8px + var(--safe-b))}
+  body:is([data-pop=tray],[data-pop=acttray]) #hud #dock button {height:44px}
 }
 @media(min-width:540px) and (max-width:899px) and (max-height:345px) {
-  #hud #tray {padding-block:4px}
-  #tray .pophead {top:4px}
-  #tray #allfaces,#tray #wheelstrip {margin-top:2px;row-gap:2px}
-}
-@media(min-width:900px) {
-  #hud #tray {left:auto;right:calc(18px + var(--safe-r));bottom:var(--lower);transform:none;width:351px;border-radius:20px}
-  #tray :is(#actrow,#wheelstrip) {grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  #hud :is(#tray,#acttray) {padding-block:6px}
+  #hud #tray {width:334px}
+  #tray #wheelstrip {margin-top:2px;row-gap:2px;grid-template-columns:repeat(6,minmax(0,1fr))}
+  #acttray .action-label,#acttray .party-actions strong {display:none}
+  #acttray .party-actions {margin:6px 0 0}
+  #acttray .pophead {margin-bottom:4px}
 }
 @media(prefers-reduced-transparency: reduce) {#hud #tray {background:var(--paper)}}
 #hud #dock #livemic[data-handsfree] {max-width:74px}
@@ -842,7 +835,6 @@ body.emote-on #hud,body.kb-open :is(#dock,#dockshow) {display:none}
 body:has(#livemic[data-handsfree]) #livephase,
 body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {display:none}
 #livebar #liverow button {min-height:44px}
-#hud #tray :is(#wheelstrip,#actrow) button {line-height:1.1}
 #livebar #livemute[aria-pressed=true] {background:var(--selection);box-shadow:var(--press)}
 #status:is([data-state=mic-blocked],[data-state=connection-lost],[data-state=no-microphone],[data-state=voice-limit]) {--accent:var(--status-alert,#8c4318)}
 @media(max-width:1150px) {
@@ -875,32 +867,6 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
   font:16px/1.4 ui-monospace,monospace;
 }
 @media(max-width:390px) {#panel .share-controls button {flex:1 0 auto}}
-
-/* Keep the fourth row of moods above the dock. */
-@media(max-width:899px) {
-  #hud #tray #wheelstrip {gap:2px}
-  #hud #tray #wheelstrip button {font-size:11px}
-}
-@media(max-width:899px) and (max-height:820px) {
-  #hud #tray #wheelstrip {grid-template-columns:repeat(6,minmax(0,1fr))}
-}
-@media(max-width:899px) and (max-height:780px) {
-  #hud #tray #wheelstrip button {min-height:44px;padding:1px 0;gap:1px}
-}
-@media(max-width:539px) and (max-height:700px) {
-  #tray .pophead {position:absolute;top:7px;right:7px}
-  #tray .pophead h2 {display:none}
-  #hud #trayclose {margin:0}
-  #tray #actions {margin:0 46px 0 0;gap:2px}
-}
-@media(min-width:540px) and (max-width:899px) and (max-height:360px) {
-  #tray:has(#allfaces:not([hidden])) #actions {position:absolute;left:8px;top:4px;width:44px}
-  #tray:has(#allfaces:not([hidden])) #actions [data-gesture] {display:none}
-  #tray #emote-groups {margin-inline:46px}
-}
-@media(max-width:366px), (min-width:540px) and (max-width:899px) and (max-height:500px) {
-  #hud #tray #wheelstrip button {font-size:10px;letter-spacing:-.3px}
-}
 
 /* A small desktop entry to the docs. Phones reach them from More and from Edit. */
 #aboutfab {
@@ -1059,22 +1025,28 @@ body.call-split.duo-on #call-self {
   pointer-events:none;
 }
 #callbar[hidden],#calljoin[hidden],#call-drawer[hidden] {display:none}
-#callbar > * {pointer-events:auto}
+/* Match the button reset's specificity so taps reach the invite instead of the canvas. */
+#callbar > *,#callbar > button {pointer-events:auto}
 
 #callbar #call-invite-copy {
-  min-height:44px;padding:0 16px;gap:8px;border-radius:999px;box-shadow:var(--float);
+  min-height:44px;min-width:200px;padding:0 16px;gap:8px;border-radius:999px;box-shadow:var(--float);
   background:var(--ink);color:var(--paper);font-size:14px;font-weight:600;
 }
 #call-invite-copy svg {width:19px;height:19px}
 #callbar #call-invite-copy:hover {opacity:.9}
 #callbar #call-invite-copy[hidden],#callbar #call-copy-ico[hidden] {display:none}
+.cb-manual {
+  box-sizing:border-box;width:100%;min-width:0;max-width:300px;padding:12px;border-radius:12px;
+  background:var(--paper);color:var(--ink);font:400 16px "Figtree",system-ui,sans-serif;
+  border:1px solid var(--hairline-strong);box-shadow:var(--float);-webkit-user-select:text;user-select:text;
+}
 
 #call-pill {
-  display:flex;align-items:center;gap:6px;padding:6px 8px;max-width:calc(100vw - 16px);
-  overflow-x:auto;scrollbar-width:none;background:var(--paper);color:var(--ink);
+  display:flex;align-items:center;gap:6px;padding:6px 8px;box-sizing:border-box;
+  background:var(--paper);color:var(--ink);
   border-radius:999px;box-shadow:var(--float);border:1px solid var(--hairline);
 }
-#call-pill::-webkit-scrollbar {display:none}
+.cb-secondary {display:flex;align-items:center;gap:6px}
 #callbar .cb-ico,#calljoin .cb-ico {width:40px;height:40px;min-height:40px;padding:0;border-radius:999px;flex:none}
 #callbar .cb-ico svg,#calljoin .cb-ico svg,#callbar .cb-end svg,#call-drawer button svg {width:19px;height:19px;flex:none}
 #call-pill button .i-off {display:none}
@@ -1088,6 +1060,29 @@ body.call-split.duo-on #call-self {
 #call-pill .cb-views button[aria-pressed=true] {background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgb(16 21 31 / .12)}
 #call-pill .cb-end {width:40px;height:40px;min-height:40px;padding:0;border-radius:999px;background:#b91c1c;color:#fff;flex:none}
 #call-pill .cb-end:hover {background:#991b1b}
+#call-pill .cb-end span {display:none}
+#callbar button[data-copied] svg,#calljoin button[data-copied] svg {display:none}
+button[data-copied]::before {
+  content:"";width:6px;height:12px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+
+/* Keep hangup in the thumb row even when the compact copy button appears. */
+@media (max-width:560px) {
+  #call-pill {
+    width:min(356px,calc(100vw - 16px));border-radius:28px;flex-wrap:wrap;
+    justify-content:space-between;gap:6px 3px;
+  }
+  .cb-secondary {order:-1;flex-basis:100%;justify-content:space-between}
+  #call-pill .cb-ico {width:44px;height:44px}
+  #call-pill .cb-end {width:auto;min-height:44px;padding:0 12px;font-size:14px;font-weight:600}
+  #call-pill .cb-end span {display:inline}
+  #call-pill .cb-end svg {transform:translateY(-3px)}
+}
+@media (max-width:340px) {
+  #call-pill .cb-ico {width:40px}
+  #call-pill .cb-end {padding:0 8px}
+}
 
 #call-drawer {
   width:min(380px,calc(100vw - 20px));box-sizing:border-box;display:grid;gap:10px;padding:14px;

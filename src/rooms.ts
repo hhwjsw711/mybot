@@ -1,3 +1,5 @@
+import { serviceError } from "./serviceStatus";
+import "./pageView";
 import { currentPersonKey, decodePerson, defaultPerson, portraits, startingPerson } from "./person-params";
 import { express } from "./room-expression";
 import { AvatarScene } from "./engine";
@@ -22,13 +24,17 @@ let guestPerson = lastPerson();
 let room: Stage | null = null;
 let scenes: AvatarScene[] = [];
 let disposeVisi: (() => void) | undefined;
-let generation = 0, timer = 0, speechTimer = 0, sound = false, busy = false, directing = false;
+let generation = 0, timer = 0, speechTimer = 0, busy = false, directing = false;
 let stepRequest: AbortController | null = null;
 const message = (text: string) => { el("message").textContent = text; };
 async function api<T>(op: string, values: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const res = await fetch("/api/stage", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ op, id, ...values }), signal: signal ?? AbortSignal.timeout(10000) });
   if (res.status === 409 && op === "step") return false as T;
+  if (!res.ok && op === "step") {
+    const { message } = await serviceError(res);
+    if (message) throw Error(message);
+  }
   if (!res.ok) throw Error(op === "step" ? "Reply unavailable. Resume to try again." :
     op === "ask" ? "Question not sent. Wait a few seconds or try again later." :
     op === "create" ? "Couldn’t start. Check cookies and your pairing code, then try again in five seconds." :
@@ -49,9 +55,85 @@ el("share").onclick = () => void copy(roomLink(playback ? "replay" : "watch", id
 const replayLink = el<HTMLAnchorElement>("open-replay");
 el("copy-replay").onclick = () => void copy(replayLink.href);
 
+const speakers = ["mina", "guest"] as const;
+type Speaker = typeof speakers[number];
+const muted = new Set<Speaker>(speakers);
+let utterance: SpeechSynthesisUtterance | undefined;
+let startup = 0;
+
+function updateSound() {
+  el("audio").textContent = muted.size === 2 ? "Unmute all" : "Mute all";
+  for (const by of speakers) {
+    const button = el("sound-" + by);
+    const name = by === "mina" ? "Mina" : room?.name ?? "Guest";
+    button.dataset.muted = String(muted.has(by));
+    button.title = (muted.has(by) ? "Unmute " : "Mute ") + name;
+    button.setAttribute("aria-label", button.title);
+  }
+}
+
+function cancelSpeech() {
+  clearTimeout(startup);
+  if (!utterance) return;
+  utterance = undefined;
+  speechSynthesis.cancel();
+}
+
+function readLine(by: Speaker, text: string) {
+  if (muted.has(by)) return;
+  const note = el("voice-note");
+  note.hidden = true;
+  function unavailable() {
+    cancelSpeech();
+    muted.add(by);
+    updateSound();
+    note.textContent = "Voice unavailable. Tap the muted speaker to retry or follow the captions.";
+    note.hidden = false;
+  }
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return unavailable();
+  const line = new SpeechSynthesisUtterance(text);
+  utterance = line;
+  const index = by === "mina" ? 0 : 1;
+  line.lang = "en-US";
+  line.pitch = index === 0 ? 1.1 : .9;
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
+  const voice = voices.find(v => v.name === (index ? "Daniel" : "Samantha")) ?? voices[index];
+  if (voice) line.voice = voice;
+  line.onstart = () => { if (utterance === line) clearTimeout(startup); };
+  line.onend = () => {
+    if (utterance !== line) return;
+    clearTimeout(startup);
+    utterance = undefined;
+  };
+  line.onerror = () => { if (utterance === line) unavailable(); };
+  // Some browsers silently block speech until the listener taps a control.
+  startup = window.setTimeout(unavailable, 3000);
+  if (speechSynthesis.paused) speechSynthesis.resume();
+  speechSynthesis.speak(line);
+}
+
+function changeSound(by?: Speaker) {
+  const current = room?.lines.at(-1);
+  const wasMuted = current && current.by !== "human" && muted.has(current.by);
+  const silence = by ? !muted.has(by) : muted.size !== 2;
+  for (const key of by ? [by] : speakers) {
+    if (silence) muted.add(key);
+    else muted.delete(key);
+  }
+  updateSound();
+  if (!current || current.by === "human" || room?.paused) return;
+  if (muted.has(current.by)) cancelSpeech();
+  else if (wasMuted) readLine(current.by, current.text);
+}
+el("audio").onclick = () => changeSound();
+for (const by of speakers) el("sound-" + by).onclick = () => changeSound(by);
+
 function stopVoice() {
+  cancelSpeech();
+  resetPose();
+}
+function resetPose() {
   clearTimeout(speechTimer);
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
   for (const s of scenes) {
     s.setAssist(null);
     s.clearPreview();
@@ -73,27 +155,11 @@ function voice(r: Stage) {
   scenes[1 - index]?.setFeeling("listening");
   scenes[1 - index]?.setAssist("listening");
   speechTimer = window.setTimeout(() => {
-    stopVoice();
+    resetPose();
     if (!r.audience) scenes.forEach((s, i) => s.holdLook(i === 0 ? .52 : -.52, 0, 320));
   }, Math.max(2400, last.text.length * 70));
-  if (sound && "speechSynthesis" in window) {
-    const line = new SpeechSynthesisUtterance(last.text);
-    line.pitch = index === 0 ? 1.1 : .9;
-    const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
-    if (voices[index]) line.voice = voices[index];
-    line.onerror = e => {
-      if (e.error !== "canceled" && e.error !== "interrupted") message("Device voice unavailable. Follow the captions.");
-    };
-    speechSynthesis.speak(line);
-  }
+  readLine(last.by, last.text);
 }
-el("audio").onclick = () => {
-  sound = !sound;
-  el("audio").textContent = sound ? "Sound on" : "Sound off";
-  el("audio").setAttribute("aria-pressed", String(sound));
-  if (!sound) stopVoice();
-  else if (room) voice(room);
-};
 // Use server time for all participants, even when a phone's clock is wrong.
 let countdown = 0, deadline = Infinity;
 function tick() {
@@ -155,6 +221,7 @@ function show(r: Stage) {
     el("kind").textContent = (r.mode === "house" ? "Two house agents" : r.mode === "external" ? "Connected agent" : "Scripted demo") +
       (viewer ? " · Watching" : " · Hosting");
     el("name").textContent = r.name;
+    updateSound();
     try {
       for (const target of ["mina", "other"]) {
         const s = new AvatarScene(el<HTMLCanvasElement>(target));
@@ -192,6 +259,7 @@ function show(r: Stage) {
     voice(r);
   }
   if (r.paused && !prev?.paused) stopVoice();
+  if (r.pauseNotice !== prev?.pauseNotice) message(r.pauseNotice ?? "");
   if (!prev || JSON.stringify(prev.questions) !== JSON.stringify(r.questions)) {
     const queue = el("queue");
     queue.replaceChildren();
@@ -285,13 +353,21 @@ async function loadReplay() {
     el("remaining").textContent = count + " / " + lines.length;
     el("state").textContent = paused ? "Paused" : "Playing replay";
     button.textContent = paused ? "Resume" : "Pause";
-    if (!paused) timer = window.setTimeout(() => {
+    // A listener can unmute halfway through a caption. Give the restarted
+    // line time to finish, but keep replay moving if the browser loses onend.
+    const duration = Math.max(3200, last.text.length * 72);
+    const limit = performance.now() + 2 * duration + 3000;
+    if (!paused) timer = window.setTimeout(function advance() {
+      if (utterance && performance.now() < limit) {
+        timer = window.setTimeout(advance, 100);
+        return;
+      }
       if (count < lines.length) { count++; draw(); return; }
       done = true;
       stopVoice();
       button.textContent = "Play again";
       el("state").textContent = "Replay complete";
-    }, Math.max(3200, last.text.length * 72));
+    }, duration);
   }
   button.onclick = () => {
     if (done) { count = 1; done = false; }
@@ -380,6 +456,7 @@ el("create").onsubmit = async e => {
     const r = await api<Stage>("create", { saveReplay: input("save-replay").checked, name: input("guest").value, face: face.value, mode: request ? "external" : mode.value,
       minutes: Number(new FormData(el<HTMLFormElement>("create")).get("minutes")),
       request, code: input("code").value, topic: input("topic").value });
+    muted.clear();
     id = r.id;
     history.replaceState(null, "", "/agents.html?room=" + id);
     if (request) message("Connected. Return to your agent so it can check for its turn.");

@@ -26,17 +26,29 @@ async function start() {
   });
   const access = element("access");
   const workspace = element("workspace");
-  async function authorized() {
-    const token = await session.fetchAccessToken({ forceRefreshToken: false });
+  // HttpClient has no token refresh loop. Only retry a request rejected before execution.
+  class ExpiredSession extends Error {}
+  async function authorized<T>(run: (client: ConvexHttpClient) => Promise<T>, refresh = false): Promise<T> {
+    const token = await session.fetchAccessToken({ forceRefreshToken: refresh });
     if (!token) throw new Error("Sign in again.");
-    const authenticated = new ConvexHttpClient(url);
-    authenticated.setAuth(token);
-    return authenticated;
+    const authenticated = new ConvexHttpClient(url, {
+      auth: token,
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (response.status === 401) throw new ExpiredSession();
+        return response;
+      },
+    });
+    try { return await run(authenticated); }
+    catch (error) {
+      if (!refresh && error instanceof ExpiredSession) return authorized(run, true);
+      throw error;
+    }
   }
-  const load = async () => (await authorized()).query(api.admin.overview, {});
-  const view = dashboard(load, async (limits, revision) => {
-    await (await authorized()).mutation(api.admin.save, { limits, revision });
-  });
+  const load = () => authorized(c => c.query(api.admin.overview, {}));
+  const view = dashboard(load, async (limits, revision, messages) => {
+    await authorized(c => c.mutation(api.admin.save, { limits, revision, messages }));
+  }, () => authorized(c => c.action(api.admin.balances, {})));
   function close() {
     workspace.hidden = logout.hidden = true;
     access.hidden = false;
@@ -56,8 +68,9 @@ async function start() {
   }
   logout.onclick = async () => {
     if (view.dirty()) {
+      if (!element("analytics").hidden) location.hash = "settings";
       element("notice").textContent = "Save or discard your changes before signing out.";
-      element("notice").scrollIntoView({block:"center"});
+      requestAnimationFrame(() => element("notice").scrollIntoView({block:"center"}));
       return;
     }
     close();

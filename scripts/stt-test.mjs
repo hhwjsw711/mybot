@@ -10,7 +10,10 @@ const router = (await import("data:text/javascript;base64," + Buffer.from(result
 const handler = router.lookup("/api/stt","POST")[0]._handler;
 const clip = wav(new Float32Array(16000));
 let slot = {ok:true}, provider = 200, calls = 0, checks = 0, reservations = [];
-const ctx = { async runMutation(_, args) { reservations.push(args); return slot; } };
+const ctx = {
+  async runMutation(_, args) { if ("client" in args) reservations.push(args); return slot; },
+  async runQuery(_, {service}) { return service + " notice"; },
+};
 globalThis.fetch = async (url, opt) => {
   calls++;
   assert.equal(url, "https://api.elevenlabs.io/v1/speech-to-text");
@@ -55,5 +58,9 @@ assert.equal(max.byteLength,960044);
 await check(200,max);
 assert.equal(reservations.at(-1).chars,30);
 provider = 401;
+assert.deepEqual(await (await check(503)).json(),{error:"access", message:"elevenlabs notice", retryAfter:60});
+provider = 429;
+assert.equal((await (await check(429)).json()).message,"elevenlabs notice");
+provider = 500;
 assert.deepEqual(await (await check(502)).json(),{error:"transcription"});
 console.log(checks,"STT route cases passed, including provider errors, WAV format, limits and switches");

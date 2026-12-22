@@ -287,9 +287,9 @@ async function suite(phone){
     await check("browser fallback without getUserMedia","sr===1&&!streams.length");
     await load("&panel");
     await act("hit('wheelbtn')",450);
-    await check("emotes stay clear of face",phone?"el('allfaces').hidden&&box('tray').height<190":"box('tray').width<380 && box('tray').left>innerWidth/2 && !el('allfaces').hidden");
+    await check("Moods stays clear of face",phone?"box('tray').top>broski.headBox().y+broski.headBox().ry":"box('tray').width<380 && box('tray').left>innerWidth/2 && el('wheelstrip').children.length===19");
     await shot("emotes");
-    await check("another tray replaces Emote and a repeat closes it",`(()=>{
+    await check("another tray replaces Moods and a repeat closes it",`(()=>{
       hit("lookbtn");hit("actbtn");
       const replaced=el("tray").hidden && el("looktray").hidden && !el("acttray").hidden;
       hit("actbtn");

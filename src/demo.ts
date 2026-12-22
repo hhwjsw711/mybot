@@ -21,10 +21,10 @@ const bgLabel = (id: string): string => BGS.find((b) => b.id === id)?.name ?? id
 
 function script(reduce: boolean): Step[] {
   const s: Step[] = [];
-  s.push({ at: 0, kind: "style", id: "broski", section: "Welcome", label: "Welcome to Avatar" });
-  s.push({ at: 0.05, kind: "feeling", id: "warm", section: "Welcome", label: "Welcome to Avatar" });
-  s.push({ at: 3.4, kind: "feeling", id: "delighted", section: "Welcome", label: "Welcome to Avatar" });
-  if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Welcome to Avatar" });
+  s.push({ at: 0, kind: "style", id: "broski", section: "Welcome", label: "Welcome to mybot.wtf" });
+  s.push({ at: 0.05, kind: "feeling", id: "warm", section: "Welcome", label: "Welcome to mybot.wtf" });
+  s.push({ at: 3.4, kind: "feeling", id: "delighted", section: "Welcome", label: "Welcome to mybot.wtf" });
+  if (!reduce) s.push({ at: 3.5, kind: "gesture", id: "smile", section: "Welcome", label: "Welcome to mybot.wtf" });
   s.push({ at: 3.9, kind: "style", id: "person", section: "People", label: "People" });
   if (!reduce) s.push({ at: 4.7, kind: "gesture", id: "nod", section: "People", label: "People" });
   ["visi", "lumi", "clay", "alloy"].forEach((id, i) => s.push({ at: 6.2 + i * 1.25, kind: "style", id, section: "Styles", label: "Style: " + styleLabel(id) }));
@@ -124,6 +124,7 @@ export function initDemo(scene: BroskiScene, voice: Voice): DemoDebug {
           }
         }
         if (dead) return;
+        if (voice.cooling) toast(voice.reason);
         if (voice.fallback) voice.noteDevice(); setAudioSession("playback");
         const est = 0.6 + text.split(/\s+/).length * 0.33;
         dev = { t: 0, est, pulse: 0, active: true };

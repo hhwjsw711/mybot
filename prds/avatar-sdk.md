@@ -1,6 +1,6 @@
 # Avatar SDK
 
-Draft product requirements · 2026-12-20 12:00 UTC · Planning only
+Status: Deferred · 2026-12-21 · Sticking to passive `mybot.wtf/embed.html` iframe embeds for now. No browser SDK package will be built or distributed unless revisited later.
 
 Give an existing AI agent a recognizable face in the browser. People can see when an agent is working, waiting for a decision, or stuck, and hear its question when they choose. A developer or vibe coder should be able to mount a saved Avatar look in a few lines of TypeScript without creating an Avatar account or adding another AI key.
 

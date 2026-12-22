@@ -1,93 +1,123 @@
-// Regenerate the link preview from a local build with BrowserBear.
-// npm run preview, then node scripts/og.mjs http://localhost:4173/
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { defaultPerson, portraits } from "../src/person-params.ts";
-
-const base = new URL(process.argv[2] ?? "http://localhost:4173/");
-if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw Error("Use a local preview");
-const bear = (...args) => execFileSync("browserbear", [...args, "--profile", "agent"], { encoding: "utf8", timeout: 30000 }).trim();
-// Use a same-origin wrapper so the app sees a fixed-size portrait viewport.
-const tab = bear("open", new URL("/visi-license.txt", base).href, "--id");
-const evaluate = expr => bear("eval", tab, expr);
+// Run from the repository root after the launch shoot. Only these approved takes are served.
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
+const run = promisify(execFile);
+const bear = async (...args) =>
+  (await run("browserbear", [...args, "--profile", "agent"], { timeout: 30000 })).stdout.trim();
+const frames = ["f0432", "r0754", "f0091", "f0466", "f0209"];
+const sources = new Map(frames.map((id) => ["/" + id, readFileSync("launch/work/frames/" + id + ".jpg")]));
+const font = readFileSync("public/fonts/figtree.woff2");
+const server = createServer((req, res) => {
+  if (req.url === "/")
+    return res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>mybot.wtf</title><body>");
+  if (req.url === "/font") return res.writeHead(200, { "Content-Type": "font/woff2" }).end(font);
+  if (sources.has(req.url)) return res.writeHead(200, { "Content-Type": "image/jpeg" }).end(sources.get(req.url));
+  return res.writeHead(404).end();
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+let tab;
 try {
-  const size = Number(evaluate(`(${render})(${JSON.stringify({ ...defaultPerson(), ...portraits.Nola })})`));
-  // Transfer the PNG in chunks below the BrowserBear output limit.
+  tab = await bear("open", "http://127.0.0.1:" + server.address().port + "/", "--id");
+  const evaluate = (expr) => bear("eval", tab, expr);
+
+  const size = Number(await evaluate(`(${render})(${JSON.stringify(frames)})`));
+  // BrowserBear caps individual replies, so transfer the PNG in chunks.
   let image = "";
-  for (let i = 0; i < size; i += 75000) image += evaluate(`window.cardData.slice(${i}, ${i + 75000})`);
+  for (let i = 0; i < size; i += 75000) image += await evaluate(`window.cardData.slice(${i}, ${i + 75000})`);
   if (!image.startsWith("iVBOR") || image.length !== size) throw Error("Incomplete preview image");
   writeFileSync("public/og.png", Buffer.from(image, "base64"));
 } finally {
-  bear("close", tab);
+  server.close();
+  if (tab) await bear("close", tab);
 }
 
-async function render(person) {
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const frame = document.createElement("iframe");
-  frame.width = 400;
-  frame.height = 540;
-  document.body.replaceChildren(frame);
-  frame.src = "/?style=person";
-  const win = frame.contentWindow;
-  for (let i = 0; i < 150 && !win.__personReal?.ready; i++) await wait(60);
-  if (!win.__personReal?.ready) throw Error("People did not load");
-  const scene = win.broski;
-  scene.debugFreeze = scene.debugStill = scene.blinkHold = true;
-  scene.debugScale = 1;
-  scene.setPerson(person);
-  scene.setHeadRegion(null);
-  scene.bgOn = true;
-  const font = new FontFace("Figtree", "url(/fonts/figtree.woff2)", { weight: "300 900" });
+async function render(ids) {
+  const font = new FontFace("Figtree", "url(/font)", { weight: "300 900" });
   document.fonts.add(await font.load());
-
+  const photos = await Promise.all(
+    ids.map(async (id) => {
+      const i = new Image();
+      i.src = "/" + id;
+      await i.decode();
+      return i;
+    }),
+  );
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
   canvas.height = 630;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fbfbf6";
-  ctx.fillRect(0, 0, 1200, 630);
-  ctx.fillStyle = "#1b1c18";
-  ctx.font = "800 115px Figtree";
-  ctx.letterSpacing = "-5px";
-  ctx.fillText("Avatar", 52, 289);
-  ctx.font = "500 36px Figtree";
-  ctx.letterSpacing = "-1px";
-  ctx.fillText("Eight 3D styles.", 60, 363);
-  ctx.fillText("Your expressions.", 60, 405);
-
-  const looks = [
-    ["broski", "warm", -.18, "#ebe6de"], ["person", "warm", .2, "#e5d8c8"],
-    ["visor", "calm", .2, "#e1e6de"], ["visi", "listening", -.25, "#193333"],
-    ["feelings", "curious", -.2, "#e4eacf"], ["alloy", "curious", .24, "#273c4b"],
-    ["clay", "delighted", .25, "#f4d8c9"], ["joystick", "thinking", .16, "#fae6c4"],
-  ];
-  for (const [i, [style, mood, yaw, tint]] of looks.entries()) {
-    scene.setStyle(style);
-    scene.setFeeling(mood);
-    scene.setCamera(yaw, .025, scene.isPortrait ? 5.6 : 4.9);
-    scene.debugAdvance(2);
-    await wait(450);
-    const x = 449 + (i % 4) * 182, y = (i < 4 ? 72 : 326) + (i % 2 ? 20 : -20);
-    const w = 170, h = 242, shot = scene.canvas;
-    const zoom = scene.isPortrait ? 1.49 : style === "visi" ? 1.25 : 1.14;
-    const scale = Math.max(w / shot.width, h / shot.height) * zoom;
-    const dw = scale * shot.width, dh = scale * shot.height;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 28);
-    ctx.clip();
-    ctx.fillStyle = tint;
-    ctx.fillRect(x, y, w, h);
-    // Read the WebGL pixels during the draw, before the browser clears them.
-    await new Promise(resolve => {
-      scene.onClipFrame = () => {
-        scene.onClipFrame = null;
-        ctx.drawImage(shot, x + (w - dw) / 2, y + (h - dh) / 2 + (scene.isPortrait ? 35 : 5), dw, dh);
-        resolve();
-      };
-    });
-    ctx.restore();
+  const c = canvas.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  const ink = "#08090d",
+    lime = "#e1ff36";
+  c.fillStyle = ink;
+  c.fillRect(0, 0, 1200, 630);
+  function panel(id, x1, x2, side, x, y, slant = 90) {
+    c.save();
+    c.beginPath();
+    c.moveTo(x1, 0);
+    c.lineTo(x2, 0);
+    c.lineTo(x2 - slant, 630);
+    c.lineTo(x1 - slant, 630);
+    c.closePath();
+    c.clip();
+    c.drawImage(photos[id], x - side / 2, y - side / 2, side, side);
+    c.restore();
   }
+  // Keep the expressions above the type, including on a 2:1 feed crop.
+  panel(0, -20, 245, 664, 154, 301);
+  panel(1, 254, 461, 715, 361, 308);
+  panel(2, 470, 808, 520, 618, 128);
+  panel(3, 817, 1020, 450, 862, 222);
+  panel(4, 1029, 1400, 755, 1122, 259);
+  c.save();
+  c.translate(600, 478);
+  c.rotate(-0.064);
+  c.fillStyle = ink;
+  c.fillRect(-720, 0, 1440, 255);
+
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.fillStyle = lime;
+    for (const [x, y, length, w] of [
+      [441, 63, 285, 16],
+      [485, 50, 204, 10],
+      [470, 93, 132, 12],
+    ]) {
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + length, y + length * 0.32 - w);
+      c.lineTo(x + length, y + length * 0.32 + w);
+      c.fill();
+    }
+    c.restore();
+  }
+  c.restore();
+  function label(text, x, y, size, angle, bg, fg, padding) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.font = "900 " + size + "px Figtree";
+    c.letterSpacing = -size * 0.012 + "px";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    const w = c.measureText(text).width + padding * 2,
+      h = size * 1.17;
+    c.fillStyle = bg;
+    c.strokeStyle = ink;
+    c.lineWidth = 9;
+    c.beginPath();
+    c.roundRect(-w / 2, -h / 2, w, h, size * 0.12);
+    c.fill();
+    c.stroke();
+    c.fillStyle = fg;
+    c.fillText(text, 0, -size * 0.021);
+    c.restore();
+  }
+  label("mybot.wtf", 600, 473, 159, -0.064, lime, ink, 37);
+  document.body.replaceChildren(canvas);
   window.cardData = canvas.toDataURL("image/png").split(",")[1];
   return window.cardData.length;
 }

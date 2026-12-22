@@ -17,7 +17,7 @@ const active = (r: Room | null, now: number): r is Room => !!r && r.expires > no
 function view(r: Room, host: boolean): Stage {
   const { id, topic, name, face, expires, mode, turn, speaker, paused, audience, lines } = r;
   return { ...(host && r.replayId && { replayId: r.replayId }), id, topic, name, face, expires, mode, turn, speaker, paused, audience, lines, host,
-    serverNow: Date.now(), nextAt: r.nextAt, questions: host ? r.questions : [] };
+    pauseNotice: r.pauseNotice, serverNow: Date.now(), nextAt: r.nextAt, questions: host ? r.questions : [] };
 }
 async function lookup(ctx: QueryCtx, id: string) {
   return ctx.db.query("stages").withIndex("by_watch", q => q.eq("id", id)).unique();
@@ -112,7 +112,7 @@ export const control = internalMutation({
     }
     if (a.op !== "pause" && complete(r)) return false;
     // Every intervention invalidates outstanding model and external-agent replies.
-    const changes = { turn: r.turn + 1, lock: 0, actions: r.actions + 1, paused: a.op === "pause" };
+    const changes = { turn: r.turn + 1, lock: 0, actions: r.actions + 1, pauseNotice: undefined, paused: a.op === "pause" };
     if (a.op === "jump") {
       if (!text || text.length > 160 || demoDone(r) || r.lines.filter(l => l.by === "human").length >= 100) return false;
       await ctx.db.patch("stages", r._id, { ...changes, questions, speaker: "mina", audience: 2,
@@ -143,12 +143,12 @@ export const claim = internalMutation({
   },
 });
 export const finish = internalMutation({
-  args: { ...credentials, turn: v.number(), text: v.string(), cue }, returns: v.boolean(),
+  args: { ...credentials, turn: v.number(), text: v.string(), cue, pauseNotice: stage.pauseNotice }, returns: v.boolean(),
   handler: async (ctx, a) => {
     const now = Date.now(), r = await owned(ctx, a.id, a.key, now);
     if (!r || r.turn !== a.turn || r.lock <= now || r.paused) return false;
     if (!a.text) {
-      await ctx.db.patch("stages", r._id, { paused: true, lock: 0, turn: r.turn + 1 });
+      await ctx.db.patch("stages", r._id, { paused: true, pauseNotice: a.pauseNotice, lock: 0, turn: r.turn + 1 });
       return false;
     }
     return advance(ctx, r, a.text, a.cue);

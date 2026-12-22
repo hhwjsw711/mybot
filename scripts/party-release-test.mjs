@@ -23,7 +23,8 @@ async function check(width, height) {
     const el = s => frame.contentDocument.querySelector(s);
     const all = s => [...frame.contentDocument.querySelectorAll(s)];
     const moves = [["headBob", "pitch", .1], ["sway", "roll", .1], ["bounce", "lift", .022]];
-    const styles = ["broski", "visi", "lumi", "person", "clay", "feelings", "alloy", "visor", "baymax"];
+    const picker = ["broski", "visi", "lumi", "person", "clay", "feelings", "sila", "visor", "baymax"];
+    const styles = [...picker, "alloy"];
     const action = (menu, move) => el("#" + menu + " + .party-actions [data-gesture=" + move + "]");
     function fits(button) {
       button.scrollIntoView({block:"nearest", behavior:"instant"});
@@ -34,7 +35,7 @@ async function check(width, height) {
     await wait(350);
     el("#lookbtn").click();
     await wait(300);
-    expect(all("#looktray [data-style]").map(x => x.dataset.style).join() === styles.join(), "Look order");
+    expect(all("#looktray [data-style]").filter(x => x.offsetWidth).map(x => x.dataset.style).join() === picker.join(), "Pick order");
     el("#actbtn").click();
     await wait(350);
     b.debugStill = b.debugFreeze = true;
@@ -124,7 +125,7 @@ for (const [width,height] of [[390,844],[1280,800]]) {
   try {
     const result = JSON.parse(bear("eval",tab,"(" + check + ")(" + width + "," + height + ").then(JSON.stringify,e=>JSON.stringify({error:String(e),stack:e.stack}))"));
     assert.ifError(result.error);
-    assert.equal(result.loops,27);
+    assert.equal(result.loops,30);
     console.log(result);
   } finally { bear("close",tab); }
 }

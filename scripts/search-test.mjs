@@ -80,8 +80,8 @@ try {
   assert.equal(await answerWeb("test", "x".repeat(6501), result, signal), null);
   assert.equal(requests.length, 2);
   globalThis.fetch = async () => new Response("", { status: 429 });
-  assert.deepEqual(await lookup("Mars", signal), []);
-  assert.equal(await answerWeb("test", "Mars", result, signal), null);
+  await assert.rejects(lookup("Mars", signal), { service: "firecrawl", kind: "rate" });
+  await assert.rejects(answerWeb("test", "Mars", result, signal), { service: "gemini", kind: "rate" });
 } finally { globalThis.fetch = realFetch; }
 console.log("Search routing, caps, source validation, speech cleanup and provider requests passed.");
 
@@ -96,14 +96,14 @@ const chat = router.lookup("/api/chat", "POST")[0]._handler;
 const calls = [];
 let budget = true;
 let available = true;
-const ctx = { runMutation: async (_, args) => "client" in args ? { ok: true, searchEnabled: true } : budget };
+const ctx = { runQuery: async (_, { service }) => service + " notice", runMutation: async (_, args) => "client" in args ? { ok: true, searchEnabled: true } : budget };
 async function askChat(...texts) {
   const messages = texts.map((text, i) => ({ role: i % 2 ? "assistant" : "user", text }));
   const response = await chat(ctx, new Request(origin + "/api/chat", {
     method: "POST", headers: { origin, "content-type": "application/json" },
     body: JSON.stringify({ messages, userFace: "private" }),
   }));
-  assert.equal(response.status, 200);
+  assert.equal(response.status, available && budget === true ? 200 : 429);
   return response.json();
 }
 globalThis.Convex = { asyncSyscall: async () => JSON.stringify("") };
@@ -126,10 +126,12 @@ try {
   assert.equal(calls[0][1].query, "Seattle weather forecast tomorrow rain");
   assert.ok(!JSON.stringify(calls).includes("private"));
   available = false;
-  assert.deepEqual((await askChat(rain)).sources, []);
+  assert.deepEqual(await askChat(rain), { error: "search", message: "firecrawl notice" });
   assert.equal(calls.length, 3);
-  budget = false;
-  assert.match((await askChat(rain)).reply, /budget/);
+  available = true;
+  for (budget of ["firecrawl", "gemini"]) {
+    assert.deepEqual(await askChat(rain), { error: "search", message: budget + " notice" });
+  }
   assert.equal(calls.length, 3);
 } finally {
   globalThis.fetch = realFetch;

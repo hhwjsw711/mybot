@@ -5,6 +5,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Two new moods, Soft smile and Smirk. On People, Soft smile keeps the lips together and Smirk lifts one corner. Say “smirk” or “soft smile” to use them by voice. See [People smiles](prds/people-smiles.md).
+
+- The People smile has new teeth, a wider lower lip and a fold from the nose to the corner of the mouth.
+
 - People eyes have seven new sliders: Pupil, White of the eye, Eye shine, Lash length, Lash fullness, Lash curl and Mascara. See [People eyes and lashes](prds/people-eyes.md).
 
 - People lashes are separate curved hairs that roll down with the lid. They no longer take on bright hair colors.

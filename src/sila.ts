@@ -93,6 +93,8 @@ const FORMS: Record<FeelingId, Form> = {
   bashful: form({ rise: .16, spread: .55, lean: -.40, jag: .1, pace: .7, wave: .8 }),
   flirty: form({ rise: .30, split: .6, lean: .22, pulse: .5, jag: .2, pace: 1.4, wave: 1.5 }),
   smitten: form({ rise: .36, ring: .45, spread: 1.1, pulse: 1, jag: .1, pace: 1, wave: 1.2, heat: .25 }),
+  softSmile: form({ rise: .24, spread: 1.2, jag: .1, pace: .7, wave: 1, heat: .1 }),
+  smirk: form({ rise: .28, split: .75, lean: .28, jag: .2, pace: .9, wave: .9 }),
   cry: form({ rise: .12, spread: 1.35, jag: .5, pace: .45, wave: .5, drip: 1, heat: -.2 }),
 };
 const FORM_KEYS = Object.keys(REST) as (keyof Form)[];

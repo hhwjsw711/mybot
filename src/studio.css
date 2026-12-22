@@ -883,6 +883,9 @@ body:not(.kb-open):has(#dock:not([hidden]) #livemic[data-ptt=live]) #endchat {di
   #hud #tray #wheelstrip {gap:2px}
   #hud #tray #wheelstrip button {font-size:11px}
 }
+@media(max-width:899px) and (max-height:820px) {
+  #hud #tray #wheelstrip {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
 @media(max-width:899px) and (max-height:780px) {
   #hud #tray #wheelstrip button {min-height:44px;padding:1px 0;gap:1px}
 }

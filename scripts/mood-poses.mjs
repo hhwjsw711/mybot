@@ -31,6 +31,8 @@ async function verify() {
     flirty: w => w.mouthSmileLeft > .5 && w.eyeLookX > .3,
     cry: w => w.mouthFrownLeft > .9 && w.browInnerUp > .8,
     smitten: w => w.mouthSmileLeft > .8 && w.eyeLookY > .1,
+    softSmile: w => w.mouthSmileLeft > .5 && w.jawOpen < .01,
+    smirk: w => w.mouthSmileLeft > .35 && w.jawOpen < .01 && (!b.isPortrait || w.mouthSmileRight < .2),
     afraid: w => w.eyeWideLeft > .4 && w.eyeWideRight > .4 && w.browInnerUp > .5,
   };
   const looks = ["person", "alloy", "broski", "clay", "feelings", "orb", "joystick", "visor", "baymax", "lumi", "visi"];

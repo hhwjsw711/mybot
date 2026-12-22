@@ -402,6 +402,7 @@ const M = {
   wavy: '<path d="M15 26q2.5 -2.4 5 0t5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   teeth: '<rect x="12" y="22" width="16" height="7" rx="3.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M17 22v7m6-7v7" stroke="currentColor" stroke-width="1.5"/>',
   open: '<ellipse cx="20" cy="25" rx="6" ry="8" fill="currentColor"/>',
+  smirk: '<path d="M14.5 26.5q7 1.5 11-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   slant: '<path d="M14 27l11-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const FEEL_GLYPH: Record<FeelingId, string> = {
@@ -414,6 +415,7 @@ const FEEL_GLYPH: Record<FeelingId, string> = {
   afraid: face("wide", "wide", M.frown),
   cry: face("half", "half", M.frown + '<path d="M27 16q-4 5 0 5t0-5" fill="currentColor"/>'),
   bashful: face("half", "happy", M.soft), flirty: face("raised", "dot", M.smile), smitten: face("up", "up", M.smile),
+  softSmile: face("dot", "dot", M.soft), smirk: face("dot", "raised", M.smirk),
 };
 type WheelItem = { label: string; gesture?: GestureId; feeling?: FeelingId };
 const WHEEL_GESTURES: WheelItem[] = [

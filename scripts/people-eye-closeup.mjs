@@ -59,7 +59,7 @@ export const views = {
   "mei-portrait": { person: look("Mei"), zoom: 1, eye: 0 },
 };
 
-async function capture(view, size, timed) {
+export async function capture(view, size, timed) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 300 && !window.__personReal?.builds; i++) await wait(50);
   const scene = window.broski;
@@ -99,6 +99,8 @@ async function capture(view, size, timed) {
   if (changed) for (let i = 0; i < 100 && scene.personStats().builds === before; i++) await wait(30);
   // The skin photo arrives after the first build that asks for it.
   await wait(250);
+  // A mood shows the pose the app itself makes, eased all the way in.
+  if (view.mood) { scene.debugStill = false; scene.setFeeling(view.mood); scene.debugAdvance(4); scene.debugStill = true; }
   scene.debugAdvance(2);
   const lens = scene.magnify;
   const zoom = (s, x, y) => { lens.s = lens.ts = s; lens.x = lens.tx = x; lens.y = lens.ty = y; };
@@ -106,7 +108,9 @@ async function capture(view, size, timed) {
   draw(); draw();
   const mul = (m, v) => [0, 1, 2, 3].map(r => m[r]*v[0] + m[4+r]*v[1] + m[8+r]*v[2] + m[12+r]*v[3]);
   const eye = real.impl.eyeL(), side = view.eye ?? 1;
-  const head = [eye[0] * side * 5.2, eye[1] * 5.2 - .176, (eye[2] + eye[3]) * 5.2, 1];
+  // `mouth` centres that many millimeters below the eyes, on the face's midline.
+  const head = view.mouth ? [0, (eye[1] - view.mouth / 1000) * 5.2 - .176, (eye[2] + eye[3]) * 5.2, 1]
+    : [eye[0] * side * 5.2, eye[1] * 5.2 - .176, (eye[2] + eye[3]) * 5.2, 1];
   const clip = mul(frame.vp, mul(real.headMatrix(frame.model), head));
   zoom(view.zoom, -view.zoom * clip[0] / clip[3], -view.zoom * clip[1] / clip[3]);
   draw(); draw();
@@ -129,10 +133,10 @@ async function capture(view, size, timed) {
   return JSON.stringify({ image, width: copy.width, ms: +ms.toFixed(2) });
 }
 
-if (import.meta.url === new URL(process.argv[1], "file://").href) {
+/** Save every view, sharing them between three tabs. Timing needs the GPU to itself. */
+export async function captureAll(url, out, views, size, timed = false) {
   mkdirSync(out, { recursive: true });
-  const queue = Object.entries(views).filter(([name]) => !only.length || only.includes(name));
-  // Three tabs share the views. Timing needs the GPU to itself.
+  const queue = Object.entries(views);
   const worker = async () => {
     const tab = await bear("open", url.href, "--id");
     try {
@@ -148,4 +152,8 @@ if (import.meta.url === new URL(process.argv[1], "file://").href) {
   };
   const results = await Promise.allSettled(Array.from({ length: timed ? 1 : Math.min(3, queue.length) }, worker));
   for (const r of results) if (r.status === "rejected") { console.error(r.reason); process.exitCode = 1; }
+}
+
+if (import.meta.url === new URL(process.argv[1], "file://").href) {
+  await captureAll(url, out, Object.fromEntries(Object.entries(views).filter(([name]) => !only.length || only.includes(name))), size, timed);
 }

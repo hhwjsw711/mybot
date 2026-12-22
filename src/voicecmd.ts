@@ -37,7 +37,7 @@ const FEEL_WORDS: Record<FeelingId, string[]> = {
   scream: ["scream", "screaming", "yell", "yelling"],
   skeptical: ["skeptical", "sceptical", "suspicious", "unconvinced"],
   afraid: ["afraid", "scared", "frightened", "spooked", "terrified", "fearful"],
-  bashful: ["bashful"], flirty: ["flirty"], smitten: ["smitten"], cry: ["cry", "crying"],
+  bashful: ["bashful"], flirty: ["flirty"], smitten: ["smitten"], softSmile: ["soft smile", "gentle smile", "closed smile"], smirk: ["smirk", "smirking"], cry: ["cry", "crying"],
   deflated: ["deflated", "sad", "disappointed", "glum", "defeated", "unhappy", "depressed", "gloomy", "sulky", "tired", "bummed", "heartbroken"],
   listening: [],
 };
@@ -153,7 +153,7 @@ function one(s: string, bgRe: RegExp | null, bgs: BgName[]): Cmd[] | null {
   if (gre("shake(?: your| ur| the)? head|shake|say no|disagree|shake it|shake no|shake your head no", 3).test(s)) return [{ k: "gesture", g: "shake", label: "Shake" }];
   if (gre("tilt|tilt your head|tip your head|lean your head", 3).test(s)) return [{ k: "gesture", g: "tilt", label: "Tilt" }];
   if (gre("squint|squinting|narrow your eyes|narrow them", 3).test(s)) return [{ k: "gesture", g: "squint", label: "Squint" }];
-  if (new RegExp("^(?:(?:do|give me|show me|make|put on|flash)\\s+)?(?:(?:a|an|the|your|that|one|some|big|little|nice|happy|wide|huge|great|cute)\\s+)*(?:smile|smiling|grin|grinning|beam|smirk|giggle|laugh)(?:\\s+\\S+){0,4}$").test(s) || /^(?:smile|grin)(?: big| wide| more| again| a little)?$/.test(s)) return [{ k: "gesture", g: "smile", label: "Smile", feeling: "delighted" }];
+  if (new RegExp("^(?:(?:do|give me|show me|make|put on|flash)\\s+)?(?:(?:a|an|the|your|that|one|some|big|little|nice|happy|wide|huge|great|cute)\\s+)*(?:smile|smiling|grin|grinning|beam|giggle|laugh)(?:\\s+\\S+){0,4}$").test(s) || /^(?:smile|grin)(?: big| wide| more| again| a little)?$/.test(s)) return [{ k: "gesture", g: "smile", label: "Smile", feeling: "delighted" }];
   if (/^(?:frown|pout|sulk|sigh|scowl)(?:\s+\S+){0,2}$|^(?:a |the |your )?(?:frown|pout|sad face)$/.test(s)) return [{ k: "feeling", f: /scowl/.test(s) ? "angry" : "deflated", label: "Frown" }];
   if (/^(?:think|ponder|hmm+|let me think|think about it|think hard|think for a (?:second|sec|moment))(?:\s+\S+){0,2}$|^(?:a |the |your )?(?:thinking face|thinking pose)$/.test(s)) return [{ k: "feeling", f: "thinking", label: "Think", gesture: "think" }];
   if (/^(?:gasp|be surprised|look surprised|act surprised|get surprised|surprised|surprise|be shocked|look shocked)$|^(?:do|give me|show me|make|put on)(?: a| an| the)? (?:surprised|surprise|shocked)(?: face| look| expression)?$|^(?:a |the )?(?:surprised|shocked) (?:face|look|expression)$/.test(s)) return [{ k: "feeling", f: "startled", label: "Surprised", gesture: "surprised" }];
@@ -197,7 +197,7 @@ function one(s: string, bgRe: RegExp | null, bgs: BgName[]): Cmd[] | null {
     if (re.test(s)) {
       if (f === "thinking") return [{ k: "feeling", f, label: "Think", gesture: "think" }];
       if (f === "startled" && /surprised|amazed|astonished|stunned|shocked/.test(s)) return [{ k: "feeling", f, label: "Surprised", gesture: "surprised" }];
-      return [{ k: "feeling", f, label: cap(f) }];
+      return [{ k: "feeling", f, label: f === "softSmile" ? "Soft smile" : cap(f) }];
     }
   }
   return null;

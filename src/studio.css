@@ -213,8 +213,6 @@ body.fit-page:not(.typing) {
 }
 
 #hud #moremenu {width:236px;left:auto;right:calc(10px + var(--safe-r));z-index:7;transform:none;background:var(--paper);padding:6px;overflow-y:auto;animation:none}
-#panel #movebtn {display:flex;align-items:center;width:100%;min-height:44px;gap:10px;justify-content:flex-start}
-#panel #movebtn svg {width:20px;height:20px}
 #panel #tiltbtn {display:none}
 @media (any-pointer:coarse) {
   #panel #tiltbtn {display:flex;width:100%;min-height:44px;gap:10px;justify-content:flex-start}

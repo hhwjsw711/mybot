@@ -45,6 +45,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
 
 ### Changed
+- Move is now a tile beside Docs in Stage tools.
 - Visi shows Copy look link below Saved characters. Other styles show it under the picker. Visi previews yield to live activity. Move is in Stage tools and the People button says Customize your bot. Material breakdown is archived.
 - Builds without the launch film show the Pick hint on first visit. The guide uses the Open Graph image and links to the tour on mybot.wtf.
 - Pick has a people icon. New visitors see the editor the first time they pick each style.

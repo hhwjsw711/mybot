@@ -17,7 +17,7 @@ async function checkVisi() {
   for(const d of document.querySelectorAll("#visi-options details")) d.open=true;
   await wait(360);
   check(!q("#breakdown,#layers") && q("#pane-look #copy-look") && q("#pane-settings #copy-embed"), "Look controls");
-  check(q("#movebtn").previousElementSibling.textContent==="Stage tools","Move");
+  check(q("#movebtn").previousElementSibling.id==="info","Move");
   check(q("#personedit").textContent.trim()==="Customize your bot","People label");
   const panel=q("#visi-options"),play=q("#visi-accent");
   check(panel.offsetWidth>0 && panel.scrollWidth<=panel.clientWidth+1,"panel width");

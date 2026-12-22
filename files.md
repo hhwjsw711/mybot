@@ -81,6 +81,8 @@
 - `about.html` holds the guide, including [Visi movement](prds/visi-drag.md) and zoom controls. `public/styles/` holds the style previews shown in Edit and the docs.
 - [Edit rename](prds/edit-rename.md) covers the label, accessibility and release checks.
 
+- `src/engine.ts` handles taps for every avatar: one tap smiles, two nod and reset the view. `scripts/double-tap-test.mjs` checks them on 12 styles.
+
 - [People smiles](prds/people-smiles.md) covers the improved smile, Soft smile and Smirk. The poses are in `src/engine.ts`. The lips, teeth and cheek fold are in `src/person-real-shaders.ts`. `scripts/people-smile-test.mjs` checks the poses and `scripts/people-smile-closeup.mjs` saves matched close-ups.
 
 - [People eyes and lashes](prds/people-eyes.md) covers the eye work. `src/person-lashes.ts` fits the blink to each face, traces the lid edges and grows the lashes. `src/person-eye-shader.ts` draws the eyeball and lashes. `src/person-rim.ts` shares the lid edges with the skin shader. `scripts/people-eyes-test.mjs` checks lid contact and the sliders. `scripts/people-eye-closeup.mjs` saves matched close-ups.

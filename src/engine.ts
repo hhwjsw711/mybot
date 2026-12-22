@@ -968,7 +968,7 @@ export class BroskiScene {
   private fr = { s: 1, y: 0 };
   private ptrs = new Map<number, { x: number; y: number }>(); private downAt = 0; private moved = 0; private pinch = 0;
   // 1.24.1: double tap / double click reset, detected from pointer events (touch dblclick is unreliable and slow to synthesise).
-  private taps: { x: number; y: number; t: number }[] = []; private multiTouch = false; private lastResetAt = -1e9;
+  private taps: { x: number; y: number; t: number }[] = []; private multiTouch = false; private lastResetAt = -1e9; private tapSmile = 0;
   private cleanup: (() => void)[] = [];
   /** Test hook (1.17.0): hold the head at a fixed pose with frozen idle motion. Angles in radians. */
   /** 1.25.10 test hook: no idle wander, saccades, breathing or idle roll, so screenshot diffs only see the face and gestures. */
@@ -1706,13 +1706,37 @@ export class BroskiScene {
   cameraState(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.tYaw, pitch: this.cam.tPitch, dist: this.cam.tDist / this.magnify.ts }; }
   /** Test hook: the camera as drawn this frame (eases toward cameraState()). */
   cameraNow(): { yaw: number; pitch: number; dist: number } { return { yaw: this.cam.yaw, pitch: this.cam.pitch, dist: this.cam.dist / this.magnify.s }; }
-  dispose(): void { this.disposed = true; this.frameWin.cancelAnimationFrame(this.raf); for (const f of this.cleanup) f(); }
+  dispose(): void { this.disposed = true; clearTimeout(this.tapSmile); this.frameWin.cancelAnimationFrame(this.raf); for (const f of this.cleanup) f(); }
 
   private attend(p: [number, number], source: string): void {
     if (this.asleep) this.wake();
     this.target = [Math.max(-1.2, Math.min(1.2, p[0])), Math.max(-1.2, Math.min(1.2, p[1]))];
     this.targetSetAt = this.time; this.attention = source;
     if (source === "joystick") this.move = [p[0], p[1]];
+  }
+
+  private overHead(e: MouseEvent): boolean {
+    const c = this.canvas, r = c.getBoundingClientRect(), box = this.headBox();
+    // The Duo preview shows the canvas scaled down, so undo that before comparing with the head.
+    const shrink = c.clientWidth / Math.max(1, r.width);
+    return Math.hypot(((e.clientX - r.left) * shrink - box.x) / box.rx, ((e.clientY - r.top) * shrink - box.y) / box.ry) < 1.15;
+  }
+  /** One tap smiles, after a short wait so a double tap can nod without smiling first. Lumi's head spins. */
+  private tapped(e: MouseEvent): void {
+    clearTimeout(this.tapSmile);
+    const onHead = this.overHead(e);
+    if (this.styleId === "lumi" && onHead) this.perform("spin");
+    else if (this.asleep) this.wake();
+    else this.tapSmile = window.setTimeout(() => { if (!this.asleep) this.perform("smile"); }, 300);
+    if (this.styleId === "sila" && onHead) this.silaMotion.pulse();
+  }
+  private doubleTapped(e: MouseEvent): void {
+    clearTimeout(this.tapSmile);
+    if (this.styleId !== "lumi" || !this.overHead(e)) {
+      this.clips = this.clips.filter(c => c.g !== "smile");   // a slow second tap can land after the smile starts
+      this.perform("nod");
+    }
+    this.recenterView();
   }
 
   private bindInput(): void {
@@ -1748,14 +1772,7 @@ export class BroskiScene {
     const up = (e: PointerEvent): void => {
       const wasDown = this.ptrs.has(e.pointerId);
       const tap = wasDown && this.ptrs.size === 1 && !this.multiTouch && this.moved < 5 && e.timeStamp - this.downAt < 400 && e.type === "pointerup";
-      if (tap) {
-        const r = c.getBoundingClientRect(), box = this.headBox();
-        // The Duo preview shows the canvas scaled down, so undo that before comparing with the head.
-        const shrink = c.clientWidth / Math.max(1, r.width);
-        const onHead = Math.hypot(((e.clientX - r.left) * shrink - box.x) / box.rx, ((e.clientY - r.top) * shrink - box.y) / box.ry) < 1.15;
-        this.perform(this.styleId === "lumi" && onHead ? "spin" : "smile");
-        if (this.styleId === "sila" && onHead) this.silaMotion.pulse();
-      }
+      if (tap) this.tapped(e);
       this.ptrs.delete(e.pointerId); this.pinch = 0;
       if (this.ptrs.size === 0) this.multiTouch = false;
       if (!wasDown) return;
@@ -1766,14 +1783,14 @@ export class BroskiScene {
       if (this.taps.length >= 2) {
         const a = this.taps[this.taps.length - 2], b = this.taps[this.taps.length - 1];
         const reach = e.pointerType === "mouse" ? 24 : 44;
-        if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) { this.taps = []; this.recenterView(); }
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) { this.taps = []; this.doubleTapped(e); }
       }
     };
     on<PointerEvent>(c, "pointerup", up); on<PointerEvent>(c, "pointercancel", up);
     on<PointerEvent>(c, "lostpointercapture", up);
     on<WheelEvent>(c, "wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012), {x:e.clientX,y:e.clientY,dx:0,dy:0}); }, { passive: false });
     // Fallback for anything that sends dblclick without pointer events; skipped if the pointer path just reset.
-    on<MouseEvent>(c, "dblclick", () => { if (performance.now() - this.lastResetAt > 700) this.recenterView(); });
+    on<MouseEvent>(c, "dblclick", (e) => { if (performance.now() - this.lastResetAt > 700) this.doubleTapped(e); });
   }
 
   private stepEngine(rawDt: number): void {

@@ -6,6 +6,7 @@
 
 
 ## Completed
+- [x] 2026-12-22 08:34 UTC Changed double tap from a smile to a nod on every avatar and deployed static release `8a8d50d4`. Verified 67 files, two routes and 290 tap checks on mybot.wtf.
 - [x] 2026-12-22 08:05 UTC Improved the [People smile](prds/people-smiles.md), added Soft smile and Smirk and deployed static release `7a67d0d2`. Verified 67 files and two routes.
 - [x] 2026-12-22 07:44 UTC Redrew [People eyes and lashes](prds/people-eyes.md), added seven sliders and deployed static release `8dd9cb73`. Lids meet on 18 eye shapes, sizes and ages. Verified 67 files and two routes.
 - [x] 2026-12-21 09:31 UTC Verified the GitHub build of [Visi controls](prds/visi-controls.md) at 320, 390 and 1280 px. All 84 checks passed.

@@ -45,6 +45,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Sila turns speech into light in the Look tray. Alloy remains available in Edit and through saved links.
 
 ### Changed
+- Double-tap or double-click any avatar and it nods as the view resets. It used to smile. One tap still smiles, after a 0.3 second wait for a second tap. Lumi’s head still spins.
+
 - Move is now a tile beside Docs in Stage tools.
 - Visi shows Copy look link below Saved characters. Other styles show it under the picker. Visi previews yield to live activity. Move is in Stage tools and the People button says Customize your bot. Material breakdown is archived.
 - Builds without the launch film show the Pick hint on first visit. The guide uses the Open Graph image and links to the tour on mybot.wtf.
